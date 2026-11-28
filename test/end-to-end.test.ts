@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPOSITORY } from "../scripts/library-build.ts";
 import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-import { runsEndToEnd } from "./end-to-end-gate.js";
+import { endToEndRoot, liesUnderOnWindows } from "./end-to-end-gate.js";
 import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userPathEntriesUnder } from "./user-path.js";
 
@@ -24,7 +24,8 @@ const SETUP_TIMEOUT_MILLISECONDS = 600000;
 const REMOVE_RETRIES = 30;
 const REMOVE_RETRY_MILLISECONDS = 1000;
 
-const RUNS = runsEndToEnd({ platform: process.platform, environment: process.env, temporaryRoot: tmpdir() });
+const ROOT = endToEndRoot({ platform: process.platform, environment: process.env, systemTemporary: tmpdir() });
+const RUNS = ROOT !== undefined;
 
 /** What the fake claude printed: its environment and the proxy's answer to one messages request. */
 interface FakeClaudeReport {
@@ -113,7 +114,8 @@ function launched(): FakeClaudeReport {
 
 beforeAll(async () => {
   if (!RUNS) return;
-  const base = mkdtempSync(join(tmpdir(), "loader-end-to-end-"));
+  const base = mkdtempSync(join(ROOT!, "loader-end-to-end-"));
+  if (IS_WINDOWS && !liesUnderOnWindows(base, process.env.RUNNER_TEMP!)) throw new Error(`the temp base ${base} lies outside RUNNER_TEMP`);
   world = { base, environment: environmentUnder(base) };
   mkdirSync(world.environment.TEMP as string, { recursive: true });
   catalog = await builtCatalog(world);
