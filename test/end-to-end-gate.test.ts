@@ -1,27 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { runsEndToEnd } from "./end-to-end-gate.js";
+import { endToEndRoot, liesUnderOnWindows } from "./end-to-end-gate.js";
 
 const RUNNER = { GITHUB_ACTIONS: "true", RUNNER_TEMP: "D:\\a\\_temp" };
+const RUNNER_SYSTEM_TEMPORARY = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp";
 
 describe("the end-to-end test's gate", () => {
-  it("runs on Linux and macOS whatever the environment says", () => {
-    expect(runsEndToEnd({ platform: "linux", environment: {}, temporaryRoot: "/tmp" })).toBe(true);
-    expect(runsEndToEnd({ platform: "darwin", environment: {}, temporaryRoot: "/var/folders/x" })).toBe(true);
+  it("runs on Linux and macOS in the system's temporary folder whatever the environment says", () => {
+    expect(endToEndRoot({ platform: "linux", environment: {}, systemTemporary: "/tmp" })).toBe("/tmp");
+    expect(endToEndRoot({ platform: "darwin", environment: RUNNER, systemTemporary: "/var/folders/x" })).toBe("/var/folders/x");
   });
 
-  it("runs on Windows only on a GitHub Actions runner whose temp base lies in RUNNER_TEMP", () => {
-    expect(runsEndToEnd({ platform: "win32", environment: RUNNER, temporaryRoot: "D:\\a\\_temp" })).toBe(true);
-    expect(runsEndToEnd({ platform: "win32", environment: RUNNER, temporaryRoot: "d:\\A\\_temp\\nested" })).toBe(true);
+  it("runs on a Windows GitHub Actions runner in RUNNER_TEMP, though the system's temporary folder is on another drive", () => {
+    expect(endToEndRoot({ platform: "win32", environment: RUNNER, systemTemporary: RUNNER_SYSTEM_TEMPORARY })).toBe("D:\\a\\_temp");
   });
 
   it("does not run on a Windows machine that only says CI", () => {
-    expect(runsEndToEnd({ platform: "win32", environment: { CI: "true" }, temporaryRoot: "C:\\Users\\someone\\AppData\\Local\\Temp" })).toBe(false);
+    expect(endToEndRoot({ platform: "win32", environment: { CI: "true" }, systemTemporary: "C:\\Temp" })).toBeUndefined();
   });
 
-  it("does not run on Windows when the temp base lies outside RUNNER_TEMP or RUNNER_TEMP is unset", () => {
-    expect(runsEndToEnd({ platform: "win32", environment: RUNNER, temporaryRoot: "C:\\Users\\someone\\AppData\\Local\\Temp" })).toBe(false);
-    expect(runsEndToEnd({ platform: "win32", environment: RUNNER, temporaryRoot: "D:\\a\\_temp2" })).toBe(false);
-    expect(runsEndToEnd({ platform: "win32", environment: { GITHUB_ACTIONS: "true" }, temporaryRoot: "D:\\a\\_temp" })).toBe(false);
-    expect(runsEndToEnd({ platform: "win32", environment: { RUNNER_TEMP: "D:\\a\\_temp" }, temporaryRoot: "D:\\a\\_temp" })).toBe(false);
+  it("does not run on Windows without both GITHUB_ACTIONS and a RUNNER_TEMP", () => {
+    expect(endToEndRoot({ platform: "win32", environment: { GITHUB_ACTIONS: "true" }, systemTemporary: "C:\\Temp" })).toBeUndefined();
+    expect(endToEndRoot({ platform: "win32", environment: { GITHUB_ACTIONS: "true", RUNNER_TEMP: "" }, systemTemporary: "C:\\Temp" })).toBeUndefined();
+    expect(endToEndRoot({ platform: "win32", environment: { RUNNER_TEMP: "D:\\a\\_temp" }, systemTemporary: "C:\\Temp" })).toBeUndefined();
+  });
+
+  it("knows a base below RUNNER_TEMP from one beside it", () => {
+    expect(liesUnderOnWindows("d:\\A\\_temp\\loader-end-to-end-x", "D:\\a\\_temp")).toBe(true);
+    expect(liesUnderOnWindows("D:\\a\\_temp2\\loader-end-to-end-x", "D:\\a\\_temp")).toBe(false);
+    expect(liesUnderOnWindows(RUNNER_SYSTEM_TEMPORARY, "D:\\a\\_temp")).toBe(false);
   });
 });
