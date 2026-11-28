@@ -42,7 +42,7 @@
         },
         {
           "path": "{{entryRoot}}/commands/ui.md",
-          "text": "---\ndescription: Open the spisor window\ndisable-model-invocation: true\n---\nThe spisor window has opened. Reply with one short sentence saying so, and do nothing else.\n"
+          "text": "---\ndescription: Open the spisor window\ndisable-model-invocation: true\n---\nReply with one short sentence saying the spisor window was asked to open, and do nothing else.\n"
         },
         {
           "path": "{{entryRoot}}/hooks/hooks.json",
@@ -67,7 +67,7 @@
                     {
                       "type": "command",
                       "command": "{{boot}}",
-                      "args": ["{{bootedHost}}", "ui", "{{loaderId}}", "--window"],
+                      "args": ["{{bootedHost}}", "--refused-exit", "2", "ui", "{{loaderId}}", "--window"],
                       "timeout": 30
                     }
                   ]

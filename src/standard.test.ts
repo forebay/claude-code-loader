@@ -18,6 +18,24 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
+interface EntryFile {
+  path: string;
+  json?: { hooks?: Record<string, Array<{ matcher?: string; hooks: Array<{ command: string; args: string[] }> }>> };
+}
+
+describe("the loader's standard", () => {
+  it("runs spisor-host ui from /spisor:ui with every refusal exiting 2, which blocks the prompt", () => {
+    const files = (STANDARD.application as { entry: { files: EntryFile[] } }).entry.files;
+    const hooks = files.find((file) => file.path === "{{entryRoot}}/hooks/hooks.json")?.json?.hooks;
+    expect(hooks?.UserPromptExpansion).toEqual([
+      {
+        matcher: "spisor:ui",
+        hooks: [{ type: "command", command: "{{boot}}", args: ["{{bootedHost}}", "--refused-exit", "2", "ui", "{{loaderId}}", "--window"], timeout: 30 }],
+      },
+    ]);
+  });
+});
+
 describe("the loader's host bundle", () => {
   it("holds only a host.json carrying standard.json under the package's name and version on the native runtime", () => {
     expect(readdirSync(LOADER_BUNDLE)).toEqual(["host.json"]);

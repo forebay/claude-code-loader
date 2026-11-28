@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -7,11 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPOSITORY } from "../scripts/library-build.ts";
 import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
+import { runsEndToEnd } from "./end-to-end-gate.js";
 import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userPathEntriesUnder } from "./user-path.js";
 
 const IS_WINDOWS = process.platform === "win32";
-const ON_CI = process.env.CI === "true";
 const STANDARD_PLACEHOLDER = "sk-ant-loader-proxy";
 const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline works end to end.";
 const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
@@ -24,17 +24,19 @@ const SETUP_TIMEOUT_MILLISECONDS = 600000;
 const REMOVE_RETRIES = 30;
 const REMOVE_RETRY_MILLISECONDS = 1000;
 
-/**
- * @implNote The install requests the `cc` command, which on Windows writes the real user PATH (RULES section 8), so
- * there it runs only on a CI runner.
- */
-const RUNS = ON_CI || !IS_WINDOWS;
+const RUNS = runsEndToEnd({ platform: process.platform, environment: process.env, temporaryRoot: tmpdir() });
 
 /** What the fake claude printed: its environment and the proxy's answer to one messages request. */
 interface FakeClaudeReport {
   environment: Record<string, string>;
   status: number | null;
   reply: string;
+}
+
+/** One command hook of the entry's hooks.json, in the exec form. */
+interface CommandHook {
+  command: string;
+  args: string[];
 }
 
 interface InstallReport {
@@ -130,14 +132,27 @@ afterAll(() => {
 
 describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript layer", () => {
   it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
-    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
     installed = true;
+    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
     expect(report.enabled).toEqual(["claude-code-proxy"]);
     expect(report.loaders.find((loader) => loader.id === LOADER)?.commands.length).toBe(1);
     expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
     expect(installedBundles()).not.toContain("provider-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
   });
+
+  it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
+    const hooks = JSON.parse(readFileSync(join(world.environment.SPISOR_STATE as string, "entries", LOADER, "hooks", "hooks.json"), "utf8")) as {
+      hooks: { UserPromptExpansion: Array<{ matcher: string; hooks: CommandHook[] }> };
+    };
+    const [expansion] = hooks.hooks.UserPromptExpansion;
+    expect(expansion?.matcher).toBe("spisor:ui");
+    const hook = expansion!.hooks[0]!;
+    const run = spawnSync(hook.command, hook.args, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("interface");
+    expect(run.stderr).toContain("fix:");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude the proxy's base URL and the placeholder token, and provider-stub answers through it", async () => {
     checkedSpisorHost(world, ["install", "--catalog", catalog, "--plugin", "provider-stub"]);
