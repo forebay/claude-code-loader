@@ -11,7 +11,7 @@ loader's bundle by the library's `stage-bundle loader`.
 - [ ] **Account login**: A provider's accounts are added with `spisor-host action claude-code-loader <provider> login`, for example `spisor-host action claude-code-loader claude-code-provider login`, and a login made while Claude Code runs takes effect without a restart.
 - [ ] **No Default Provider**: Must NOT have a preinstalled default provider.
 - [ ] **Empty State**: With no provider running, requests pass through to Anthropic on the user's own login. With providers running but none offering a model for a request, the request is answered 503 naming each provider's login action and `routing.modelMap` in the loader's settings file, and never passed through.
-- [ ] **The window from inside Claude Code**: `/spisor:ui` opens spisor's window through `spisor-host ui claude-code-loader --window`, run by the entry's `UserPromptExpansion` hook; the command's text then reaches the model, since a hook that exits 0 cannot stop the expansion.
+- [ ] **The window from inside Claude Code**: `/spisor:ui` opens spisor's window through `spisor-host ui claude-code-loader --window`, run by the entry's `UserPromptExpansion` hook with `--refused-exit 2`. A refusal (a headless install, a missing boot hint, a start that fails) exits 2, which blocks the prompt and shows the refusal and its fix to the user. A start exits 0 and the command's neutral text then reaches the model: an exit 0 blocks only by printing a JSON `decision: block`, which spisor-host does not print.
 
 ## Why the entry is shaped as it is
 - The entry is a directory marketplace whose one plugin runs the boot stub on `SessionStart` and on `/spisor:ui`.
