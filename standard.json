@@ -1,0 +1,93 @@
+{
+  "application": {
+    "id": "claude",
+    "label": "Claude Code",
+    "binary": "claude",
+    "home": {
+      "envOverride": "HUB_CLAUDE_DIR",
+      "nativeEnv": "CLAUDE_CONFIG_DIR",
+      "candidates": ["~/.claude", "~/.config/claude"]
+    },
+    "packages": { "npm": "@anthropic-ai/claude-code" },
+    "proxy": {
+      "baseUrlVariable": "ANTHROPIC_BASE_URL",
+      "placeholder": { "variable": "ANTHROPIC_AUTH_TOKEN", "value": "sk-ant-loader-proxy" },
+      "ownLogin": {
+        "variables": ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+        "stateFile": { "directoryVariable": "CLAUDE_CONFIG_DIR", "name": ".claude.json", "member": "oauthAccount" }
+      }
+    },
+    "entry": {
+      "runsInProcess": false,
+      "directories": [
+        "{{entryRoot}}",
+        "{{entryRoot}}/.claude-plugin",
+        "{{entryRoot}}/commands",
+        "{{entryRoot}}/hooks",
+        "{{home}}"
+      ],
+      "files": [
+        {
+          "path": "{{entryRoot}}/.claude-plugin/marketplace.json",
+          "json": {
+            "name": "spisor",
+            "owner": { "name": "spisor" },
+            "description": "Starts the spisor host when Claude Code starts",
+            "plugins": [{ "name": "spisor", "source": ".", "description": "Registers the spisor host each time a session starts" }]
+          }
+        },
+        {
+          "path": "{{entryRoot}}/.claude-plugin/plugin.json",
+          "json": { "name": "spisor", "description": "Registers the spisor host each time a session starts" }
+        },
+        {
+          "path": "{{entryRoot}}/commands/ui.md",
+          "text": "---\ndescription: Open the spisor window\ndisable-model-invocation: true\n---\nThe spisor window has opened. Reply with one short sentence saying so, and do nothing else.\n"
+        },
+        {
+          "path": "{{entryRoot}}/hooks/hooks.json",
+          "json": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "{{boot}}",
+                      "args": ["{{bootedHost}}", "hook", "{{loaderId}}", "session-start"],
+                      "timeout": 30
+                    }
+                  ]
+                }
+              ],
+              "UserPromptExpansion": [
+                {
+                  "matcher": "spisor:ui",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "{{boot}}",
+                      "args": ["{{bootedHost}}", "ui", "{{loaderId}}", "--window"],
+                      "timeout": 30
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "settings": [
+        { "file": "{{home}}/settings.json", "key": ["enabledPlugins", "spisor@spisor"], "value": true },
+        {
+          "file": "{{home}}/settings.json",
+          "key": ["extraKnownMarketplaces", "spisor"],
+          "value": { "source": { "source": "directory", "path": "{{entryRoot}}" } }
+        }
+      ]
+    }
+  },
+  "pathCommands": { "requested": ["cc"], "minimum": 1 },
+  "background": [],
+  "plugins": ["claude-code-proxy"]
+}
