@@ -1,24 +1,22 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { bundleJavascriptHost, bundleKoffiLibrary, bundlePlugin, siblingForebayLibrary } from "@forebay/host";
-import { currentPlatformKey } from "@weivel/typescript/host";
+import { bundlePlugin } from "@weivel/typescript/bundle";
+import {
+  FOREBAY_LIBRARY,
+  FOREBAY_LIBRARY_BINARIES,
+  LIBRARY_BUNDLES,
+  LOADER_BUNDLE,
+  SIBLINGS,
+  SPISOR_HOST,
+  STAGE_BUNDLE,
+  sharedLibraryName,
+} from "../scripts/library-build.ts";
 
-const IS_WINDOWS = process.platform === "win32";
-const EXECUTABLE_ENDING = IS_WINDOWS ? ".exe" : "";
 const RUN_TIMEOUT_MILLISECONDS = 120000;
 
-export const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const SIBLINGS = join(REPOSITORY_ROOT, "siblings");
-export const HOST_ROOT = dirname(createRequire(import.meta.url).resolve("@forebay/host/package.json"));
-const LIBRARY = join(HOST_ROOT, "siblings", "library");
-const BUILT = IS_WINDOWS ? join(LIBRARY, "build", "bin", "Release") : join(LIBRARY, "build", "bin");
-export const FOREBAY_HOST = join(BUILT, `forebay-host${EXECUTABLE_ENDING}`);
-
-export const PLUGINS = ["claude-code-proxy", "provider-stub", "claude-code-provider"];
+export const PLUGINS = ["claude-code-proxy", "provider-stub"];
 
 /** A temp machine: its base directory and the environment every process of the test runs with. */
 export interface World {
@@ -26,47 +24,40 @@ export interface World {
   environment: Record<string, string>;
 }
 
-function libraryBinaryName(binary: string): string {
-  if (IS_WINDOWS) return `${binary}.dll`;
-  return process.platform === "darwin" ? `lib${binary}.dylib` : `lib${binary}.so`;
+interface PluginManifest {
+  entry: string;
+  bundle: { entry: string };
 }
 
-function stagedForebayHost(stage: string, platform: string): string {
-  const directory = join(stage, "forebay-host");
-  mkdirSync(join(directory, platform), { recursive: true });
-  writeFileSync(join(directory, "host.json"), JSON.stringify({ id: "forebay-host", version: "1.0.0", runtime: "native", entry: `${platform}/forebay-host${EXECUTABLE_ENDING}` }));
-  const executables = [`forebay-host${EXECUTABLE_ENDING}`, `forebay-boot${EXECUTABLE_ENDING}`, ...(IS_WINDOWS ? ["runtime-launcher.exe"] : [])];
-  for (const executable of executables) copyFileSync(join(BUILT, executable), join(directory, platform, executable));
-  return directory;
-}
-
-function stagedRuntimeLibrary(stage: string): string {
-  const directory = join(stage, "runtime");
-  mkdirSync(directory, { recursive: true });
-  copyFileSync(join(LIBRARY, "runtime", "library.json"), join(directory, "library.json"));
-  copyFileSync(join(BUILT, libraryBinaryName("runtime")), join(directory, libraryBinaryName("runtime")));
-  return directory;
+function platformKey(): string {
+  return execFileSync(STAGE_BUNDLE, ["platform"], { encoding: "utf8" }).trim();
 }
 
 /** forebay-library as a catalog folder: its declaration, its binary and its contract schemas. */
 function stagedForebayLibrary(stage: string): string {
-  const source = siblingForebayLibrary(HOST_ROOT);
   const directory = join(stage, "forebay-library");
   mkdirSync(directory, { recursive: true });
-  copyFileSync(source.declarationPath, join(directory, "library.json"));
-  copyFileSync(join(source.binaryDirectory, libraryBinaryName("forebay_library")), join(directory, libraryBinaryName("forebay_library")));
-  cpSync(source.contractsDirectory, join(directory, "contracts"), { recursive: true });
+  copyFileSync(join(FOREBAY_LIBRARY, "library.json"), join(directory, "library.json"));
+  copyFileSync(join(FOREBAY_LIBRARY_BINARIES, sharedLibraryName("forebay_library")), join(directory, sharedLibraryName("forebay_library")));
+  cpSync(join(FOREBAY_LIBRARY, "contracts"), join(directory, "contracts"), { recursive: true });
   return directory;
 }
 
-async function bundledPlugins(stage: string): Promise<string[]> {
-  const bundled: string[] = [];
-  for (const plugin of PLUGINS) {
-    const out = join(stage, plugin);
-    await bundlePlugin(join(SIBLINGS, plugin), out);
-    bundled.push(out);
+/** The plugin checked out at siblings/<plugin> as a catalog folder: its plugin.json and its bundle at the entry it names. */
+async function stagedPlugin(stage: string, plugin: string): Promise<string> {
+  const source = join(SIBLINGS, plugin);
+  const manifest = JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")) as PluginManifest;
+  const directory = join(stage, plugin);
+  const scratch = mkdtempSync(join(stage, `${plugin}-bundle-`));
+  try {
+    const bundle = await bundlePlugin(join(source, manifest.bundle.entry), scratch);
+    mkdirSync(dirname(join(directory, manifest.entry)), { recursive: true });
+    copyFileSync(bundle, join(directory, manifest.entry));
+    copyFileSync(join(source, "plugin.json"), join(directory, "plugin.json"));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
-  return bundled;
+  return directory;
 }
 
 function checked(run: SpawnSyncReturns<string>, what: string): string {
@@ -74,41 +65,39 @@ function checked(run: SpawnSyncReturns<string>, what: string): string {
   throw new Error(`${what} answered ${run.status}: ${run.stdout}\n${run.stderr}${run.error === undefined ? "" : `\n${run.error.message}`}`);
 }
 
-/** Runs the native forebay-host with `arguments_` in the world's environment, answering the whole run. */
-export function forebayHost(world: World, arguments_: string[]): SpawnSyncReturns<string> {
-  return spawnSync(FOREBAY_HOST, arguments_, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: RUN_TIMEOUT_MILLISECONDS });
+/** Runs spisor-host with `arguments_` in the world's environment, answering the whole run. */
+export function spisorHost(world: World, arguments_: string[]): SpawnSyncReturns<string> {
+  return spawnSync(SPISOR_HOST, arguments_, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: RUN_TIMEOUT_MILLISECONDS });
 }
 
-/** Runs the native forebay-host, refusing anything but a success. */
-export function checkedForebayHost(world: World, arguments_: string[]): string {
-  return checked(forebayHost(world, arguments_), `forebay-host ${arguments_.join(" ")}`);
+/** Runs spisor-host, refusing anything but a success. */
+export function checkedSpisorHost(world: World, arguments_: string[]): string {
+  return checked(spisorHost(world, arguments_), `spisor-host ${arguments_.join(" ")}`);
 }
 
 /**
- * Builds a local catalog of the native forebay-host, the runtime, koffi and apps libraries, the
- * javascript-host bundle, this loader's host bundle and the three plugins, answering its index.
+ * Builds a local catalog of the library's spisor-host, runtime and typescript-host bundles, forebay-library, this
+ * loader's bundle and the plugins it is tested with, answering its index.
  */
 export async function builtCatalog(world: World): Promise<string> {
   const stage = join(world.base, "stage");
-  const platform = currentPlatformKey();
-  const javascriptHost = await bundleJavascriptHost(join(stage, "javascript-host"));
-  const koffi = join(stage, "koffi");
-  bundleKoffiLibrary(join(HOST_ROOT, "node_modules", "koffi"), platform, koffi);
+  mkdirSync(stage, { recursive: true });
+  const platform = platformKey();
+  const plugins: string[] = [];
+  for (const plugin of PLUGINS) plugins.push(await stagedPlugin(stage, plugin));
   const catalog = join(world.base, "catalog");
-  checkedForebayHost(world, [
+  checkedSpisorHost(world, [
     "catalog",
     "build",
-    ...(await bundledPlugins(stage)).flatMap((plugin) => ["--plugin", plugin]),
+    ...plugins.flatMap((plugin) => ["--plugin", plugin]),
     "--host",
-    dirname(javascriptHost.files["host.json"] as string),
+    `${join(LIBRARY_BUNDLES, "spisor-host")}@${platform}`,
     "--host",
-    join(REPOSITORY_ROOT, "dist", "host"),
+    `${join(LIBRARY_BUNDLES, "typescript-host")}@${platform}`,
     "--host",
-    `${stagedForebayHost(stage, platform)}@${platform}`,
+    LOADER_BUNDLE,
     "--library",
-    `runtime=${stagedRuntimeLibrary(stage)}@${platform}`,
-    "--library",
-    `koffi=${koffi}@${platform}`,
+    `runtime=${join(LIBRARY_BUNDLES, "runtime")}@${platform}`,
     "--library",
     `forebay-library=${stagedForebayLibrary(stage)}@${platform}`,
     "--out",
