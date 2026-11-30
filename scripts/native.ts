@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { FOREBAY_LIBRARY, LIBRARY, SIBLINGS } from "./library-build.ts";
+import { FOREBAY_LIBRARY, LIBRARY, REPOSITORY, SIBLINGS } from "./library-build.ts";
 
 /** The library's targets the tests run: the host, the stager and the spisor-host, runtime and typescript-host bundles. */
 const LIBRARY_TARGETS = ["spisor_host", "stage_bundle", "spisor_host_bundles", "typescript_host_bundle"];
@@ -26,5 +26,12 @@ function built(source: string, targets: readonly string[], configure: readonly s
   cmake(["--build", build, "--config", "Release", "--target", ...targets]);
 }
 
+/** Fails unless the install carries one commit of every repository: one library, one forebay-library, one weivel. */
+function requireOneCommitOfEach(): void {
+  requireCheckout(LIBRARY);
+  cmake([`-DREPO=${REPOSITORY}`, "-P", join(LIBRARY, "cmake", "check_install_pins.cmake")]);
+}
+
+requireOneCommitOfEach();
 built(LIBRARY, LIBRARY_TARGETS, [`-DSPISOR_WEIVEL_TYPESCRIPT_DIR=${join(SIBLINGS, "typescript")}`]);
 built(FOREBAY_LIBRARY, ["forebay_library"]);
