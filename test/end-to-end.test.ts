@@ -12,7 +12,7 @@ import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js"
 import { userPathEntriesUnder } from "./user-path.js";
 
 const IS_WINDOWS = process.platform === "win32";
-const PLACEHOLDER_SETTING = "proxy.placeholderAuthorization";
+const SETTING_TARGET = "setting:";
 const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
 const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline works end to end.";
 const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
@@ -108,14 +108,30 @@ function authorizationPrefix(): string {
   return standard.application.proxy.placeholder.authorizationPrefix;
 }
 
-/** The token claude-code-proxy's own default placeholder authorization carries after the standard's prefix. */
+interface ProxyManifest {
+  frontDoor: { placeholderAuthorization: string };
+  config: { defaults: Record<string, unknown> };
+}
+
+function proxyManifest(): ProxyManifest {
+  return JSON.parse(readFileSync(join(SIBLINGS, "claude-code-proxy", "plugin.json"), "utf8")) as ProxyManifest;
+}
+
+/** The key of the setting claude-code-proxy names as the one holding its placeholder authorization. */
+function placeholderSetting(): string {
+  const target = proxyManifest().frontDoor.placeholderAuthorization;
+  expect(target.startsWith(SETTING_TARGET)).toBe(true);
+  return target.slice(SETTING_TARGET.length);
+}
+
+/** The token claude-code-proxy's default for that setting carries after the standard's prefix. */
 function defaultPlaceholderToken(): string {
-  const manifest = JSON.parse(readFileSync(join(SIBLINGS, "claude-code-proxy", "plugin.json"), "utf8")) as {
-    config: { defaults: { proxy: { placeholderAuthorization: string } } };
-  };
-  const authorization = manifest.config.defaults.proxy.placeholderAuthorization;
-  expect(authorization.startsWith(authorizationPrefix())).toBe(true);
-  return authorization.slice(authorizationPrefix().length);
+  const authorization = placeholderSetting()
+    .split(".")
+    .reduce<unknown>((tree, segment) => (tree as Record<string, unknown>)[segment], proxyManifest().config.defaults);
+  expect(typeof authorization).toBe("string");
+  expect((authorization as string).startsWith(authorizationPrefix())).toBe(true);
+  return (authorization as string).slice(authorizationPrefix().length);
 }
 
 /**
@@ -205,7 +221,7 @@ describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript lay
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude the placeholder the user set on claude-code-proxy, the one setting the proxy drops", async () => {
-    await setPluginConfig(world, "claude-code-proxy", PLACEHOLDER_SETTING, `${authorizationPrefix()}${CHANGED_PLACEHOLDER_TOKEN}`);
+    await setPluginConfig(world, "claude-code-proxy", placeholderSetting(), `${authorizationPrefix()}${CHANGED_PLACEHOLDER_TOKEN}`);
     await sessionHostsEnded();
     const report = launched();
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(CHANGED_PLACEHOLDER_TOKEN);
