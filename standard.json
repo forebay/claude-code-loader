@@ -11,7 +11,7 @@
     "packages": { "npm": "@anthropic-ai/claude-code" },
     "proxy": {
       "baseUrlVariable": "ANTHROPIC_BASE_URL",
-      "placeholder": { "variable": "ANTHROPIC_AUTH_TOKEN", "value": "sk-ant-loader-proxy" },
+      "placeholder": { "variable": "ANTHROPIC_AUTH_TOKEN", "authorizationPrefix": "Bearer " },
       "ownLogin": {
         "variables": ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
         "stateFile": { "directoryVariable": "CLAUDE_CONFIG_DIR", "name": ".claude.json", "member": "oauthAccount" }
