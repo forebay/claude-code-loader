@@ -39,7 +39,7 @@
     {
       "id": "github:1434914426",
       "importName": "library",
-      "commit": "42d7296ebde2c2f316e5236bfef8e4eb6ac90b6c"
+      "commit": "e93aae92f22374f3a6bccbe860ebe9a81a247f1b"
     },
     {
       "id": "github:1455223370",
@@ -97,7 +97,7 @@
     {
       "id": "github:1298569559",
       "importName": "claude-code-proxy",
-      "commit": "646ef0494acd45b8a944b59112e1ffc8f10a9e04"
+      "commit": "d3b15c26996434cbd29add40810c8c6f508b6fd9"
     },
     {
       "id": "github:1273458748",

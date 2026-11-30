@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPOSITORY } from "../scripts/library-build.ts";
+import { REPOSITORY, SIBLINGS } from "../scripts/library-build.ts";
 import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
 import { endToEndRoot, liesUnderOnWindows } from "./end-to-end-gate.js";
@@ -12,7 +12,8 @@ import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js"
 import { userPathEntriesUnder } from "./user-path.js";
 
 const IS_WINDOWS = process.platform === "win32";
-const STANDARD_PLACEHOLDER = "sk-ant-loader-proxy";
+const PLACEHOLDER_SETTING = "proxy.placeholderAuthorization";
+const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
 const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline works end to end.";
 const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
 /** @implNote provider-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
@@ -23,6 +24,8 @@ const SETUP_TIMEOUT_MILLISECONDS = 600000;
 /** @implNote On Windows the last session host keeps the base busy as its working directory until its hold interval runs out. */
 const REMOVE_RETRIES = 30;
 const REMOVE_RETRY_MILLISECONDS = 1000;
+const HOST_END_MILLISECONDS = 60000;
+const HOST_END_POLL_MILLISECONDS = 250;
 
 const ROOT = endToEndRoot({ platform: process.platform, environment: process.env, systemTemporary: tmpdir() });
 const RUNS = ROOT !== undefined;
@@ -97,6 +100,39 @@ function freePort(): Promise<number> {
   });
 }
 
+/** The text Claude Code writes before its token, as the loader's standard declares it. */
+function authorizationPrefix(): string {
+  const standard = JSON.parse(readFileSync(join(REPOSITORY, "standard.json"), "utf8")) as {
+    application: { proxy: { placeholder: { authorizationPrefix: string } } };
+  };
+  return standard.application.proxy.placeholder.authorizationPrefix;
+}
+
+/** The token claude-code-proxy's own default placeholder authorization carries after the standard's prefix. */
+function defaultPlaceholderToken(): string {
+  const manifest = JSON.parse(readFileSync(join(SIBLINGS, "claude-code-proxy", "plugin.json"), "utf8")) as {
+    config: { defaults: { proxy: { placeholderAuthorization: string } } };
+  };
+  const authorization = manifest.config.defaults.proxy.placeholderAuthorization;
+  expect(authorization.startsWith(authorizationPrefix())).toBe(true);
+  return authorization.slice(authorizationPrefix().length);
+}
+
+/**
+ * Waits until no run of the loader is recorded, so the next launch starts a session host that reads its settings anew.
+ *
+ * @implNote A launch while the previous session's host still runs reuses it with what it published at its start, and
+ * that host ends at its next prune once the application that held it has exited.
+ */
+async function sessionHostsEnded(): Promise<void> {
+  const runs = join(world.environment.SPISOR_STATE as string, "bundles", "runs", LOADER);
+  const deadline = Date.now() + HOST_END_MILLISECONDS;
+  while (existsSync(runs) && readdirSync(runs).some((name) => name.endsWith(".json"))) {
+    if (Date.now() > deadline) throw new Error(`a run of ${LOADER} is still recorded in ${runs}: ${readdirSync(runs).join(", ")}`);
+    await new Promise((resolve) => setTimeout(resolve, HOST_END_POLL_MILLISECONDS));
+  }
+}
+
 function installedBundles(): string[] {
   const bundles = join(world.environment.SPISOR_CACHE as string, "bundles");
   return existsSync(bundles) ? readdirSync(bundles) : [];
@@ -163,9 +199,17 @@ describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript lay
     checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
     const report = launched();
     expect(report.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
-    expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(STANDARD_PLACEHOLDER);
+    expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(PROVIDER_STUB_TEXT);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude the placeholder the user set on claude-code-proxy, the one setting the proxy drops", async () => {
+    await setPluginConfig(world, "claude-code-proxy", PLACEHOLDER_SETTING, `${authorizationPrefix()}${CHANGED_PLACEHOLDER_TOKEN}`);
+    await sessionHostsEnded();
+    const report = launched();
+    expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(CHANGED_PLACEHOLDER_TOKEN);
+    expect(report.status).toBe(200);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("refuses naming the setting once claude-code-proxy is disabled", async () => {
