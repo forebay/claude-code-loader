@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -18,6 +18,7 @@ const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline work
 const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
 /** @implNote provider-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
 const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN, fable: STUB_CHAIN };
+const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
 const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
@@ -154,9 +155,12 @@ function installedBundles(): string[] {
   return existsSync(bundles) ? readdirSync(bundles) : [];
 }
 
-/** Launches the loader as `cc` does, its application the fake claude, and reads the line the fake printed. */
-function launched(): FakeClaudeReport {
-  const run = spisorHost(world, ["launch", LOADER, FAKE_CLAUDE]);
+/**
+ * Launches the loader as `cc` does, its application the fake claude, from the world's environment with `variables`
+ * set over it, and reads the line the fake printed.
+ */
+function launched(variables: Record<string, string> = {}): FakeClaudeReport {
+  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["launch", LOADER, FAKE_CLAUDE]);
   const output = `${run.stdout}\n${run.stderr}`;
   if (run.status !== 0) throw new Error(`spisor-host launch answered ${run.status}: ${output}`);
   const line = run.stdout.split(/\r?\n/).find((candidate) => candidate.startsWith("{\"environment\""));
@@ -218,6 +222,30 @@ describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript lay
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(PROVIDER_STUB_TEXT);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude each tier's model from claude-code-proxy's stored map under the names the standard declares", () => {
+    const report = launched();
+    for (const tier of STUB_TIERS) {
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-model");
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-model");
+    }
+    expect(report.environment.ANTHROPIC_MODEL).toBeUndefined();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
+    const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
+    expect(withKey.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
+    writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
+    try {
+      expect(launched().environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    } finally {
+      rmSync(stateFile);
+    }
+    const ownToken = launched({ ANTHROPIC_AUTH_TOKEN: "sk-ant-own-token" });
+    expect(ownToken.environment.ANTHROPIC_AUTH_TOKEN).toBe("sk-ant-own-token");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude the placeholder the user set on claude-code-proxy, the one setting the proxy drops", async () => {
