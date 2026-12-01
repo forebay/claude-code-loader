@@ -39,7 +39,7 @@
     {
       "id": "github:1434914426",
       "importName": "library",
-      "commit": "afed879a73cf10e92e8b62e328b4113283c18eaf"
+      "commit": "7cd276508d8b40843c79c8cab25e38303be8cab4"
     },
     {
       "id": "github:1455223370",
@@ -68,12 +68,12 @@
     {
       "id": "github:1434954468",
       "importName": "forebay-library",
-      "commit": "98780930074aba7eaa61b6b59d9eb00e266c44bb"
+      "commit": "e8c467af7df138fb9f491b61e93a495be34daa50"
     },
     {
       "id": "github:1434914426",
       "importName": "library",
-      "commit": "afed879a73cf10e92e8b62e328b4113283c18eaf",
+      "commit": "7cd276508d8b40843c79c8cab25e38303be8cab4",
       "path": "siblings/forebay-library/siblings/library"
     },
     {
@@ -103,7 +103,7 @@
     {
       "id": "github:1298569559",
       "importName": "claude-code-proxy",
-      "commit": "d3b15c26996434cbd29add40810c8c6f508b6fd9"
+      "commit": "7e03951444e5b219ceba5d095ff53851e1a63f84"
     },
     {
       "id": "github:1273458748",
