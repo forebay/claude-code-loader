@@ -68,7 +68,7 @@
     {
       "id": "github:1434954468",
       "importName": "forebay-library",
-      "commit": "747da97f1107674a9d41c972699f5753aa5cd3ea"
+      "commit": "4c5a0a5735af788c7e7758476ea1d78dfd86d330"
     },
     {
       "id": "github:1434914426",
@@ -103,12 +103,12 @@
     {
       "id": "github:1298569559",
       "importName": "claude-code-proxy",
-      "commit": "1cff00630ca20e31b70b892b944479f108c56fb4"
+      "commit": "fa85d0071f27fdae4e694c4c9ee467e05ad063b5"
     },
     {
       "id": "github:1273458748",
       "importName": "provider-stub",
-      "commit": "a8c5f9bdeb5649f5aa09bb899fbbca65935cd20b"
+      "commit": "80e9765211742c8079a087867ba141e8f9932d58"
     }
   ]
 }
