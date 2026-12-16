@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describedLibrary } from "@weivel/typescript/testing";
 import type { BoundDefinition } from "@weivel/typescript/host";
-import { LIBRARY_BUNDLES } from "../scripts/library-build.ts";
+import { LIBRARY_BUNDLES, SIBLINGS } from "../scripts/library-build.ts";
 import type { World } from "./catalog-world.js";
 
 export const LOADER = "claude-code-loader";
@@ -30,11 +31,16 @@ export function setLoaderSetting(world: World, key: string, value: unknown): Pro
   );
 }
 
-/** Writes one configuration value of `plugin` into the loader's application layer, as its `ctx.config.set` would. */
+/** The access list of the manifest of `plugin`, a sibling: what decides which of its settings the access store holds. */
+function accessOf(plugin: string): unknown {
+  return (JSON.parse(readFileSync(join(SIBLINGS, plugin, "plugin.json"), "utf8")) as { access?: unknown }).access ?? [];
+}
+
+/** Writes one setting of `plugin` into the loader's application layer, as the user's set through the host would. */
 export function setPluginConfig(world: World, plugin: string, key: string, value: unknown): Promise<void> {
   return withLoaderHome(world, (described, home) =>
     described.get("config")!.set!({
-      plugin: { home, portable: world.environment.SPISOR_HOME, plugin, config: {}, settings: [] },
+      plugin: { home, portable: world.environment.SPISOR_HOME, plugin, config: {}, settings: [], access: accessOf(plugin) },
       change: { key, value, layer: APPLICATION_LAYER },
     }),
   );
