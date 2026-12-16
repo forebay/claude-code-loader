@@ -5,10 +5,6 @@
   "type": "module",
   "license": "MIT",
   "author": "intisy",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/forebay/claude-code-loader.git"
-  },
   "keywords": [
     "claude",
     "claude-code",
