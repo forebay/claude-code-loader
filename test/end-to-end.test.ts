@@ -289,7 +289,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const told = entryHooks().SessionStart.find(({ matcher }) => matcher === "startup|resume")!.hooks[0]!;
     const run = spawnSync(told.command, told.args, { cwd: world.base, env: environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
     expect(Object.keys(JSON.parse(run.stdout))).toEqual(["systemMessage"]);
-    expect(JSON.parse(run.stdout).systemMessage).toContain("unlisted-model is mapped");
+    expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
