@@ -48,6 +48,8 @@ interface CommandHook {
   args: string[];
 }
 
+type EntryHooks = Record<"SessionStart" | "UserPromptExpansion", Array<{ matcher?: string; hooks: CommandHook[] }>>;
+
 interface InstallReport {
   enabled: string[];
   loaders: Array<{ id: string; commands: string[] }>;
@@ -163,6 +165,12 @@ async function sessionHostsEnded(): Promise<void> {
   }
 }
 
+/** The hooks of the entry the install wrote for Claude Code. */
+function entryHooks(): EntryHooks {
+  const file = join(world.environment.SPISOR_STATE as string, "entries", LOADER, "hooks", "hooks.json");
+  return (JSON.parse(readFileSync(file, "utf8")) as { hooks: EntryHooks }).hooks;
+}
+
 function installedBundles(): string[] {
   const bundles = join(world.environment.SPISOR_CACHE as string, "bundles");
   return existsSync(bundles) ? readdirSync(bundles) : [];
@@ -220,10 +228,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
-    const hooks = JSON.parse(readFileSync(join(world.environment.SPISOR_STATE as string, "entries", LOADER, "hooks", "hooks.json"), "utf8")) as {
-      hooks: { UserPromptExpansion: Array<{ matcher: string; hooks: CommandHook[] }> };
-    };
-    const [expansion] = hooks.hooks.UserPromptExpansion;
+    const [expansion] = entryHooks().UserPromptExpansion;
     expect(expansion?.matcher).toBe("spisor:ui");
     const hook = expansion!.hooks[0]!;
     const run = spawnSync(hook.command, hook.args, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
@@ -275,11 +280,31 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(launched(own).environment).toMatchObject(own);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("assumes a window for a mapped model no provider states one for", async () => {
+  it("assumes a window for a mapped model no provider lists, and has claude's own start hook tell the user", async () => {
     const unlisted = [{ provider: "provider-stub", model: "unlisted-model" }];
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { opus: unlisted });
-    expect(launched().environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
+    const { environment } = launched();
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
+    expect(environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
+    const told = entryHooks().SessionStart.find(({ matcher }) => matcher === "startup|resume")!.hooks[0]!;
+    const run = spawnSync(told.command, told.args, { cwd: world.base, env: environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
+    expect(Object.keys(JSON.parse(run.stdout))).toEqual(["systemMessage"]);
+    expect(JSON.parse(run.stdout).systemMessage).toContain("unlisted-model is mapped");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { haiku: [{ provider: "provider-stub", model: "stub-fast" }] });
+    await sessionHostsEnded();
+    const { environment } = launched();
+    for (const tier of STUB_TIERS) expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-fast");
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
+    await sessionHostsEnded();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("takes nothing a launch around it set for the user's own", () => {
+    const outside = launched({ CLAUDE_CODE_MAX_CONTEXT_TOKENS: "64000" }).environment;
+    expect(launched(outside).environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe("64000");
+    expect(launched({ ...outside, CLAUDE_CODE_MAX_CONTEXT_TOKENS: STUB_WINDOW }).environment.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBeUndefined();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("shortens claude's replies for a small window, here the user's own, and not for a large one", () => {
