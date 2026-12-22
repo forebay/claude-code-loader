@@ -24,6 +24,19 @@ async function withLoaderHome(world: World, use: (described: ReadonlyMap<string,
   }
 }
 
+/** The folder that stands in for the user's own PATH in every run of `world`, as runtime resolves it, or null for none. */
+export async function pathEntriesOf(world: World): Promise<string | null> {
+  const runtime = describedLibrary(join(LIBRARY_BUNDLES, "runtime"));
+  try {
+    const answer = (await runtime.described.get("places")!.resolve!({ argument: { environment: Object.entries(world.environment).map(([name, value]) => ({ name, value })) } })) as {
+      path_entries?: string | null;
+    };
+    return answer.path_entries ?? null;
+  } finally {
+    await runtime.close();
+  }
+}
+
 /** Writes a setting of the loader's own into its application layer, as a user editing its settings file would. */
 export function setLoaderSetting(world: World, key: string, value: unknown): Promise<void> {
   return withLoaderHome(world, (described, home) =>

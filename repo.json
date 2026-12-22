@@ -50,7 +50,7 @@
       "at": [
         "github:1427561829"
       ],
-      "commit": "709484ec264321abc164efdbfe04988b7b149a70",
+      "commit": "54b18df85e1d02f9164b7c360c46a21f04c92db3",
       "path": "siblings/typescript",
       "nested": [
         "core",
@@ -64,7 +64,7 @@
       "at": [
         "github:1434914426"
       ],
-      "commit": "828859a54974aa67dbdfd052cf2c72045339852f",
+      "commit": "f809404e7fc14e40b3edad286042fb137cf1c053",
       "path": "siblings/library",
       "nested": [
         "core",
@@ -80,7 +80,7 @@
       "at": [
         "github:1434954468"
       ],
-      "commit": "aeaa74626aac244038092f50c9346ee63710945a",
+      "commit": "2a332cb01f9f71fa5ddd2cb37d45eb382ad26b0c",
       "path": "siblings/forebay-library",
       "nested": [
         "library",
@@ -97,7 +97,7 @@
       "at": [
         "github:1298569559"
       ],
-      "commit": "11fd0cc3c5c2f297e23aa29dbd65142f177f661f",
+      "commit": "275268303f20b9979216bedfd2e23213c8b20594",
       "path": "siblings/claude-code-proxy"
     },
     {
@@ -105,8 +105,18 @@
       "at": [
         "github:1273458748"
       ],
-      "commit": "107efe5a927b18ceb283fbe5ead4649555dbb275",
-      "path": "siblings/provider-stub"
+      "commit": "e74e5436cb69c94c04bb59a62115ef91af1da4e6",
+      "path": "siblings/provider-stub",
+      "nested": [
+        "forebay-library",
+        "forebay-library/library",
+        "core",
+        "standard",
+        "libffi",
+        "c",
+        "naula",
+        "download"
+      ]
     }
   ]
 }
