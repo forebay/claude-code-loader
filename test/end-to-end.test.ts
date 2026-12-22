@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -7,9 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPOSITORY, SIBLINGS } from "../scripts/library-build.ts";
 import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-import { endToEndRoot, liesUnderOnWindows } from "./end-to-end-gate.js";
-import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
-import { userPathEntriesUnder } from "./user-path.js";
+import { LOADER, pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
+import { userEnvironment } from "./user-environment.js";
 
 const IS_WINDOWS = process.platform === "win32";
 const SETTING_TARGET = "setting:";
@@ -22,14 +22,14 @@ const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
 const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
-/** @implNote On Windows the last session host keeps the base busy as its working directory until its hold interval runs out. */
+/**
+ * @implNote On Windows the last session host keeps the base busy as its working directory until its hold interval runs
+ * out. The base is removed with the asynchronous `rm`, since node 26's `rmSync` gives up at once whatever its retries.
+ */
 const REMOVE_RETRIES = 30;
 const REMOVE_RETRY_MILLISECONDS = 1000;
 const HOST_END_MILLISECONDS = 60000;
 const HOST_END_POLL_MILLISECONDS = 250;
-
-const ROOT = endToEndRoot({ platform: process.platform, environment: process.env, systemTemporary: tmpdir() });
-const RUNS = ROOT !== undefined;
 
 /** What the fake claude printed: its environment and the proxy's answer to one messages request. */
 interface FakeClaudeReport {
@@ -52,6 +52,7 @@ interface InstallReport {
 let world: World;
 let catalog: string;
 let proxyPort: number;
+let environmentBefore: string;
 let installed = false;
 
 function systemPath(): string[] {
@@ -86,6 +87,7 @@ function environmentUnder(base: string): Record<string, string> {
     SPISOR_STATE: join(base, "state"),
     SPISOR_CACHE: join(base, "cache"),
     SPISOR_SECRETS: join(base, "secrets"),
+    SPISOR_PATH_ENTRIES: join(base, "path-entries"),
     CLAUDE_CONFIG_DIR: join(user, ".claude"),
   };
 }
@@ -135,6 +137,14 @@ function defaultPlaceholderToken(): string {
   return (authorization as string).slice(authorizationPrefix().length);
 }
 
+/** The run files of the loader's layers: the front door's under its own id, another language's under that and a suffix. */
+function recordedRuns(): string[] {
+  const runs = join(world.environment.SPISOR_STATE as string, "bundles", "runs");
+  if (!existsSync(runs)) return [];
+  const layers = readdirSync(runs).filter((identity) => identity === LOADER || identity.startsWith(`${LOADER}.`));
+  return layers.flatMap((identity) => readdirSync(join(runs, identity)).filter((name) => name.endsWith(".json")));
+}
+
 /**
  * Waits until no run of the loader is recorded, so the next launch starts a session host that reads its settings anew.
  *
@@ -142,10 +152,9 @@ function defaultPlaceholderToken(): string {
  * that host ends at its next prune once the application that held it has exited.
  */
 async function sessionHostsEnded(): Promise<void> {
-  const runs = join(world.environment.SPISOR_STATE as string, "bundles", "runs", LOADER);
   const deadline = Date.now() + HOST_END_MILLISECONDS;
-  while (existsSync(runs) && readdirSync(runs).some((name) => name.endsWith(".json"))) {
-    if (Date.now() > deadline) throw new Error(`a run of ${LOADER} is still recorded in ${runs}: ${readdirSync(runs).join(", ")}`);
+  while (recordedRuns().length > 0) {
+    if (Date.now() > deadline) throw new Error(`a run of ${LOADER} is still recorded: ${recordedRuns().join(", ")}`);
     await new Promise((resolve) => setTimeout(resolve, HOST_END_POLL_MILLISECONDS));
   }
 }
@@ -169,26 +178,26 @@ function launched(variables: Record<string, string> = {}): FakeClaudeReport {
 }
 
 beforeAll(async () => {
-  if (!RUNS) return;
-  const base = mkdtempSync(join(ROOT!, "loader-end-to-end-"));
-  if (IS_WINDOWS && !liesUnderOnWindows(base, process.env.RUNNER_TEMP!)) throw new Error(`the temp base ${base} lies outside RUNNER_TEMP`);
+  const base = mkdtempSync(join(tmpdir(), "loader-end-to-end-"));
   world = { base, environment: environmentUnder(base) };
   mkdirSync(world.environment.TEMP as string, { recursive: true });
+  mkdirSync(world.environment.SPISOR_PATH_ENTRIES as string, { recursive: true });
+  if ((await pathEntriesOf(world)) !== world.environment.SPISOR_PATH_ENTRIES) throw new Error("an install would write the user's own PATH");
+  environmentBefore = userEnvironment();
   catalog = await builtCatalog(world);
   proxyPort = await freePort();
 }, SETUP_TIMEOUT_MILLISECONDS);
 
-afterAll(() => {
-  if (!RUNS) return;
+afterAll(async () => {
   try {
     if (installed) checkedSpisorHost(world, ["remove", LOADER]);
-    expect(userPathEntriesUnder(world.base)).toEqual([]);
+    expect(userEnvironment()).toBe(environmentBefore);
   } finally {
-    rmSync(world.base, { recursive: true, force: true, maxRetries: REMOVE_RETRIES, retryDelay: REMOVE_RETRY_MILLISECONDS });
+    await rm(world.base, { recursive: true, force: true, maxRetries: REMOVE_RETRIES, retryDelay: REMOVE_RETRY_MILLISECONDS });
   }
 }, SETUP_TIMEOUT_MILLISECONDS);
 
-describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript layer", () => {
+describe.sequential("launch claude-code-loader on the TypeScript and the C layer", () => {
   it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
     installed = true;
     const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
@@ -197,6 +206,7 @@ describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript lay
     expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
     expect(installedBundles()).not.toContain("provider-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
+    await setPluginConfig(world, "claude-code-proxy", "upstream", `http://127.0.0.1:${await freePort()}`);
   });
 
   it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
@@ -214,6 +224,7 @@ describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript lay
 
   it("hands claude the proxy's base URL and the placeholder token, and provider-stub answers through it", async () => {
     checkedSpisorHost(world, ["install", "--catalog", catalog, "--plugin", "provider-stub"]);
+    expect(installedBundles()).toContain("c-host");
     await setLoaderSetting(world, "plugins.provider-stub.enabled", true);
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
