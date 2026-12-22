@@ -18,7 +18,10 @@ const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline work
 const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
 /** @implNote provider-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
 const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN, fable: STUB_CHAIN };
+/** The context window provider-stub gives each of its models. */
+const STUB_WINDOW = "200000";
 const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
+const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"];
 const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
@@ -209,6 +212,12 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     await setPluginConfig(world, "claude-code-proxy", "upstream", `http://127.0.0.1:${await freePort()}`);
   });
 
+  it("adds none of its variables to a session with no provider and nothing mapped", async () => {
+    const { environment } = launched();
+    for (const name of SESSION_VARIABLES) expect(environment[name]).toBeUndefined();
+    await sessionHostsEnded();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
   it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
     const hooks = JSON.parse(readFileSync(join(world.environment.SPISOR_STATE as string, "entries", LOADER, "hooks", "hooks.json"), "utf8")) as {
       hooks: { UserPromptExpansion: Array<{ matcher: string; hooks: CommandHook[] }> };
@@ -242,6 +251,27 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
       expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-model");
     }
     expect(report.environment.ANTHROPIC_MODEL).toBeUndefined();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("tells claude the smallest window of the mapped models, as the proxy lists it, and to start on the opus tier", () => {
+    const { environment } = launched();
+    expect(environment.ANTHROPIC_DEFAULT_MODEL).toBe("opus");
+    expect(environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(STUB_WINDOW);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("switches claude's feedback command and survey off beside a provider, each unless its setting says otherwise", async () => {
+    const { environment } = launched();
+    expect(environment.DISABLE_FEEDBACK_COMMAND).toBe("1");
+    expect(environment.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY).toBe("1");
+    await setLoaderSetting(world, "variables.DISABLE_FEEDBACK_COMMAND", false);
+    const switched = launched().environment;
+    expect(switched.DISABLE_FEEDBACK_COMMAND).toBeUndefined();
+    expect(switched.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY).toBe("1");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("leaves every one of those variables the user set as the user set it", () => {
+    const own = { ANTHROPIC_DEFAULT_MODEL: "sonnet", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "64000", CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "0" };
+    expect(launched(own).environment).toMatchObject(own);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
