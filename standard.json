@@ -20,10 +20,12 @@
         "tierModel": "ANTHROPIC_DEFAULT_{{TIER}}_MODEL",
         "tierModelName": "ANTHROPIC_DEFAULT_{{TIER}}_MODEL_NAME",
         "model": "ANTHROPIC_MODEL",
+        "tiers": ["opus", "sonnet", "haiku", "fable"],
+        "ownModels": "claude-",
+        "listing": "/v1/models",
         "beside": { "ANTHROPIC_DEFAULT_MODEL": "opus" },
         "window": {
           "variable": "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-          "listing": "/v1/models",
           "member": "max_input_tokens",
           "assumed": 200000,
           "stateAs": "in the settings of the provider that offers it",
@@ -75,6 +77,17 @@
                       "type": "command",
                       "command": "{{boot}}",
                       "args": ["{{bootedHost}}", "hook", "{{loaderId}}", "session-start"],
+                      "timeout": 30
+                    }
+                  ]
+                },
+                {
+                  "matcher": "startup|resume",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "{{boot}}",
+                      "args": ["{{bootedHost}}", "hook", "{{loaderId}}", "told-at-launch", "systemMessage"],
                       "timeout": 30
                     }
                   ]
