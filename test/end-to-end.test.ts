@@ -20,6 +20,7 @@ const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
 const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN, fable: STUB_CHAIN };
 /** The context window provider-stub gives each of its models. */
 const STUB_WINDOW = "200000";
+const ASSUMED_WINDOW = "200000";
 const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
 const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"];
 const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
@@ -272,6 +273,13 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
   it("leaves every one of those variables the user set as the user set it", () => {
     const own = { ANTHROPIC_DEFAULT_MODEL: "sonnet", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "64000", CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "0" };
     expect(launched(own).environment).toMatchObject(own);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("assumes a window for a mapped model no provider states one for", async () => {
+    const unlisted = [{ provider: "provider-stub", model: "unlisted-model" }];
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { opus: unlisted });
+    expect(launched().environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("shortens claude's replies for a small window, here the user's own, and not for a large one", () => {
