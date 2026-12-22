@@ -25,6 +25,8 @@
           "variable": "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
           "listing": "/v1/models",
           "member": "max_input_tokens",
+          "assumed": 200000,
+          "stateAs": "as context at the endpoint's model in custom-provider",
           "usableFrom": 45000,
           "output": { "variable": "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "member": "max_tokens", "below": 100000, "share": 0.25, "most": 32000 }
         }
