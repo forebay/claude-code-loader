@@ -274,6 +274,11 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(launched(own).environment).toMatchObject(own);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
+  it("shortens claude's replies for a small window, here the user's own, and not for a large one", () => {
+    expect(launched().environment.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBeUndefined();
+    expect(launched({ CLAUDE_CODE_MAX_CONTEXT_TOKENS: "64000" }).environment.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBe("16000");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
   it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
     const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
     expect(withKey.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
