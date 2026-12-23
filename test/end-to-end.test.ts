@@ -183,9 +183,9 @@ function installedBundles(): string[] {
  * set over it, and reads the line the fake printed.
  */
 function launched(variables: Record<string, string> = {}): FakeClaudeReport {
-  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["launch", LOADER, FAKE_CLAUDE]);
+  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["open", LOADER, FAKE_CLAUDE]);
   const output = `${run.stdout}\n${run.stderr}`;
-  if (run.status !== 0) throw new Error(`spisor-host launch answered ${run.status}: ${output}`);
+  if (run.status !== 0) throw new Error(`spisor-host open answered ${run.status}: ${output}`);
   const line = run.stdout.split(/\r?\n/).find((candidate) => candidate.startsWith("{\"environment\""));
   if (line === undefined) throw new Error(`the fake claude printed no report: ${output}`);
   return JSON.parse(line) as FakeClaudeReport;
@@ -216,7 +216,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     installed = true;
     const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
     expect(report.enabled).toEqual(["claude-code-proxy"]);
-    expect(report.loaders.find((loader) => loader.id === LOADER)?.commands.length).toBe(1);
+    expect(report.loaders.find((loader) => loader.id === LOADER)?.commands).toEqual(["cc", "ccl", "claude-code-loader"]);
     expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
     expect(installedBundles()).not.toContain("provider-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
