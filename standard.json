@@ -13,6 +13,7 @@
       "baseUrlVariable": "ANTHROPIC_BASE_URL",
       "placeholder": { "variable": "ANTHROPIC_AUTH_TOKEN", "authorizationPrefix": "Bearer " },
       "ownLogin": {
+        "label": "Your Claude login",
         "variables": ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
         "stateFile": { "directoryVariable": "CLAUDE_CONFIG_DIR", "name": ".claude.json", "member": "oauthAccount" }
       },
@@ -134,7 +135,7 @@
       ]
     }
   },
-  "pathCommands": { "requested": ["cc"], "minimum": 1 },
+  "pathCommands": { "requested": ["cc", "ccl", "claude-code-loader"], "minimum": 1, "words": ["loader"] },
   "background": [],
   "plugins": ["claude-code-proxy"]
 }

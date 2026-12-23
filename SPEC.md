@@ -6,7 +6,8 @@ loader's bundle by the library's `stage-bundle loader`.
 
 ## Requirements
 - [ ] **Parity**: Core functionality must mirror the opencode-loader exactly.
-- [ ] **Command**: `spisor-host install` places the `cc` command, which launches Claude Code with the environment the loader's session host publishes.
+- [ ] **Command**: `spisor-host install` places the commands `cc`, `ccl` and `claude-code-loader`, leaving out a name that is taken unless the user gives it up. On its own in a terminal each opens the interface, whose first entry starts Claude Code; `loader` as the first word goes to the loader, `--` before the words keeps even that one for Claude Code, and any other words, and a command without a terminal, start Claude Code with the environment the loader's session host publishes.
+- [ ] **Your Claude login**: What the interface calls the login Claude Code has of its own, which can stand among the models chosen for a tier.
 - [ ] **Required proxy plugin**: The standard requires `claude-code-proxy`, the front door the session host serves on `127.0.0.1:<proxy.port>`; a launch whose required plugin is missing or disabled is refused with the fix that restores it.
 - [ ] **Account login**: A provider's accounts are added with `spisor-host action claude-code-loader <provider> login`, and a login made while Claude Code runs takes effect without a restart.
 - [ ] **No Default Provider**: Must NOT have a preinstalled default provider.
