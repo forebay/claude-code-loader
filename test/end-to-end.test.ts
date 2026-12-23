@@ -54,7 +54,8 @@ type EntryHooks = Record<"SessionStart" | "UserPromptExpansion", Array<{ matcher
 
 interface InstallReport {
   enabled: string[];
-  loaders: Array<{ id: string; commands: string[] }>;
+  /** @implNote A machine with a C compiler has a `cc` already, which an install leaves out and names here. */
+  loaders: Array<{ id: string; commands: string[]; refusedCommands: Array<{ name: string }> }>;
 }
 
 let world: World;
@@ -216,7 +217,9 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     installed = true;
     const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
     expect(report.enabled).toEqual(["claude-code-proxy"]);
-    expect(report.loaders.find((loader) => loader.id === LOADER)?.commands).toEqual(["cc", "ccl", "claude-code-loader"]);
+    const { commands, refusedCommands } = report.loaders.find((loader) => loader.id === LOADER)!;
+    expect(commands).toEqual(expect.arrayContaining(["ccl", "claude-code-loader"]));
+    expect([...commands, ...refusedCommands.map(({ name }) => name)]).toContain("cc");
     expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
     expect(installedBundles()).not.toContain("provider-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
