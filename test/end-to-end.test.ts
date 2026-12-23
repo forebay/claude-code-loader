@@ -224,7 +224,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(installedBundles()).not.toContain("provider-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
     await setPluginConfig(world, "claude-code-proxy", "upstream", `http://127.0.0.1:${await freePort()}`);
-  });
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("adds none of its variables to a session with no provider and nothing mapped", async () => {
     const { environment } = launched();
