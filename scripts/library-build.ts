@@ -7,6 +7,7 @@ export const REPOSITORY = resolve(import.meta.dirname, "..");
 export const SIBLINGS = join(REPOSITORY, "siblings");
 export const LIBRARY = join(SIBLINGS, "library");
 export const FOREBAY_LIBRARY = join(SIBLINGS, "forebay-library");
+export const PROVIDER_STUB = join(SIBLINGS, "provider-stub");
 
 /** @implNote The library sets its runtime output folder without a configuration's, so MSVC adds `Release` below it. */
 export const LIBRARY_BINARIES = IS_WINDOWS ? join(LIBRARY, "build", "bin", "Release") : join(LIBRARY, "build", "bin");
@@ -14,7 +15,7 @@ export const FOREBAY_LIBRARY_BINARIES = join(FOREBAY_LIBRARY, "build", "bin");
 export const SPISOR_HOST = join(LIBRARY_BINARIES, `spisor-host${EXECUTABLE_ENDING}`);
 export const STAGE_BUNDLE = join(LIBRARY_BINARIES, `stage-bundle${EXECUTABLE_ENDING}`);
 
-/** The bundles the library's build stages: `spisor-host`, `runtime` and `typescript-host`. */
+/** The bundles the library's build stages: `spisor-host`, `runtime`, `c-host` and `typescript-host`. */
 export const LIBRARY_BUNDLES = join(LIBRARY_BINARIES, "bundles");
 
 /** The loader's own bundle, which the build stages from standard.json. */

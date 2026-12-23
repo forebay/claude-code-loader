@@ -24,9 +24,10 @@ export interface World {
   environment: Record<string, string>;
 }
 
+/** A plugin.json as far as its staging reads it: a plugin in TypeScript names the source its entry is bundled from. */
 interface PluginManifest {
   entry: string;
-  bundle: { entry: string };
+  bundle?: { entry: string };
 }
 
 function platformKey(): string {
@@ -43,16 +44,22 @@ function stagedForebayLibrary(stage: string): string {
   return directory;
 }
 
-/** The plugin checked out at siblings/<plugin> as a catalog folder: its plugin.json and its bundle at the entry it names. */
+/** The built entry of the plugin checked out at `source`: bundled into `scratch`, or as its own CMake build left it. */
+function builtEntry(source: string, manifest: PluginManifest, scratch: string): string | Promise<string> {
+  if (manifest.bundle === undefined) return join(source, "build", "bin", manifest.entry);
+  return bundlePlugin(join(source, manifest.bundle.entry), scratch);
+}
+
+/** The plugin checked out at siblings/<plugin> as a catalog folder: its plugin.json and what it built at the entry it names. */
 async function stagedPlugin(stage: string, plugin: string): Promise<string> {
   const source = join(SIBLINGS, plugin);
   const manifest = JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")) as PluginManifest;
   const directory = join(stage, plugin);
   const scratch = mkdtempSync(join(stage, `${plugin}-bundle-`));
   try {
-    const bundle = await bundlePlugin(join(source, manifest.bundle.entry), scratch);
+    const entry = await builtEntry(source, manifest, scratch);
     mkdirSync(dirname(join(directory, manifest.entry)), { recursive: true });
-    copyFileSync(bundle, join(directory, manifest.entry));
+    copyFileSync(entry, join(directory, manifest.entry));
     copyFileSync(join(source, "plugin.json"), join(directory, "plugin.json"));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -76,8 +83,8 @@ export function checkedSpisorHost(world: World, arguments_: string[]): string {
 }
 
 /**
- * Builds a local catalog of the library's spisor-host, runtime and typescript-host bundles, forebay-library, this
- * loader's bundle and the plugins it is tested with, answering its index.
+ * Builds a local catalog of the library's spisor-host, runtime, c-host and typescript-host bundles, forebay-library,
+ * this loader's bundle and the plugins it is tested with, answering its index.
  */
 export async function builtCatalog(world: World): Promise<string> {
   const stage = join(world.base, "stage");
@@ -90,10 +97,7 @@ export async function builtCatalog(world: World): Promise<string> {
     "catalog",
     "build",
     ...plugins.flatMap((plugin) => ["--plugin", plugin]),
-    "--host",
-    `${join(LIBRARY_BUNDLES, "spisor-host")}@${platform}`,
-    "--host",
-    `${join(LIBRARY_BUNDLES, "typescript-host")}@${platform}`,
+    ...["spisor-host", "c-host", "typescript-host"].flatMap((host) => ["--host", `${join(LIBRARY_BUNDLES, host)}@${platform}`]),
     "--host",
     LOADER_BUNDLE,
     "--library",
