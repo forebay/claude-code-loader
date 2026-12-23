@@ -22,7 +22,9 @@ const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN
 const STUB_WINDOW = "200000";
 const ASSUMED_WINDOW = "200000";
 const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
-const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"];
+const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY"];
+/** What the loader takes for a login of the user's own, by which it hands claude no placeholder. */
+const OWN_LOGIN = { ANTHROPIC_API_KEY: "sk-test-own" };
 const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
@@ -273,6 +275,27 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const switched = launched().environment;
     expect(switched.DISABLE_FEEDBACK_COMMAND).toBeUndefined();
     expect(switched.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY).toBe("1");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("switches claude's error reports off beside a provider, with a login of the user's own too", async () => {
+    expect(launched().environment.DISABLE_ERROR_REPORTING).toBe("1");
+    expect(launched(OWN_LOGIN).environment.DISABLE_ERROR_REPORTING).toBe("1");
+    await setLoaderSetting(world, "variables.DISABLE_ERROR_REPORTING", false);
+    expect(launched().environment).not.toHaveProperty("DISABLE_ERROR_REPORTING");
+    await setLoaderSetting(world, "variables.DISABLE_ERROR_REPORTING", true);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  /** Claude Code takes any value as off, "0" and "false" included, so telemetry is on only while the variable is not there. */
+  it("switches claude's telemetry off only where it is handed the placeholder, and either way once the user says so", async () => {
+    const without = launched().environment;
+    const own = launched(OWN_LOGIN).environment;
+    expect([without.ANTHROPIC_AUTH_TOKEN !== undefined, without.DISABLE_TELEMETRY]).toEqual([true, "1"]);
+    expect(own).not.toHaveProperty("ANTHROPIC_AUTH_TOKEN");
+    expect(own).not.toHaveProperty("DISABLE_TELEMETRY");
+    await setLoaderSetting(world, "variables.DISABLE_TELEMETRY", true);
+    expect(launched(OWN_LOGIN).environment.DISABLE_TELEMETRY).toBe("1");
+    await setLoaderSetting(world, "variables.DISABLE_TELEMETRY", false);
+    expect(launched().environment).not.toHaveProperty("DISABLE_TELEMETRY");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("leaves every one of those variables the user set as the user set it", () => {
