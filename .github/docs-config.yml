@@ -1,0 +1,5 @@
+kind: generic
+description: "Starts Claude Code through spisor-host, so that the providers you install answer it"
+badges:
+  - npm-version
+  - npm-downloads
