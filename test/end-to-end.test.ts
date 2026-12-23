@@ -1,0 +1,265 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { REPOSITORY, SIBLINGS } from "../scripts/library-build.ts";
+import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
+import type { World } from "./catalog-world.js";
+import { endToEndRoot, liesUnderOnWindows } from "./end-to-end-gate.js";
+import { LOADER, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
+import { userPathEntriesUnder } from "./user-path.js";
+
+const IS_WINDOWS = process.platform === "win32";
+const SETTING_TARGET = "setting:";
+const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
+const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline works end to end.";
+const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
+/** @implNote provider-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
+const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN, fable: STUB_CHAIN };
+const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
+const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
+const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
+const SETUP_TIMEOUT_MILLISECONDS = 600000;
+/** @implNote On Windows the last session host keeps the base busy as its working directory until its hold interval runs out. */
+const REMOVE_RETRIES = 30;
+const REMOVE_RETRY_MILLISECONDS = 1000;
+const HOST_END_MILLISECONDS = 60000;
+const HOST_END_POLL_MILLISECONDS = 250;
+
+const ROOT = endToEndRoot({ platform: process.platform, environment: process.env, systemTemporary: tmpdir() });
+const RUNS = ROOT !== undefined;
+
+/** What the fake claude printed: its environment and the proxy's answer to one messages request. */
+interface FakeClaudeReport {
+  environment: Record<string, string>;
+  status: number | null;
+  reply: string;
+}
+
+/** One command hook of the entry's hooks.json, in the exec form. */
+interface CommandHook {
+  command: string;
+  args: string[];
+}
+
+interface InstallReport {
+  enabled: string[];
+  loaders: Array<{ id: string; commands: string[] }>;
+}
+
+let world: World;
+let catalog: string;
+let proxyPort: number;
+let installed = false;
+
+function systemPath(): string[] {
+  const systemRoot = process.env.SystemRoot;
+  return systemRoot === undefined ? ["/usr/bin", "/bin"] : [join(systemRoot, "System32"), systemRoot];
+}
+
+/** The fake claude: a copy of this node under the application's binary name, in a folder of its own on the PATH. */
+function fakeClaudeFolder(base: string): string {
+  const folder = join(base, "application");
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(process.execPath, join(folder, IS_WINDOWS ? "claude.exe" : "claude"));
+  return folder;
+}
+
+function environmentUnder(base: string): Record<string, string> {
+  const user = join(base, "user");
+  const systemRoot = process.env.SystemRoot;
+  const pathExtensions = process.env.PATHEXT;
+  return {
+    PATH: [fakeClaudeFolder(base), dirname(process.execPath), ...systemPath()].join(delimiter),
+    ...(systemRoot === undefined ? {} : { SystemRoot: systemRoot }),
+    ...(pathExtensions === undefined ? {} : { PATHEXT: pathExtensions }),
+    HOME: user,
+    USERPROFILE: user,
+    LOCALAPPDATA: join(user, "local"),
+    APPDATA: join(user, "roaming"),
+    TEMP: join(base, "temp"),
+    TMP: join(base, "temp"),
+    TMPDIR: join(base, "temp"),
+    SPISOR_HOME: join(base, "portable"),
+    SPISOR_STATE: join(base, "state"),
+    SPISOR_CACHE: join(base, "cache"),
+    SPISOR_SECRETS: join(base, "secrets"),
+    CLAUDE_CONFIG_DIR: join(user, ".claude"),
+  };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => (typeof address === "object" && address !== null ? resolve(address.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+/** The text Claude Code writes before its token, as the loader's standard declares it. */
+function authorizationPrefix(): string {
+  const standard = JSON.parse(readFileSync(join(REPOSITORY, "standard.json"), "utf8")) as {
+    application: { proxy: { placeholder: { authorizationPrefix: string } } };
+  };
+  return standard.application.proxy.placeholder.authorizationPrefix;
+}
+
+interface ProxyManifest {
+  frontDoor: { placeholderAuthorization: string };
+  config: { defaults: Record<string, unknown> };
+}
+
+function proxyManifest(): ProxyManifest {
+  return JSON.parse(readFileSync(join(SIBLINGS, "claude-code-proxy", "plugin.json"), "utf8")) as ProxyManifest;
+}
+
+/** The key of the setting claude-code-proxy names as the one holding its placeholder authorization. */
+function placeholderSetting(): string {
+  const target = proxyManifest().frontDoor.placeholderAuthorization;
+  expect(target.startsWith(SETTING_TARGET)).toBe(true);
+  return target.slice(SETTING_TARGET.length);
+}
+
+/** The token claude-code-proxy's default for that setting carries after the standard's prefix. */
+function defaultPlaceholderToken(): string {
+  const authorization = placeholderSetting()
+    .split(".")
+    .reduce<unknown>((tree, segment) => (tree as Record<string, unknown>)[segment], proxyManifest().config.defaults);
+  expect(typeof authorization).toBe("string");
+  expect((authorization as string).startsWith(authorizationPrefix())).toBe(true);
+  return (authorization as string).slice(authorizationPrefix().length);
+}
+
+/**
+ * Waits until no run of the loader is recorded, so the next launch starts a session host that reads its settings anew.
+ *
+ * @implNote A launch while the previous session's host still runs reuses it with what it published at its start, and
+ * that host ends at its next prune once the application that held it has exited.
+ */
+async function sessionHostsEnded(): Promise<void> {
+  const runs = join(world.environment.SPISOR_STATE as string, "bundles", "runs", LOADER);
+  const deadline = Date.now() + HOST_END_MILLISECONDS;
+  while (existsSync(runs) && readdirSync(runs).some((name) => name.endsWith(".json"))) {
+    if (Date.now() > deadline) throw new Error(`a run of ${LOADER} is still recorded in ${runs}: ${readdirSync(runs).join(", ")}`);
+    await new Promise((resolve) => setTimeout(resolve, HOST_END_POLL_MILLISECONDS));
+  }
+}
+
+function installedBundles(): string[] {
+  const bundles = join(world.environment.SPISOR_CACHE as string, "bundles");
+  return existsSync(bundles) ? readdirSync(bundles) : [];
+}
+
+/**
+ * Launches the loader as `cc` does, its application the fake claude, from the world's environment with `variables`
+ * set over it, and reads the line the fake printed.
+ */
+function launched(variables: Record<string, string> = {}): FakeClaudeReport {
+  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["launch", LOADER, FAKE_CLAUDE]);
+  const output = `${run.stdout}\n${run.stderr}`;
+  if (run.status !== 0) throw new Error(`spisor-host launch answered ${run.status}: ${output}`);
+  const line = run.stdout.split(/\r?\n/).find((candidate) => candidate.startsWith("{\"environment\""));
+  if (line === undefined) throw new Error(`the fake claude printed no report: ${output}`);
+  return JSON.parse(line) as FakeClaudeReport;
+}
+
+beforeAll(async () => {
+  if (!RUNS) return;
+  const base = mkdtempSync(join(ROOT!, "loader-end-to-end-"));
+  if (IS_WINDOWS && !liesUnderOnWindows(base, process.env.RUNNER_TEMP!)) throw new Error(`the temp base ${base} lies outside RUNNER_TEMP`);
+  world = { base, environment: environmentUnder(base) };
+  mkdirSync(world.environment.TEMP as string, { recursive: true });
+  catalog = await builtCatalog(world);
+  proxyPort = await freePort();
+}, SETUP_TIMEOUT_MILLISECONDS);
+
+afterAll(() => {
+  if (!RUNS) return;
+  try {
+    if (installed) checkedSpisorHost(world, ["remove", LOADER]);
+    expect(userPathEntriesUnder(world.base)).toEqual([]);
+  } finally {
+    rmSync(world.base, { recursive: true, force: true, maxRetries: REMOVE_RETRIES, retryDelay: REMOVE_RETRY_MILLISECONDS });
+  }
+}, SETUP_TIMEOUT_MILLISECONDS);
+
+describe.runIf(RUNS).sequential("launch claude-code-loader on the TypeScript layer", () => {
+  it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
+    installed = true;
+    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
+    expect(report.enabled).toEqual(["claude-code-proxy"]);
+    expect(report.loaders.find((loader) => loader.id === LOADER)?.commands.length).toBe(1);
+    expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
+    expect(installedBundles()).not.toContain("provider-stub");
+    await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
+  });
+
+  it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
+    const hooks = JSON.parse(readFileSync(join(world.environment.SPISOR_STATE as string, "entries", LOADER, "hooks", "hooks.json"), "utf8")) as {
+      hooks: { UserPromptExpansion: Array<{ matcher: string; hooks: CommandHook[] }> };
+    };
+    const [expansion] = hooks.hooks.UserPromptExpansion;
+    expect(expansion?.matcher).toBe("spisor:ui");
+    const hook = expansion!.hooks[0]!;
+    const run = spawnSync(hook.command, hook.args, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("interface");
+    expect(run.stderr).toContain("fix:");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude the proxy's base URL and the placeholder token, and provider-stub answers through it", async () => {
+    checkedSpisorHost(world, ["install", "--catalog", catalog, "--plugin", "provider-stub"]);
+    await setLoaderSetting(world, "plugins.provider-stub.enabled", true);
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
+    checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
+    const report = launched();
+    expect(report.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
+    expect(report.status).toBe(200);
+    expect(report.reply).toContain(PROVIDER_STUB_TEXT);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude each tier's model from claude-code-proxy's stored map under the names the standard declares", () => {
+    const report = launched();
+    for (const tier of STUB_TIERS) {
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-model");
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-model");
+    }
+    expect(report.environment.ANTHROPIC_MODEL).toBeUndefined();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
+    const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
+    expect(withKey.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
+    writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
+    try {
+      expect(launched().environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    } finally {
+      rmSync(stateFile);
+    }
+    const ownToken = launched({ ANTHROPIC_AUTH_TOKEN: "sk-ant-own-token" });
+    expect(ownToken.environment.ANTHROPIC_AUTH_TOKEN).toBe("sk-ant-own-token");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("hands claude the placeholder the user set on claude-code-proxy, the one setting the proxy drops", async () => {
+    await setPluginConfig(world, "claude-code-proxy", placeholderSetting(), `${authorizationPrefix()}${CHANGED_PLACEHOLDER_TOKEN}`);
+    await sessionHostsEnded();
+    const report = launched();
+    expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(CHANGED_PLACEHOLDER_TOKEN);
+    expect(report.status).toBe(200);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it("refuses naming the setting once claude-code-proxy is disabled", async () => {
+    await setLoaderSetting(world, "plugins.claude-code-proxy.enabled", false);
+    const run = spisorHost(world, ["launch", LOADER, FAKE_CLAUDE]);
+    expect(run.status).not.toBe(0);
+    expect(`${run.stdout}${run.stderr}`).toContain("plugins.claude-code-proxy.enabled");
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+});

@@ -1,10 +1,10 @@
 node_modules/
 dist/
+siblings/
 .idea/
 *.log
 
 *.stackdump
-package-lock.json
 .superpowers/
 docs/
 graphify-out/
