@@ -30,7 +30,15 @@
           "assumed": 200000,
           "stateAs": "in the settings of the provider that offers it",
           "usableFrom": 45000,
-          "output": { "variable": "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "member": "max_tokens", "below": 100000, "share": 0.25, "most": 32000 }
+          "output": { "variable": "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "member": "max_tokens", "below": 100000, "share": 0.25, "most": 32000 },
+          "compaction": {
+            "variable": "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+            "least": 100000,
+            "kept": 33000,
+            "unneededFrom": 400000,
+            "percentVariable": "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+            "percentKept": 20000
+          }
         }
       },
       "providerCapability": "forebay.provider",
