@@ -353,6 +353,17 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(ownToken.environment.ANTHROPIC_AUTH_TOKEN).toBe("sk-ant-own-token");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
+  it("takes an account whose tokens claude emptied for none, but on a Mac, whose keychain claude asks first", () => {
+    const directory = world.environment.CLAUDE_CONFIG_DIR as string;
+    const files = { ".claude.json": { oauthAccount: { accountUuid: "own" } }, ".credentials.json": { claudeAiOauth: { accessToken: "", refreshToken: "", expiresAt: 0 } } };
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(directory, name), JSON.stringify(content));
+    try {
+      expect(launched().environment.ANTHROPIC_AUTH_TOKEN === undefined).toBe(process.platform === "darwin");
+    } finally {
+      for (const name of Object.keys(files)) rmSync(join(directory, name));
+    }
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
   it("hands claude the placeholder the user set on claude-code-proxy, the one setting the proxy drops", async () => {
     await setPluginConfig(world, "claude-code-proxy", placeholderSetting(), `${authorizationPrefix()}${CHANGED_PLACEHOLDER_TOKEN}`);
     await sessionHostsEnded();

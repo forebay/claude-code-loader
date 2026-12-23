@@ -15,7 +15,15 @@
       "ownLogin": {
         "label": "Your Claude login",
         "variables": ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
-        "stateFile": { "directoryVariable": "CLAUDE_CONFIG_DIR", "name": ".claude.json", "member": "oauthAccount" }
+        "stateFile": { "directoryVariable": "CLAUDE_CONFIG_DIR", "name": ".claude.json", "member": "oauthAccount", "keyMember": "primaryApiKey" },
+        "tokenFile": {
+          "directoryVariables": ["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CONFIG_DIR"],
+          "directory": ".claude",
+          "name": ".credentials.json",
+          "member": "claudeAiOauth",
+          "tokens": ["accessToken", "refreshToken"],
+          "notOn": ["darwin"]
+        }
       },
       "modelVariables": {
         "tierModel": "ANTHROPIC_DEFAULT_{{TIER}}_MODEL",
