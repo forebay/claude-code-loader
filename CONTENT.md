@@ -1,6 +1,11 @@
 It adds one command, `cc`. `cc` starts Claude Code with [claude-code-proxy](https://github.com/forebay/claude-code-proxy)
 in front of it, and the proxy sends each request to the provider that serves the model.
 
+## Usage
+
+`cc` starts Claude Code with the arguments you give it. A provider you installed gets an account with
+`spisor-host action claude-code-loader <provider> login`. With no provider, Claude Code runs as it does on its own.
+
 ## Part of
 
 - **spisor** installs and runs plugins for AI tools. Its program `spisor-host`, in
