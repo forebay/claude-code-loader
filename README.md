@@ -45,3 +45,7 @@ On Windows the test that installs `cc` runs only on GitHub's machines, since it 
 How `spisor-host` installs a loader and starts its tool is described in
 [spisor/library's CONTENT.md](https://github.com/spisor/library/blob/main/CONTENT.md), and what the proxy does with a
 request in [claude-code-proxy's](https://github.com/forebay/claude-code-proxy/blob/main/CONTENT.md).
+
+## License
+
+[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
