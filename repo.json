@@ -7,7 +7,7 @@
       "account": "forebay"
     }
   ],
-  "description": "Declares Claude Code to spisor-host: the application, its `cc` command and the plugins it requires.",
+  "description": "Starts Claude Code through spisor, so it can use models of other AI providers beside Anthropic's.",
   "topics": [
     "ai",
     "ai-proxy",

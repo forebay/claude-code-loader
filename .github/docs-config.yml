@@ -1,0 +1,6 @@
+kind: generic
+description: Starts Claude Code through spisor, so it can use models of other AI providers beside Anthropic's.
+sections:
+  - title
+  - description
+  - content
