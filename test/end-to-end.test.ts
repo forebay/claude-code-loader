@@ -249,7 +249,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
     const report = launched();
-    expect(report.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(report.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(PROVIDER_STUB_TEXT);
@@ -343,7 +343,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
 
   it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
     const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
-    expect(withKey.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(withKey.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
     writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
