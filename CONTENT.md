@@ -1,10 +1,13 @@
-It adds one command, `cc`. `cc` starts Claude Code with [claude-code-proxy](https://github.com/forebay/claude-code-proxy)
-in front of it, and the proxy sends each request to the provider that serves the model.
+It adds the command `cc`, also under the names `ccl` and `claude-code-loader`. `cc` opens an interface in the terminal to
+choose providers and models, and starts Claude Code from there with
+[claude-code-proxy](https://github.com/forebay/claude-code-proxy) in front of it. The proxy sends each request to the
+provider that serves the model.
 
 ## Usage
 
-`cc` starts Claude Code with the arguments you give it. A provider you installed gets an account with
-`spisor-host action claude-code-loader <provider> login`. With no provider, Claude Code runs as it does on its own.
+`cc` on its own opens the interface, whose first entry starts Claude Code. With words after it, such as `cc --continue`,
+or without a terminal, it starts Claude Code with those words at once. A first word `loader` is for the loader itself,
+and `cc -- loader` hands even that word to Claude Code. With no provider, Claude Code runs as it does on its own.
 
 ## What goes to Anthropic past your provider
 
