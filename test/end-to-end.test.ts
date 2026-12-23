@@ -255,10 +255,10 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(report.reply).toContain(PROVIDER_STUB_TEXT);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("hands claude each tier's model from claude-code-proxy's stored map under the names the standard declares", () => {
+  it("hands claude each tier's own name, which follows the stored map, and shows the model it holds now", () => {
     const report = launched();
     for (const tier of STUB_TIERS) {
-      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-model");
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe(tier.toLowerCase());
       expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-model");
     }
     expect(report.environment.ANTHROPIC_MODEL).toBeUndefined();
@@ -318,11 +318,14 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("hands claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
+  it("shows claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { haiku: [{ provider: "provider-stub", model: "stub-fast" }] });
     await sessionHostsEnded();
     const { environment } = launched();
-    for (const tier of STUB_TIERS) expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-fast");
+    for (const tier of STUB_TIERS) {
+      expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe(tier.toLowerCase());
+      expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-fast");
+    }
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     await sessionHostsEnded();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
