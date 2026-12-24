@@ -4,6 +4,7 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } fr
 import { dirname, join } from "node:path";
 import { bundlePlugin } from "@weivel/typescript/bundle";
 import {
+  CONNECTOR_STUB,
   FOREBAY_LIBRARY,
   FOREBAY_LIBRARY_BINARIES,
   LIBRARY_BUNDLES,
@@ -17,6 +18,9 @@ import {
 const RUN_TIMEOUT_MILLISECONDS = 120000;
 
 export const PLUGINS = ["claude-code-proxy", "connector-stub"];
+
+/** Where a plugin is checked out when its repository goes by another name than it does. */
+const CHECKOUTS: Readonly<Record<string, string>> = { "connector-stub": CONNECTOR_STUB };
 
 /** A temp machine: its base directory and the environment every process of the test runs with. */
 export interface World {
@@ -50,9 +54,9 @@ function builtEntry(source: string, manifest: PluginManifest, scratch: string): 
   return bundlePlugin(join(source, manifest.bundle.entry), scratch);
 }
 
-/** The plugin checked out at siblings/<plugin> as a catalog folder: its plugin.json and what it built at the entry it names. */
+/** The plugin's checkout as a catalog folder: its plugin.json and what it built at the entry it names. */
 async function stagedPlugin(stage: string, plugin: string): Promise<string> {
-  const source = join(SIBLINGS, plugin);
+  const source = CHECKOUTS[plugin] ?? join(SIBLINGS, plugin);
   const manifest = JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")) as PluginManifest;
   const directory = join(stage, plugin);
   const scratch = mkdtempSync(join(stage, `${plugin}-bundle-`));
