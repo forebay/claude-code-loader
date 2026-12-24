@@ -249,16 +249,16 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
     const report = launched();
-    expect(report.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(report.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(PROVIDER_STUB_TEXT);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("hands claude each tier's model from claude-code-proxy's stored map under the names the standard declares", () => {
+  it("hands claude each tier's own name, which follows the stored map, and shows the model it holds now", () => {
     const report = launched();
     for (const tier of STUB_TIERS) {
-      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-model");
+      expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe(tier.toLowerCase());
       expect(report.environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-model");
     }
     expect(report.environment.ANTHROPIC_MODEL).toBeUndefined();
@@ -318,11 +318,14 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("hands claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
+  it("shows claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { haiku: [{ provider: "provider-stub", model: "stub-fast" }] });
     await sessionHostsEnded();
     const { environment } = launched();
-    for (const tier of STUB_TIERS) expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe("stub-fast");
+    for (const tier of STUB_TIERS) {
+      expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBe(tier.toLowerCase());
+      expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL_NAME`]).toBe("stub-fast");
+    }
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     await sessionHostsEnded();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
@@ -340,7 +343,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
 
   it("hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL", () => {
     const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
-    expect(withKey.environment.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${proxyPort}`);
+    expect(withKey.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
     writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
