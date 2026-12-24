@@ -7,7 +7,8 @@ provider that serves the model.
 
 `cc` on its own opens the interface, whose first entry starts Claude Code. With words after it, such as `cc --continue`,
 or without a terminal, it starts Claude Code with those words at once. A first word `loader` is for the loader itself,
-and `cc -- loader` hands even that word to Claude Code. With no provider, Claude Code runs as it does on its own.
+and `cc -- loader` hands even that word to Claude Code. With no provider,
+and while no model is chosen, Claude Code runs as it does on its own.
 
 ## What goes to Anthropic past your provider
 
