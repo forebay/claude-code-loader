@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { FOREBAY_LIBRARY, LIBRARY, PROVIDER_STUB, REPOSITORY, SIBLINGS } from "./library-build.ts";
+import { FOREBAY_LIBRARY, LIBRARY, CONNECTOR_STUB, REPOSITORY, SIBLINGS } from "./library-build.ts";
 
 /** The library's targets the tests run: the host, the stager and the spisor-host, runtime, c-host and typescript-host bundles. */
 const LIBRARY_TARGETS = ["spisor_host", "stage_bundle", "spisor_host_bundles", "typescript_host_bundle"];
@@ -35,4 +35,4 @@ function requireOneCommitOfEach(): void {
 requireOneCommitOfEach();
 built(LIBRARY, LIBRARY_TARGETS, [`-DSPISOR_WEIVEL_TYPESCRIPT_DIR=${join(SIBLINGS, "typescript")}`]);
 built(FOREBAY_LIBRARY, ["forebay_library"]);
-built(PROVIDER_STUB, ["provider_stub"]);
+built(CONNECTOR_STUB, ["connector_stub"]);

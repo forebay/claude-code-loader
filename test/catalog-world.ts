@@ -16,7 +16,7 @@ import {
 
 const RUN_TIMEOUT_MILLISECONDS = 120000;
 
-export const PLUGINS = ["claude-code-proxy", "provider-stub"];
+export const PLUGINS = ["claude-code-proxy", "connector-stub"];
 
 /** A temp machine: its base directory and the environment every process of the test runs with. */
 export interface World {
