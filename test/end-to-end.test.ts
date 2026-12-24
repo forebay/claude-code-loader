@@ -330,6 +330,19 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     await sessionHostsEnded();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
+  it("leaves claude its own names for its models while none is chosen, whose prompt its own login then answers", async () => {
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", {});
+    await sessionHostsEnded();
+    const { environment, reply } = launched(OWN_LOGIN);
+    for (const tier of STUB_TIERS) expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBeUndefined();
+    for (const name of ["ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"]) expect(environment[name]).toBeUndefined();
+    expect(environment.DISABLE_ERROR_REPORTING).toBe("1");
+    expect(reply).not.toContain(PROVIDER_STUB_TEXT);
+    expect(launched().reply).toContain("no model is chosen, and this window was opened without your Claude login");
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
+    await sessionHostsEnded();
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
   it("takes nothing a launch around it set for the user's own", () => {
     const outside = launched({ CLAUDE_CODE_MAX_CONTEXT_TOKENS: "64000" }).environment;
     expect(launched(outside).environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe("64000");
