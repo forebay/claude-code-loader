@@ -44,16 +44,17 @@ export function setLoaderSetting(world: World, key: string, value: unknown): Pro
   );
 }
 
-/** The access list of the manifest of `plugin`, a sibling: what decides which of its settings the access store holds. */
-function accessOf(plugin: string): unknown {
-  return (JSON.parse(readFileSync(join(SIBLINGS, plugin, "plugin.json"), "utf8")) as { access?: unknown }).access ?? [];
+/** What a set reads of the manifest of `plugin`, a sibling: which settings the access store holds, and which is its model map. */
+function manifestOf(plugin: string): { access: unknown; model_map: string | null } {
+  const manifest = JSON.parse(readFileSync(join(SIBLINGS, plugin, "plugin.json"), "utf8")) as { access?: unknown; frontDoor?: { modelMap?: string } };
+  return { access: manifest.access ?? [], model_map: manifest.frontDoor?.modelMap?.replace(/^setting:/, "") ?? null };
 }
 
 /** Writes one setting of `plugin` into the loader's application layer, as the user's set through the host would. */
 export function setPluginConfig(world: World, plugin: string, key: string, value: unknown): Promise<void> {
   return withLoaderHome(world, (described, home) =>
     described.get("config")!.set!({
-      plugin: { home, portable: world.environment.SPISOR_HOME, plugin, config: {}, settings: [], access: accessOf(plugin) },
+      plugin: { home, portable: world.environment.SPISOR_HOME, plugin, config: {}, settings: [], ...manifestOf(plugin) },
       change: { key, value, layer: APPLICATION_LAYER },
     }),
   );
