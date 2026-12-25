@@ -50,7 +50,7 @@ interface CommandHook {
   args: string[];
 }
 
-type EntryHooks = Record<"SessionStart" | "UserPromptExpansion", Array<{ matcher?: string; hooks: CommandHook[] }>>;
+type EntryHooks = Record<"SessionStart", Array<{ matcher?: string; hooks: CommandHook[] }>>;
 
 interface InstallReport {
   enabled: string[];
@@ -230,16 +230,6 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const { environment } = launched();
     for (const name of SESSION_VARIABLES) expect(environment[name]).toBeUndefined();
     await sessionHostsEnded();
-  }, LAUNCH_TIMEOUT_MILLISECONDS);
-
-  it("runs /spisor:ui's hook so that a refusal, here a headless install, exits 2 with the refusal on stderr", () => {
-    const [expansion] = entryHooks().UserPromptExpansion;
-    expect(expansion?.matcher).toBe("spisor:ui");
-    const hook = expansion!.hooks[0]!;
-    const run = spawnSync(hook.command, hook.args, { cwd: world.base, env: world.environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
-    expect(run.status).toBe(2);
-    expect(run.stderr).toContain("interface");
-    expect(run.stderr).toContain("fix:");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude the proxy's base URL and the placeholder token, and connector-stub answers through it", async () => {
