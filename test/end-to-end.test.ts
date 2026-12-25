@@ -14,11 +14,11 @@ import { userEnvironment } from "./user-environment.js";
 const IS_WINDOWS = process.platform === "win32";
 const SETTING_TARGET = "setting:";
 const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
-const PROVIDER_STUB_TEXT = "Hello from provider-stub: the provider pipeline works end to end.";
-const STUB_CHAIN = [{ provider: "provider-stub", model: "stub-model" }];
-/** @implNote provider-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
+const CONNECTOR_STUB_TEXT = "Hello from connector-stub: the provider pipeline works end to end.";
+const STUB_CHAIN = [{ provider: "connector-stub", model: "stub-model" }];
+/** @implNote connector-stub's model ids name no Claude tier, so no slot derives to it; a user maps them as here. */
 const STUB_MODEL_MAP = { opus: STUB_CHAIN, sonnet: STUB_CHAIN, haiku: STUB_CHAIN, fable: STUB_CHAIN };
-/** The context window provider-stub gives each of its models. */
+/** The context window connector-stub gives each of its models. */
 const STUB_WINDOW = "200000";
 const ASSUMED_WINDOW = "200000";
 const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
@@ -221,7 +221,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(commands).toEqual(expect.arrayContaining(["ccl", "claude-code-loader"]));
     expect([...commands, ...refusedCommands.map(({ name }) => name)]).toContain("cc");
     expect(installedBundles()).toEqual(expect.arrayContaining(["claude-code-proxy", "typescript-host"]));
-    expect(installedBundles()).not.toContain("provider-stub");
+    expect(installedBundles()).not.toContain("connector-stub");
     await setPluginConfig(world, "claude-code-proxy", "proxy.port", proxyPort);
     await setPluginConfig(world, "claude-code-proxy", "upstream", `http://127.0.0.1:${await freePort()}`);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
@@ -242,17 +242,17 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(run.stderr).toContain("fix:");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
-  it("hands claude the proxy's base URL and the placeholder token, and provider-stub answers through it", async () => {
-    checkedSpisorHost(world, ["install", "--catalog", catalog, "--plugin", "provider-stub"]);
+  it("hands claude the proxy's base URL and the placeholder token, and connector-stub answers through it", async () => {
+    checkedSpisorHost(world, ["install", "--catalog", catalog, "--plugin", "connector-stub"]);
     expect(installedBundles()).toContain("c-host");
-    await setLoaderSetting(world, "plugins.provider-stub.enabled", true);
+    await setLoaderSetting(world, "plugins.connector-stub.enabled", true);
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
-    checkedSpisorHost(world, ["action", LOADER, "provider-stub", "login"]);
+    checkedSpisorHost(world, ["action", LOADER, "connector-stub", "login"]);
     const report = launched();
     expect(report.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
-    expect(report.reply).toContain(PROVIDER_STUB_TEXT);
+    expect(report.reply).toContain(CONNECTOR_STUB_TEXT);
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude each tier's own name, which follows the stored map, and shows the model it holds now", () => {
@@ -307,7 +307,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("assumes a window for a mapped model no provider lists, and has claude's own start hook tell the user", async () => {
-    const unlisted = [{ provider: "provider-stub", model: "unlisted-model" }];
+    const unlisted = [{ provider: "connector-stub", model: "unlisted-model" }];
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { opus: unlisted });
     const { environment } = launched();
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
@@ -319,7 +319,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("shows claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
-    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { haiku: [{ provider: "provider-stub", model: "stub-fast" }] });
+    await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", { haiku: [{ provider: "connector-stub", model: "stub-fast" }] });
     await sessionHostsEnded();
     const { environment } = launched();
     for (const tier of STUB_TIERS) {
@@ -337,7 +337,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     for (const tier of STUB_TIERS) expect(environment[`ANTHROPIC_DEFAULT_${tier}_MODEL`]).toBeUndefined();
     for (const name of ["ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"]) expect(environment[name]).toBeUndefined();
     expect(environment.DISABLE_ERROR_REPORTING).toBe("1");
-    expect(reply).not.toContain(PROVIDER_STUB_TEXT);
+    expect(reply).not.toContain(CONNECTOR_STUB_TEXT);
     expect(launched().reply).toContain("no model is chosen, and this window was opened without your Claude login");
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     await sessionHostsEnded();

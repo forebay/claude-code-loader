@@ -50,7 +50,7 @@
           }
         }
       },
-      "providerCapability": "forebay.provider",
+      "providerCapability": "forebay.connector",
       "sessionVariables": {
         "default": true,
         "variables": {

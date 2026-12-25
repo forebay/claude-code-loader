@@ -48,7 +48,7 @@ off. A variable you set yourself is never changed.
 
 - **spisor** installs and runs plugins for AI tools. Its program `spisor-host`, in
   [spisor/library](https://github.com/spisor/library), reads this loader, installs Claude Code's part and makes `cc`.
-- **forebay** is the AI proxy built on it: a loader for each tool, a proxy for each tool, and the providers as plugins.
+- **forebay** is the AI proxy built on it: a loader for each tool, a proxy for each tool, and connectors, which reach the providers.
   [opencode-loader](https://github.com/forebay/opencode-loader) does for OpenCode what this one does for Claude Code.
 
 ## State

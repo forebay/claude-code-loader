@@ -1,6 +1,6 @@
 {
   "name": "claude-code-loader",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "Starts Claude Code through spisor, so it can use models of other AI providers beside Anthropic's.",
   "type": "module",
   "license": "MIT",
