@@ -6,6 +6,7 @@
 #include "environment/listing.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
+#include "environment/settings_layers.h"
 #include "environment/users_address.h"
 #include "environment/variables.h"
 #include "environment/warnings.h"
@@ -101,14 +102,16 @@ static cJSON *no_front_door_refusal(const claude_session *session) {
 }
 
 /** The user's environment with the front door and the map's models handed over it; NULL as claude_environment. */
-static cJSON *with_front_door(const claude_session *session, claude_models *models, cJSON **refusal) {
+static cJSON *with_front_door(const claude_session *session, const cJSON *layers, claude_models *models, cJSON **refusal) {
+    cJSON *logins = environment_with_logins_of(session->environment, layers);
     cJSON *handed = cJSON_CreateObject();
-    int is_handed = handed != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
-    cJSON *through =
-        is_handed ? environment_through(session->environment, &session->door, session->is_on_mac, refusal) : NULL;
+    int is_handed = handed != NULL && logins != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
+    cJSON *through = is_handed ? environment_through(session->environment, logins, &session->door, session->is_on_mac, refusal)
+                               : NULL;
     cJSON *environment = through == NULL ? NULL : environment_with(through, handed);
     cJSON_Delete(through);
     cJSON_Delete(handed);
+    cJSON_Delete(logins);
     return environment;
 }
 
@@ -123,10 +126,10 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
         *refusal = no_front_door_refusal(session);
         return NULL;
     }
-    if (!is_address_left_to_us(session, refusal)) {
-        return NULL;
-    }
-    cJSON *environment = with_front_door(session, models, refusal);
+    cJSON *layers = claude_settings_layers(session, refusal);
+    int may_start = layers != NULL && is_address_left_to_us(session, layers, refusal);
+    cJSON *environment = may_start ? with_front_door(session, layers, models, refusal) : NULL;
+    cJSON_Delete(layers);
     if (environment != NULL && !add_session(session, models, environment)) {
         cJSON_Delete(environment);
         return NULL;
