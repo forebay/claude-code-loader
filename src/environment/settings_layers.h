@@ -46,6 +46,9 @@ int is_passed_over(const cJSON *layer);
  */
 cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers);
 
+/** Whether value, NULL for none, switches a variable of Claude Code's on. */
+int is_switched_on(const char *value);
+
 /** Whether Claude Code is in bare mode (own_login.h), by the arguments of session or by settled, environment_with_logins_of. */
 int is_bare_mode(const claude_session *session, const cJSON *settled);
 
