@@ -16,6 +16,10 @@
  * program and nothing of an argument, empty when it is not sure where that ends. The servers of plugins and of the
  * user's account are in no file, so only a check names them.
  *
+ * An approval in the project's own settings, or in what Claude Code keeps of the project, counts once the user trusts the
+ * project; one in the user's settings counts for every project, and a rejection from anywhere. What an organization
+ * manages and what a `--settings` argument says of servers is not read here.
+ *
  * NULL with *refusal set when Claude Code's folder is not known, and with it NULL when memory runs out.
  */
 cJSON *claude_servers(const claude_place *place, cJSON **refusal);
