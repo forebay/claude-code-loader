@@ -131,4 +131,4 @@ static cJSON *read_check(const claude_place *place, const cli_quiet_answer *said
 
 static const char *const WORDS[] = {"mcp", "list", NULL};
 
-const claude_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check};
+const claude_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check, 0};

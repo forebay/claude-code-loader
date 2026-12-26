@@ -88,7 +88,7 @@ static cJSON *read_auto_mode(const claude_place *place, const cli_quiet_answer *
 
 static const char *const WORDS[] = {"auto-mode", "config", NULL};
 
-const claude_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode};
+const claude_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode, 0};
 
 static const cJSON *check_slot(const cJSON *choices) {
     const cJSON *slot;
