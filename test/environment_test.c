@@ -194,18 +194,34 @@ static void on_a_mac_an_account_stays_a_login_whatever_the_file_says(const cJSON
 
 /** Claude Code would send every prompt to its own service then, whatever the user chose. */
 static void nothing_is_started_without_the_front_doors_address(const cJSON *launches) {
+    static const struct {
+        int is_missing;
+        const char *why;
+        const char *address;
+        const char *said;
+    } CASES[] = {
+        {1, "it ended", "http://127.0.0.1:1", "claude-code-proxy, which Claude Code is reached through, is not running: it ended, "
+                                              "so nothing was started"},
+        {1, NULL, NULL, "claude-code-proxy, which Claude Code is reached through, is not running, so nothing was started"},
+        {0, NULL, NULL, "claude-code-proxy runs and declares no port Claude Code could reach it at, so nothing was started"},
+        {0, NULL, "http://127.0.0.1:1",
+         "claude-code-proxy asks for the secret of this session, which cannot be read, so nothing was started"},
+    };
     const cJSON *recorded = cJSON_GetArrayItem(launches, 0);
-    recorded_door door = {0};
-    claude_session session = session_of(recorded, &door, member(recorded, "environment"));
-    claude_models models;
-    cJSON *refusal = NULL;
-    session.address = NULL;
-    session.door.asked_address = NULL;
-    CHECK(claude_environment(&session, &models, &refusal) == NULL);
-    check_text(json_text(refusal, "message"), "the front door of " LAUNCHED " is not running, so nothing was started",
-               "the refusal");
-    cJSON_Delete(refusal);
-    claude_models_end(&models);
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        recorded_door door = {0};
+        claude_session session = session_of(recorded, &door, member(recorded, "environment"));
+        claude_models models;
+        cJSON *refusal = NULL;
+        session.is_door_missing = CASES[index].is_missing;
+        session.why_door_is_missing = CASES[index].why;
+        session.address = CASES[index].address;
+        session.door.asked_address = CASES[index].is_missing ? "http://127.0.0.1:1" : NULL;
+        CHECK(claude_environment(&session, &models, &refusal) == NULL);
+        check_text(json_text(refusal, "message"), CASES[index].said, "the refusal");
+        cJSON_Delete(refusal);
+        claude_models_end(&models);
+    }
 }
 
 static cJSON *provider_listing(void) {
