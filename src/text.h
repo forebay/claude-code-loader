@@ -19,6 +19,9 @@ int holds_text(const cJSON *list, const char *text);
 /** Adds text to list, an array of texts; 0 when memory runs out. */
 int add_text_to(cJSON *list, const char *text);
 
+/** Adds text to object under name, null for NULL; 0 when memory runs out. */
+int add_optional_text(cJSON *object, const char *name, const char *text);
+
 /** The parts one after another, freed by the caller; NULL when memory runs out. */
 char *joined_text(const char *const *parts, size_t count);
 
