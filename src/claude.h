@@ -24,6 +24,53 @@
 #define CLAUDE_TOKEN_FILE ".credentials.json"
 #define CLAUDE_TOKEN_FILE_LOGIN "claudeAiOauth"
 
+/** What Claude Code asks for a tier by, and the variables it reads for its model and for the name it shows. */
+typedef struct claude_tier {
+    const char *name;
+    const char *model_variable;
+    const char *name_variable;
+} claude_tier;
+
+#define CLAUDE_TIER_COUNT 4
+extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
+
+#define CLAUDE_MODEL_VARIABLE "ANTHROPIC_MODEL"
+#define CLAUDE_START_TIER_VARIABLE "ANTHROPIC_DEFAULT_MODEL"
+#define CLAUDE_START_TIER "opus"
+/** What the ids of Claude Code's own models begin with. */
+#define CLAUDE_OWN_MODELS "claude-"
+
+#define CLAUDE_MODELS_PATH "/v1/models"
+#define CLAUDE_LISTED_WINDOW "max_input_tokens"
+#define CLAUDE_LISTED_REPLY "max_tokens"
+
+/** The context of a session, in tokens, and what is assumed of a model that does not say. */
+#define CLAUDE_WINDOW_VARIABLE "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
+#define CLAUDE_ASSUMED_WINDOW 200000
+#define CLAUDE_SMALLEST_USABLE_WINDOW 45000
+
+/** The longest reply, which is told only below a window that Claude Code's own would crowd, as a share of it. */
+#define CLAUDE_REPLY_VARIABLE "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
+#define CLAUDE_REPLY_BELOW_WINDOW 100000
+#define CLAUDE_REPLY_SHARE 0.25
+
+/**
+ * The window Claude Code shortens a conversation at, from CLAUDE_LEAST_SHORTENING on, which it does CLAUDE_SHORTENING_KEPT
+ * tokens before its end; from CLAUDE_SHORTENING_UNNEEDED on it does so by itself. The percentage counts of that window
+ * without its last CLAUDE_SHORTENING_PERCENT_KEPT tokens.
+ */
+#define CLAUDE_SHORTENING_VARIABLE "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+#define CLAUDE_LEAST_SHORTENING 100000
+#define CLAUDE_SHORTENING_KEPT 33000
+#define CLAUDE_SHORTENING_UNNEEDED 400000
+#define CLAUDE_SHORTENING_PERCENT_VARIABLE "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+#define CLAUDE_SHORTENING_PERCENT_KEPT 20000
+
+/** Variables that switch something off by being set, each with whether a user with a login of their own keeps it. */
+#define CLAUDE_SESSION_SWITCHES                                                                                       \
+    {"DISABLE_FEEDBACK_COMMAND", 0}, {"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", 0}, {"DISABLE_ERROR_REPORTING", 0},      \
+        {"DISABLE_TELEMETRY", 1}
+
 #define CLAUDE_SETTINGS_FILE "settings.json"
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
