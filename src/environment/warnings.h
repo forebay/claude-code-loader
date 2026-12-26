@@ -5,12 +5,10 @@
 #include "environment/providers.h"
 
 /**
- * Tells in warnings, ahead of the others, for which plugins prompts are refused, those enabled and not installed or else
- * those installed only after the session began; and else, unless a model is mapped, which providers were enabled after a
- * session began that has none, so that what the user sends goes to Claude Code's own service. 0 when memory runs out.
+ * Tells in warnings, ahead of the others, for which plugins prompts are refused in a session with a mapped model: those
+ * enabled and not installed, or else those installed only after the session began. 0 when memory runs out.
  */
-int warn_of_vendor(const char *loader_id, const session_providers *providers, int is_mapped,
-                   cJSON *warnings);
+int warn_of_vendor(const char *loader_id, const session_providers *providers, cJSON *warnings);
 
 /**
  * Tells in warnings, ahead of the others, that Claude Code, which has no login of its own, answers none of the slots in

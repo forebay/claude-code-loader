@@ -1,0 +1,258 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "check.h"
+#include "claude.h"
+#include "environment/environment.h"
+#include "environment/sizes.h"
+#include "http_fixture.h"
+#include "spisor/allocation.h"
+#include "spisor/file.h"
+#include "spisor/json_file.h"
+#include "text.h"
+#include "user_environment.h"
+
+/**
+ * @file
+ * Claude Code starts with the environment it had before this program built it: test/recorded/environments.json holds
+ * launches of the loader before it, each with what it was given, what its front door answered and what Claude Code was
+ * started with. The front door's address, which is another at each run, stands as `<address>` there. Of a launch inside a
+ * launch it holds the user's variables without what the outer one had set, which are taken out before.
+ */
+
+#define SECRET "/an-entry-nobody-is-told"
+#define ADDRESS_LENGTH 128
+#define ROUTE_COUNT (CLAUDE_TIER_COUNT + 1)
+#define LAUNCHED "claude-code-loader"
+
+/** A front door that answers as the one of a recorded launch did. */
+typedef struct recorded_door {
+    http_fixture *fixture;
+    char address[ADDRESS_LENGTH];
+    char asked_address[ADDRESS_LENGTH];
+    char paths[ROUTE_COUNT][ADDRESS_LENGTH];
+    char *bodies[ROUTE_COUNT];
+    http_route routes[ROUTE_COUNT];
+} recorded_door;
+
+static http_route answer(const char *path, const char *body) {
+    return (http_route){path, body == NULL ? 404 : 200, "", body == NULL ? "{}" : body, body == NULL ? 2 : strlen(body),
+                        HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0};
+}
+
+static char *listing_body(const cJSON *listing) {
+    cJSON *body = cJSON_CreateObject();
+    char *text = NULL;
+    if (cJSON_IsArray(listing)) {
+        cJSON_AddItemToObject(body, "data", cJSON_Duplicate(listing, 1));
+        text = cJSON_PrintUnformatted(body);
+    }
+    cJSON_Delete(body);
+    return text;
+}
+
+static char *model_body(const char *id) {
+    cJSON *body = cJSON_CreateObject();
+    cJSON_AddStringToObject(body, "id", id == NULL ? "" : id);
+    char *text = id == NULL ? NULL : cJSON_PrintUnformatted(body);
+    cJSON_Delete(body);
+    return text;
+}
+
+static void open_door(const cJSON *recorded, recorded_door *door) {
+    snprintf(door->paths[0], ADDRESS_LENGTH, "%s", SECRET CLAUDE_MODELS_PATH);
+    door->bodies[0] = listing_body(member(recorded, "listing"));
+    for (size_t index = 0; index < CLAUDE_TIER_COUNT; index++) {
+        const char *tier = CLAUDE_TIERS[index].name;
+        snprintf(door->paths[index + 1], ADDRESS_LENGTH, "%s/%s", SECRET CLAUDE_MODELS_PATH, tier);
+        door->bodies[index + 1] = model_body(json_text(member(recorded, "tiers"), tier));
+    }
+    for (size_t index = 0; index < ROUTE_COUNT; index++) {
+        door->routes[index] = answer(door->paths[index], door->bodies[index]);
+    }
+    door->fixture = http_fixture_start(door->routes, ROUTE_COUNT);
+    snprintf(door->address, ADDRESS_LENGTH, "http://127.0.0.1:%u", (unsigned)http_fixture_port(door->fixture));
+    snprintf(door->asked_address, ADDRESS_LENGTH, "%s%s", door->address, SECRET);
+}
+
+/** What the front door was asked, freed. */
+static char *close_door(recorded_door *door) {
+    char *asked = http_fixture_stop(door->fixture);
+    for (size_t index = 0; index < ROUTE_COUNT; index++) {
+        cJSON_free(door->bodies[index]);
+    }
+    return asked;
+}
+
+/** The folder Claude Code keeps its state in at this launch, with the recorded files and no other. */
+static void write_home(const char *home, const cJSON *files) {
+    static const char *const NAMES[] = {CLAUDE_STATE_FILE, CLAUDE_TOKEN_FILE};
+    CHECK(spisor_make_directories(home) == SPISOR_OK);
+    for (size_t index = 0; index < sizeof NAMES / sizeof *NAMES; index++) {
+        char path[512];
+        const cJSON *content = member(files, NAMES[index]);
+        char *text = content == NULL ? NULL : cJSON_PrintUnformatted(content);
+        snprintf(path, sizeof path, "%s/%s", home, NAMES[index]);
+        (void)remove(path);
+        CHECK(text == NULL || spisor_replace_file(path, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
+        cJSON_free(text);
+    }
+}
+
+static void expect_json(const cJSON *actual, const cJSON *expected, const char *part, const char *label) {
+    if (!cJSON_Compare(actual, expected, 1)) {
+        char *printed = cJSON_PrintUnformatted(actual);
+        char *wanted = cJSON_PrintUnformatted(expected);
+        fprintf(stderr, "%s: %s\n  expected %s\n  got      %s\n", label, part, wanted, printed == NULL ? "nothing" : printed);
+        cJSON_free(wanted);
+        cJSON_free(printed);
+        check_failures++;
+    }
+}
+
+static claude_session session_of(const cJSON *recorded, const recorded_door *door, const cJSON *environment) {
+    int has_provider = cJSON_IsTrue(member(recorded, "hasProvider"));
+    const cJSON *map = member(recorded, "modelMap");
+    return (claude_session){.environment = environment,
+                            .loader_id = LAUNCHED,
+                            .door = {door->asked_address, json_text(recorded, "authorization")},
+                            .address = door->address,
+                            .map = cJSON_IsNull(map) ? NULL : map,
+                            .settings = member(recorded, "settings"),
+                            .providers = {.is_any_enabled = has_provider, .is_any_ready = has_provider},
+                            .cache = SCRATCH_PATH "/environment-cache"};
+}
+
+/** Expects of the launch recorded what it was started with, but for `changes`, {variable: its value, null for none}. */
+static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON *changes, const char *label) {
+    const char *home = SCRATCH_PATH "/environment-home";
+    recorded_door door;
+    cJSON *refusal = NULL;
+    claude_models models;
+    cJSON *users = cJSON_Duplicate(member(recorded, "environment"), 1);
+    cJSON *expected = cJSON_Duplicate(member(member(recorded, "expected"), "environment"), 1);
+    const cJSON *change;
+    open_door(recorded, &door);
+    write_home(home, member(recorded, "files"));
+    CHECK(set_environment_value(users, CLAUDE_HOME_VARIABLE, home) && set_environment_value(expected, CLAUDE_HOME_VARIABLE, home));
+    CHECK(set_environment_value(expected, CLAUDE_ADDRESS_VARIABLE, door.asked_address));
+    cJSON_ArrayForEach(change, changes) {
+        cJSON_DeleteItemFromObjectCaseSensitive(expected, change->string);
+    }
+    claude_session session = session_of(recorded, &door, users);
+    session.is_on_mac = is_on_mac;
+    keep_sizes(session.cache, LAUNCHED, member(recorded, "knownSizes"));
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    CHECK(refusal == NULL);
+    expect_json(environment, expected, "the environment", label);
+    expect_json(models.lines, member(member(recorded, "expected"), "lines"), "what the user is told", label);
+    cJSON *sizes = known_sizes(session.cache, LAUNCHED);
+    expect_json(sizes, member(member(recorded, "expected"), "sizes"), "the sizes kept", label);
+    cJSON_Delete(sizes);
+    cJSON_Delete(refusal);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(expected);
+    cJSON_Delete(users);
+}
+
+static const cJSON *launch_with(const cJSON *launches, const char *file) {
+    const cJSON *launch;
+    cJSON_ArrayForEach(launch, launches) {
+        if (member(member(launch, "files"), file) != NULL) {
+            return launch;
+        }
+    }
+    return NULL;
+}
+
+static void every_recorded_launch_starts_claude_code_as_it_did(const cJSON *launches) {
+    const cJSON *launch;
+    CHECK(cJSON_GetArraySize(launches) > 0);
+    cJSON_ArrayForEach(launch, launches) {
+        expect_as_recorded(launch, 0, NULL, json_text(launch, "case"));
+    }
+}
+
+/**
+ * A Mac's keychain is asked before the file that says the account was signed out, so the account stays a login.
+ *
+ * @implNote No launch was recorded on a Mac: this is the one recorded with that file, without the front door's token.
+ */
+static void on_a_mac_an_account_stays_a_login_whatever_the_file_says(const cJSON *launches) {
+    const cJSON *signed_out = launch_with(launches, CLAUDE_TOKEN_FILE);
+    cJSON *changes = cJSON_CreateObject();
+    cJSON_AddNullToObject(changes, CLAUDE_TOKEN_VARIABLE);
+    CHECK(signed_out != NULL);
+    expect_as_recorded(signed_out, 1, changes, "signed out, on a Mac");
+    cJSON_Delete(changes);
+}
+
+/** Claude Code would send every prompt to its own service then, whatever the user chose. */
+static void nothing_is_started_without_the_front_doors_address(const cJSON *launches) {
+    const cJSON *recorded = cJSON_GetArrayItem(launches, 0);
+    recorded_door door = {0};
+    claude_session session = session_of(recorded, &door, member(recorded, "environment"));
+    claude_models models;
+    cJSON *refusal = NULL;
+    session.address = NULL;
+    session.door.asked_address = NULL;
+    CHECK(claude_environment(&session, &models, &refusal) == NULL);
+    check_text(json_text(refusal, "message"), "the front door of " LAUNCHED " is not running, so nothing was started",
+               "the refusal");
+    cJSON_Delete(refusal);
+    claude_models_end(&models);
+}
+
+static cJSON *provider_listing(void) {
+    return cJSON_Parse("{\"listing\": [{\"id\": \"late-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
+                       "\"tiers\": {\"opus\": \"late-model\"}, \"settings\": {}, \"hasProvider\": true, "
+                       "\"authorization\": \"Bearer placeholder\", "
+                       "\"modelMap\": {\"opus\": [{\"provider\": \"late\", \"model\": \"late-model\"}]}}");
+}
+
+/** A provider that was slow at the start has listed its models by the end, and the next start knows them. */
+static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
+    cJSON *listed = provider_listing();
+    cJSON *silent = provider_listing();
+    cJSON *users = cJSON_CreateObject();
+    cJSON *none = cJSON_CreateObject();
+    cJSON *expected = cJSON_Parse("{\"late-model\": {\"window\": 64000, \"output\": 8000}}");
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    cJSON_ReplaceItemInObjectCaseSensitive(silent, "listing", cJSON_CreateArray());
+    open_door(silent, &door);
+    claude_session session = session_of(silent, &door, users);
+    session.providers.awaited = "late";
+    keep_sizes(session.cache, LAUNCHED, none);
+    cJSON_Delete(claude_environment(&session, &models, &refusal));
+    CHECK(refusal == NULL && !models.is_whole);
+    spisor_memory_release(close_door(&door));
+    open_door(listed, &door);
+    session = session_of(listed, &door, users);
+    claude_learn_sizes(&session, &models);
+    cJSON *kept = known_sizes(session.cache, LAUNCHED);
+    expect_json(kept, expected, "the sizes kept", "learned at the end");
+    cJSON_Delete(kept);
+    claude_models_end(&models);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(expected);
+    cJSON_Delete(none);
+    cJSON_Delete(users);
+    cJSON_Delete(silent);
+    cJSON_Delete(listed);
+}
+
+int main(void) {
+    spisor_json_file_state state = SPISOR_JSON_FILE_UNREADABLE;
+    cJSON *launches = spisor_read_json_file(RECORDED_PATH, &state);
+    CHECK(cJSON_IsArray(launches));
+    every_recorded_launch_starts_claude_code_as_it_did(launches);
+    on_a_mac_an_account_stays_a_login_whatever_the_file_says(launches);
+    nothing_is_started_without_the_front_doors_address(launches);
+    what_a_late_provider_offers_is_learned_for_the_next_start();
+    cJSON_Delete(launches);
+    return check_summary("environment_test");
+}

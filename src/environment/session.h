@@ -1,0 +1,26 @@
+#ifndef ENVIRONMENT_SESSION_H
+#define ENVIRONMENT_SESSION_H
+
+#include "cJSON.h"
+#include "environment/address.h"
+#include "environment/providers.h"
+
+/** What Claude Code's environment is made of, as one launch found it, all of it borrowed. */
+typedef struct claude_session {
+    /** The user's own, without what a launch around this one set. */
+    const cJSON *environment;
+    const char *loader_id;
+    front_door door;
+    /** The front door's address as the user is told it. */
+    const char *address;
+    /** The user's stored model map, NULL for none. */
+    const cJSON *map;
+    /** This loader's own settings. */
+    const cJSON *settings;
+    session_providers providers;
+    /** The folder what is learned of the models is kept below. */
+    const char *cache;
+    int is_on_mac;
+} claude_session;
+
+#endif
