@@ -10,6 +10,8 @@ if(NOT EXISTS ${claude_forebay}/siblings/library/CMakeLists.txt)
     message(FATAL_ERROR "siblings/forebay-library and its nested library are missing: run naula siblings")
 endif()
 
+include(${claude_forebay}/siblings/library/cmake/sanitizers.cmake)
+
 option(CLAUDE_CODE_LOADER_TESTS "Build the tests, and the host proof kit they run on" ON)
 set(SPISOR_HOST_PROOF_KIT ${CLAUDE_CODE_LOADER_TESTS})
 set(SPISOR_PROGRAM ON)
