@@ -38,7 +38,8 @@
 #define DOOR "http://127.0.0.1:40001"
 #define MOST_FAILURES 5
 
-static const char *const ARGUMENTS[] = {"--settings", "{\"env\":{\"ANTHROPIC_API_KEY\":\"k\"}}", "--settings=extra.json"};
+static const char *const ARGUMENTS[] = {"--setting-sources", "user,project,local", "--settings=extra.json", "--",
+                                        "--settings", "{\"env\":{\"ANTHROPIC_API_KEY\":\"k\"}}"};
 
 static cJSON *variables;
 static cJSON *layers;
@@ -88,16 +89,31 @@ static int start_told(cJSON **refusal) {
     return start(&session, refusal);
 }
 
-/** What answers is the refusal, since the token emptied is the only login there is. */
-static int start_refused(cJSON **refusal) {
-    static const char *const EMPTYING[] = {"--settings", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"\"},\"apiKeyHelper\":\"\"}"};
-    claude_session without_login = session;
-    without_login.arguments = EMPTYING;
-    without_login.argument_count = 2;
-    CHECK(!start(&without_login, refusal));
+/** Starts with arguments that are refused; what answers is the refusal. */
+static int start_refused(const char *const *arguments, cJSON **refusal) {
+    claude_session refused = session;
+    refused.arguments = arguments;
+    refused.argument_count = 2;
+    CHECK(!start(&refused, refusal));
     int is_refused = is_answered(*refusal);
     *refusal = NULL;
     return is_refused;
+}
+
+/** The token emptied is the only login there is. */
+static int start_emptied(cJSON **refusal) {
+    static const char *const EMPTYING[] = {"--settings", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"\"},\"apiKeyHelper\":\"\"}"};
+    return start_refused(EMPTYING, refusal);
+}
+
+static int start_invalid(cJSON **refusal) {
+    static const char *const INVALID[] = {"--settings", "{,}"};
+    return start_refused(INVALID, refusal);
+}
+
+static int start_elsewhere(cJSON **refusal) {
+    static const char *const ELSEWHERE[] = {"--", "--settings={\"env\":{\"ANTHROPIC_BASE_URL\":\"https://gateway.example\"}}"};
+    return start_refused(ELSEWHERE, refusal);
 }
 
 static int read_choices(cJSON **refusal) {
@@ -105,7 +121,7 @@ static int read_choices(cJSON **refusal) {
 }
 
 static model_change change_of_sonnet(void) {
-    return (model_change){"sonnet", seen, 0, chosen};
+    return (model_change){"sonnet", seen, 0, chosen, NULL};
 }
 
 static int look_ahead(cJSON **refusal) {
@@ -222,7 +238,9 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
     static const subject SUBJECTS[] = {{"layers", read_layers, NULL},
                                        {"logins", read_logins, NULL},
                                        {"a start", start_told, NULL},
-                                       {"a refused start", start_refused, NULL},
+                                       {"an emptied token", start_emptied, NULL},
+                                       {"a broken argument", start_invalid, NULL},
+                                       {"an address behind --", start_elsewhere, NULL},
                                        {"choices", read_choices, NULL},
                                        {"look ahead", look_ahead, NULL},
                                        {"change", change_sonnet, end_change},
@@ -249,7 +267,7 @@ static void open_session(void) {
     write_text(MANAGED "/managed-settings.d/a.json", "{}");
     variables = cJSON_CreateObject();
     cJSON_AddStringToObject(variables, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
-    session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 3,
+    session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 6,
                                .managed = {.folder = MANAGED}, .address = DOOR, .door = {DOOR, "Bearer placeholder"},
                                .loader_id = "claude-code-loader", .cache = ROOT "/cache"};
 }
@@ -308,7 +326,7 @@ int main(void) {
     store_map();
     layers = claude_settings_layers(&session, &refusal);
     choices = model_choices(&place, &refusal);
-    model_change taken_out = {"opus", member(opus(), "stored"), 1, NULL};
+    model_change taken_out = {"opus", member(opus(), "stored"), 1, NULL, NULL};
     choices_after = model_choices_after(&place, &taken_out, &refusal);
     CHECK(layers != NULL && choices != NULL && choices_after != NULL);
     in_every_failure_mode(everything_answers_whole_or_not);

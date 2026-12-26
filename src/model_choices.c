@@ -314,9 +314,18 @@ cJSON *model_choices_after(const model_place *place, const model_change *change,
     return choices;
 }
 
-/** Whether slot holds in map what the page showed of it. */
-static int is_as_seen(const cJSON *map, const model_change *change) {
-    const cJSON *chain = chain_of(map, change->slot);
+/** @implNote A doubt the page did not show says that other choices it does show are lost, and a write would settle that. */
+static int is_doubt_seen(const cJSON *doubt, const model_change *change) {
+    const char *text = cJSON_GetStringValue(doubt);
+    return text == NULL || (change->doubt != NULL && strcmp(text, change->doubt) == 0);
+}
+
+/** Whether the slot holds in stored what the page showed of it. */
+static int is_as_seen(const stored_choices *stored, const model_change *change) {
+    const cJSON *chain = chain_of(member(stored->routing, MAP_MEMBER), change->slot);
+    if (!is_doubt_seen(stored->doubt, change)) {
+        return 0;
+    }
     return cJSON_GetArraySize(chain) == 0 ? cJSON_GetArraySize(change->seen) == 0 : cJSON_Compare(chain, change->seen, 1);
 }
 
@@ -360,7 +369,7 @@ static cJSON *change_answer(const model_place *place, int is_changed, cJSON **re
 cJSON *change_models(const model_place *place, const model_change *change, cJSON **refusal) {
     stored_choices stored = {0};
     int is_read = read_stored(place, &stored, refusal);
-    int is_seen = is_read && is_as_seen(member(stored.routing, MAP_MEMBER), change);
+    int is_seen = is_read && is_as_seen(&stored, change);
     int may_answer = is_read && (!is_seen || write_change(place, stored.routing, change, refusal));
     release_stored(&stored);
     return may_answer ? change_answer(place, is_seen, refusal) : NULL;

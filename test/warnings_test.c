@@ -30,10 +30,10 @@ static void a_window_says_why_its_prompts_are_refused(void) {
                 "one that was installed since");
 }
 
-static void expect_own_login_told(const char *slots, const char *expected, const char *label) {
+static void expect_own_login_told(const char *slots, int is_bare, const char *expected, const char *label) {
     cJSON *own_login = cJSON_Parse(slots);
     cJSON *warnings = cJSON_CreateArray();
-    CHECK(warn_of_missing_login(own_login, warnings));
+    CHECK(warn_of_missing_login(own_login, is_bare, warnings));
     const char *told = cJSON_GetStringValue(cJSON_GetArrayItem(warnings, 0));
     check_text(told == NULL ? "nothing" : told, expected, label);
     cJSON_Delete(warnings);
@@ -41,12 +41,15 @@ static void expect_own_login_told(const char *slots, const char *expected, const
 }
 
 static void a_window_says_that_the_login_a_model_is_set_to_is_missing(void) {
-    expect_own_login_told("{\"opus\": true}",
+    expect_own_login_told("{\"opus\": true}", 0,
                           "opus is set to your own login, but Claude Code has none: sign in to Claude Code itself, then start it again", "one");
-    expect_own_login_told("{\"opus\": true, \"default\": true}",
+    expect_own_login_told("{\"opus\": true, \"default\": true}", 0,
                           "opus, default are set to your own login, but Claude Code has none: sign in to Claude Code itself, then start it again",
                           "two");
-    expect_own_login_told("{}", "nothing", "no model set to it");
+    expect_own_login_told("{\"opus\": true}", 1,
+                          "opus is set to your own login, but Claude Code goes by no account in bare mode: start it without --bare and "
+                          "CLAUDE_CODE_SIMPLE, or set ANTHROPIC_API_KEY", "bare mode");
+    expect_own_login_told("{}", 0, "nothing", "no model set to it");
 }
 
 int main(void) {
