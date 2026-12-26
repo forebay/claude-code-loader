@@ -49,6 +49,7 @@ add_library(claude_objects OBJECT
     src/folder_names.c
     src/hook.c
     src/hook_input.c
+    src/hook_limit.c
     src/login.c
     src/model_answers.c
     src/model_choices.c
@@ -76,8 +77,11 @@ add_library(claude_objects OBJECT
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
-# The threads and the JSON editor of runtime, which spisor_program holds and no public header offers yet.
-set_property(SOURCE src/ask.c src/start_settings.c APPEND PROPERTY INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
+# The threads and the JSON editor of runtime, and the reader of this process's environment, which spisor_program holds and
+# no public header offers yet.
+set_property(SOURCE src/ask.c src/hook_limit.c src/start_settings.c APPEND PROPERTY
+    INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
+set_property(SOURCE src/hook.c APPEND PROPERTY INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/src)
 
 add_executable(claude-code-loader src/main.c)
 target_link_libraries(claude-code-loader PRIVATE claude_objects spisor_allocator)
