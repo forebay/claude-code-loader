@@ -1,0 +1,1 @@
+{"command":"install","outcome":"failed","plugin":"nowhere@orchard","scope":"user","message":"Plugin \"nowhere\" not found in marketplace \"orchard\". Your local copy may be out of date — try `claude plugin marketplace update orchard`.","failureCode":"not_found"}

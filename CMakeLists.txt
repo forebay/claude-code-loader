@@ -49,6 +49,7 @@ add_library(claude_objects OBJECT
     src/model_words.c
     src/now.c
     src/own_login.c
+    src/plugins.c
     src/register.c
     src/said.c
     src/service_refusal.c
