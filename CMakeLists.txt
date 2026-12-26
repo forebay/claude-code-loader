@@ -31,6 +31,7 @@ add_library(claude_objects OBJECT
     src/environment/managed_settings.c
     src/environment/models.c
     src/environment/settings_files.c
+    src/environment/emptied_token.c
     src/environment/settings_layers.c
     src/environment/sizes.c
     src/environment/tiers.c

@@ -23,8 +23,9 @@ typedef struct claude_models {
  * The environment Claude Code starts with: the user's own with the front door under the names Claude Code reads
  * (environment/address.h), the models of the user's map, the tiers that map leaves out (environment/tiers.h) and what else
  * the session needs (environment/variables.h). Fills *models either way. NULL with *refusal set when the session has no
- * front door's address or no token to sign in there with, or when an address of the user's stands against the front door's
- * (environment/users_address.h), or with it NULL when memory runs out.
+ * front door's address or no token to sign in there with, when an address of the user's stands against the front door's
+ * (environment/users_address.h), or when settings empty the only token there is (environment/emptied_token.h),
+ * and with it NULL when memory runs out.
  *
  * @implNote Without that address Claude Code would send every prompt to its own service, whatever the user chose.
  */

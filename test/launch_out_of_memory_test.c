@@ -1,0 +1,325 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "allocation_failure.h"
+#include "check.h"
+#include "environment/environment.h"
+#include "environment/settings_layers.h"
+#include "model_choices.h"
+#include "model_words.h"
+#include "spisor/file.h"
+#include "spisor/json_allocation.h"
+#include "spisor/json_value.h"
+#include "system.h"
+#include "text.h"
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+/**
+ * @file
+ * Memory running out at each allocation of what reads the settings of a launch and the models: no answer, no refusal that
+ * blames something else, nothing kept, and a map that is either as it was or as it was meant to be. The settings service
+ * is one of the test's, since the service's own allocations are its own tests' to fail.
+ */
+
+#define ROOT SCRATCH_PATH "/launch-memory"
+#define USER ROOT "/user"
+#define PROJECT ROOT "/project"
+#define MANAGED ROOT "/managed"
+#define BIG "{\"provider\":\"one\",\"model\":\"big\"}"
+#define GONE "{\"provider\":\"one\",\"model\":\"old\"}"
+#define MAP_WITH(sonnet) "{\"opus\":[" GONE "," BIG "]" sonnet "}"
+#define ROUTING                                                                                                       \
+    "{\"tierSourceProvider\":\"p\",\"tierOrder\":[\"opus\",\"sonnet\"],\"tierFallback\":[\"opus\"],"                        \
+    "\"tierRegex\":\"^claude-([a-z]+)-\\\\d\",\"nativeModelPattern\":\"^claude-\",\"modelMap\":" MAP_WITH("") "}"
+#define DOOR "http://127.0.0.1:40001"
+#define MOST_FAILURES 5
+
+static const char *const ARGUMENTS[] = {"--settings", "{\"env\":{\"ANTHROPIC_API_KEY\":\"k\"}}", "--settings=extra.json"};
+
+static cJSON *variables;
+static cJSON *layers;
+static cJSON *providers;
+static cJSON *choices;
+static cJSON *choices_after;
+static cJSON *chosen;
+static cJSON *seen;
+static claude_session session;
+static cJSON *stored_routing;
+static runtime_config_definition config;
+static runtime_config_plugin plugin = SPISOR_INIT(runtime_config_plugin);
+static model_place place;
+
+static void write_text(const char *path, const char *text) {
+    char folder[512];
+    snprintf(folder, sizeof folder, "%s", path);
+    *strrchr(folder, '/') = '\0';
+    CHECK(spisor_make_directories(folder) == SPISOR_OK);
+    CHECK(spisor_replace_file(path, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
+}
+
+static int is_answered(cJSON *answer) {
+    int is_there = answer != NULL;
+    cJSON_Delete(answer);
+    return is_there;
+}
+
+static int read_layers(cJSON **refusal) {
+    return is_answered(claude_settings_layers(&session, refusal));
+}
+
+static int read_logins(cJSON **refusal) {
+    (void)refusal;
+    return is_answered(environment_with_logins_of(variables, layers));
+}
+
+static int start(const claude_session *launched, cJSON **refusal) {
+    claude_models models;
+    int has_started = is_answered(claude_environment(launched, &models, refusal));
+    claude_models_end(&models);
+    return has_started;
+}
+
+/** With a login, so that the user is told of the token the project empties. */
+static int start_told(cJSON **refusal) {
+    return start(&session, refusal);
+}
+
+/** What answers is the refusal, since the token emptied is the only login there is. */
+static int start_refused(cJSON **refusal) {
+    static const char *const EMPTYING[] = {"--settings", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"\"},\"apiKeyHelper\":\"\"}"};
+    claude_session without_login = session;
+    without_login.arguments = EMPTYING;
+    without_login.argument_count = 2;
+    CHECK(!start(&without_login, refusal));
+    int is_refused = is_answered(*refusal);
+    *refusal = NULL;
+    return is_refused;
+}
+
+static int read_choices(cJSON **refusal) {
+    return is_answered(model_choices(&place, refusal));
+}
+
+static model_change change_of_sonnet(void) {
+    return (model_change){"sonnet", seen, 0, chosen};
+}
+
+static int look_ahead(cJSON **refusal) {
+    model_change change = change_of_sonnet();
+    return is_answered(model_choices_after(&place, &change, refusal));
+}
+
+static int change_sonnet(cJSON **refusal) {
+    model_change change = change_of_sonnet();
+    return is_answered(change_models(&place, &change, refusal));
+}
+
+static spisor_status get_routing(void *context, const runtime_config_plugin *asked, const runtime_config_get_argument *argument,
+                                 spisor_value_tree *value, spisor_refusal *refusal) {
+    (void)context, (void)asked, (void)argument, (void)refusal;
+    return spisor_value_of_json(stored_routing, value);
+}
+
+static spisor_status set_map(void *context, const runtime_config_plugin *asked, const runtime_settings_change *change,
+                             runtime_config_set_answer *answer, spisor_refusal *refusal) {
+    cJSON *map = NULL;
+    (void)context, (void)asked, (void)answer, (void)refusal;
+    spisor_status status = spisor_json_of_value(change->value, &map);
+    if (status == SPISOR_OK && !cJSON_ReplaceItemInObjectCaseSensitive(stored_routing, "modelMap", map)) {
+        cJSON_Delete(map);
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    return status;
+}
+
+static spisor_status note_nothing(void *context, const runtime_config_plugin *asked, const runtime_config_get_argument *argument,
+                                  runtime_config_note_answer *answer, spisor_refusal *refusal) {
+    (void)context, (void)asked, (void)argument, (void)answer, (void)refusal;
+    return SPISOR_NONE;
+}
+
+static void expect_whole_map(void) {
+    const cJSON *stored = member(stored_routing, "modelMap");
+    cJSON *before = cJSON_Parse(MAP_WITH(""));
+    cJSON *after = cJSON_Parse(MAP_WITH(",\"sonnet\":[" BIG "]"));
+    CHECK(cJSON_Compare(stored, before, 1) || cJSON_Compare(stored, after, 1));
+    cJSON_Delete(after);
+    cJSON_Delete(before);
+}
+
+static void store_map(void) {
+    cJSON_Delete(stored_routing);
+    stored_routing = cJSON_Parse(ROUTING);
+}
+
+static void end_change(void) {
+    expect_whole_map();
+    store_map();
+}
+
+static int is_said(char *text, int is_out_of_memory) {
+    int is_there = text != NULL;
+    CHECK(is_there != is_out_of_memory);
+    spisor_memory_release(text);
+    return is_there;
+}
+
+static const cJSON *opus(void) {
+    return cJSON_GetArrayItem(member(choices, "slots"), 0);
+}
+
+#define SAYING(name, call)                                                                                            \
+    static int name(cJSON **refusal) {                                                                                 \
+        int is_out_of_memory = 0;                                                                                      \
+        (void)refusal;                                                                                                 \
+        char *text = call;                                                                                             \
+        return is_said(text, is_out_of_memory);                                                                        \
+    }
+SAYING(say_entry, model_entry_said(cJSON_GetArrayItem(member(opus(), "chain"), 0), &is_out_of_memory))
+SAYING(say_answer, model_answer_said(opus(), &is_out_of_memory))
+SAYING(say_gone, model_gone_said(opus(), &is_out_of_memory))
+SAYING(say_change, model_change_said(choices, choices_after, &is_out_of_memory))
+SAYING(say_offer, model_check_offer(choices, 1, &is_out_of_memory))
+
+typedef struct subject {
+    const char *label;
+    /** Whether it answered; the answer is freed. */
+    int (*run)(cJSON **refusal);
+    /** Checks what it left and puts back what was there; NULL for nothing. */
+    void (*end)(void);
+} subject;
+
+/** Runs subject with the given allocation failing; 0 once none failed. */
+static int run_failing(const subject *subject, allocation_failure_mode mode, uint64_t attempt) {
+    int64_t blocks = spisor_memory_live_blocks();
+    cJSON *refusal = NULL;
+    fail_allocation(mode, attempt);
+    int has_answered = subject->run(&refusal);
+    int has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    if (has_answered == has_failed || refusal != NULL) {
+        fprintf(stderr, "%s, failing allocation %llu%s: %s\n", subject->label, (unsigned long long)attempt,
+                allocation_failure_mode_name(mode), refusal != NULL ? json_text(refusal, "message") : has_answered ? "an answer" : "none");
+        check_failures++;
+    }
+    cJSON_Delete(refusal);
+    if (subject->end != NULL) {
+        subject->end();
+    }
+    if (spisor_memory_live_blocks() != blocks) {
+        fprintf(stderr, "%s, failing allocation %llu%s: %d blocks are kept\n", subject->label, (unsigned long long)attempt,
+                allocation_failure_mode_name(mode), (int)(spisor_memory_live_blocks() - blocks));
+        check_failures++;
+    }
+    return has_failed;
+}
+
+static void everything_answers_whole_or_not(allocation_failure_mode mode) {
+    static const subject SUBJECTS[] = {{"layers", read_layers, NULL},
+                                       {"logins", read_logins, NULL},
+                                       {"a start", start_told, NULL},
+                                       {"a refused start", start_refused, NULL},
+                                       {"choices", read_choices, NULL},
+                                       {"look ahead", look_ahead, NULL},
+                                       {"change", change_sonnet, end_change},
+                                       {"entry", say_entry, NULL},
+                                       {"answer", say_answer, NULL},
+                                       {"gone", say_gone, NULL},
+                                       {"change said", say_change, NULL},
+                                       {"offer", say_offer, NULL}};
+    for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
+        int failures = check_failures;
+        uint64_t attempt = 1;
+        while (check_failures < failures + MOST_FAILURES && run_failing(&SUBJECTS[index], mode, attempt)) {
+            attempt++;
+        }
+        CHECK(attempt > 1);
+    }
+}
+
+static void open_session(void) {
+    write_text(USER "/.claude/settings.json", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"a\",\"NUMBER\":1},\"apiKeyHelper\":\"none\"}");
+    write_text(PROJECT "/extra.json", "{\"env\":{\"CLAUDE_CODE_OAUTH_TOKEN\":\"o\",\"ANTHROPIC_AUTH_TOKEN\":\"\"}}");
+    write_text(MANAGED "/managed-settings.json", "{\"env\":{\"OTHER\":\"x\"}}");
+    write_text(MANAGED "/managed-settings.d/b.json", "{}");
+    write_text(MANAGED "/managed-settings.d/a.json", "{}");
+    variables = cJSON_CreateObject();
+    cJSON_AddStringToObject(variables, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
+    session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 3,
+                               .managed = {.folder = MANAGED}, .address = DOOR, .door = {DOOR, "Bearer placeholder"},
+                               .loader_id = "claude-code-loader", .cache = ROOT "/cache"};
+}
+
+static void open_models(void) {
+    config = *(const runtime_config_definition *)runtime_config_definition_of();
+    config.get = get_routing;
+    config.set = set_map;
+    config.note = note_nothing;
+    providers = cJSON_Parse("[{\"name\":\"one\",\"models\":[{\"id\":\"big\",\"name\":\"Big\"}]},{\"name\":\"two\",\"models\":null}]");
+    place = (model_place){forebay_routing_definition_of(), &config, &plugin, providers, 1};
+    chosen = cJSON_Parse(BIG);
+    seen = cJSON_CreateArray();
+}
+
+#if defined(_WIN32)
+
+static HKEY hive;
+static wchar_t hive_path[MAX_PATH + 32];
+
+/** A registry of the test's own, in a file of its own. */
+static void open_registry(void) {
+    static const wchar_t POLICY[] = L"{\"env\":{\"OTHER\":\"x\"}}";
+    wchar_t folder[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH, folder) > 0);
+    swprintf(hive_path, MAX_PATH + 32, L"%lscc-memory-%lu.hiv", folder, GetCurrentProcessId());
+    CHECK(RegLoadAppKeyW(hive_path, &hive, KEY_ALL_ACCESS, 0, 0) == ERROR_SUCCESS);
+    CHECK(RegSetKeyValueW(hive, L"SOFTWARE\\Policies\\ClaudeCode", L"Settings", REG_SZ, POLICY, sizeof POLICY) == ERROR_SUCCESS);
+    session.managed.machine_key = (managed_registry_key){hive, "a policy"};
+}
+
+static void close_registry(void) {
+    wchar_t log[MAX_PATH + 40];
+    RegCloseKey(hive);
+    (void)DeleteFileW(hive_path);
+    for (int index = 1; index <= 2; index++) {
+        swprintf(log, MAX_PATH + 40, L"%ls.LOG%d", hive_path, index);
+        (void)DeleteFileW(log);
+    }
+}
+
+#else
+
+static void open_registry(void) {}
+
+static void close_registry(void) {}
+
+#endif
+
+int main(void) {
+    spisor_json_use_library_allocator();
+    cJSON *refusal = NULL;
+    open_session();
+    open_registry();
+    open_models();
+    store_map();
+    layers = claude_settings_layers(&session, &refusal);
+    choices = model_choices(&place, &refusal);
+    model_change taken_out = {"opus", member(opus(), "stored"), 1, NULL};
+    choices_after = model_choices_after(&place, &taken_out, &refusal);
+    CHECK(layers != NULL && choices != NULL && choices_after != NULL);
+    in_every_failure_mode(everything_answers_whole_or_not);
+    cJSON_Delete(layers);
+    cJSON_Delete(choices);
+    cJSON_Delete(choices_after);
+    cJSON_Delete(chosen);
+    cJSON_Delete(seen);
+    cJSON_Delete(providers);
+    cJSON_Delete(variables);
+    cJSON_Delete(stored_routing);
+    close_registry();
+    return check_summary("launch_out_of_memory_test");
+}
