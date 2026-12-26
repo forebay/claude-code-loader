@@ -8,7 +8,6 @@
 #include "environment/managed_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_files.h"
-#include "front_door.h"
 #include "program/environment.h"
 #include "settings_file.h"
 #include "spisor/allocation.h"
@@ -16,9 +15,7 @@
 #include "system.h"
 #include "text.h"
 
-#define UNREAD                                                                                                        \
-    " cannot be read, and " CLAUDE_LABEL " may still find an address in it and go past " FRONT_DOOR_PLUGIN              \
-    ", so nothing was started"
+#define UNREAD " cannot be read"
 #define INVALID_JSON "it is not valid JSON; " CLAUDE_LABEL "'s own start message or a JSON checker shows the place"
 #define READABLE_ARGUMENT                                                                                             \
     "hand " CLAUDE_SETTINGS_ARGUMENT " the name of a file you may read or whole JSON, or leave it out"
@@ -44,15 +41,15 @@ typedef struct layer_origin {
     const char *name;
 } layer_origin;
 
-static cJSON *managed_refusal(const char *name, const char *said, const char *fix) {
-    const char *message[] = {"Your organization manages " CLAUDE_LABEL " here, and ", name, said, ", so " MANAGED_END};
-    return cli_refusal(message, 4, fix);
+static cJSON *managed_refusal(const char *name, const char *said) {
+    const char *message[] = {"Your organization manages " CLAUDE_LABEL " here, and ", name, said};
+    return cli_refusal(message, 3, MANAGED_ASK);
 }
 
 /** @implNote Claude Code itself does not start either beside managed settings that are no JSON. */
 static cJSON *invalid_refusal(const layer_origin *origin) {
     const char *message[] = {origin->name, UNREAD};
-    return origin->kind >= USER_POLICY_LAYER ? managed_refusal(origin->name, " is not valid JSON", MANAGED_ASK)
+    return origin->kind >= USER_POLICY_LAYER ? managed_refusal(origin->name, " is not valid JSON")
                                              : cli_refusal(message, 2, INVALID_JSON);
 }
 
@@ -60,7 +57,7 @@ static cJSON *unreadable_refusal(const layer_origin *origin) {
     const char *message[] = {origin->name, UNREAD};
     const char *fix[] = {"make ", origin->name, " a file you may read, or remove it"};
     if (origin->kind >= USER_POLICY_LAYER) {
-        return managed_refusal(origin->name, " cannot be read", MANAGED_WAY_OUT);
+        return managed_refusal(origin->name, UNREAD);
     }
     if (origin->kind != FILE_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
@@ -249,7 +246,7 @@ static int add_registry_value(cJSON *layers, const managed_registry_key *key, la
 }
 
 static cJSON *unlisted_refusal(const char *folder) {
-    return managed_refusal(folder, " holds a folder managed-settings.d that cannot be listed", MANAGED_WAY_OUT);
+    return managed_refusal(folder, " holds a folder managed-settings.d that cannot be listed");
 }
 
 static int add_managed_files(cJSON *layers, const char *folder, cJSON **refusal) {
