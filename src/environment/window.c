@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "claude.h"
 #include "environment/lines.h"
 #include "environment/listing.h"
 #include "spisor/allocation.h"
@@ -15,16 +16,8 @@
 #define LARGEST_KNOWN_SIZE 1e9
 
 static double count_of(const cJSON *object, const char *name) {
-    const cJSON *count = name == NULL ? NULL : member(object, name);
+    const cJSON *count = member(object, name);
     return cJSON_IsNumber(count) && count->valuedouble >= 1 ? count->valuedouble : 0;
-}
-
-static double listed_window(const cJSON *model, const cJSON *declared) {
-    return count_of(model, json_text(declared, "member"));
-}
-
-static double listed_output(const cJSON *model, const cJSON *declared) {
-    return count_of(model, json_text(member(declared, OUTPUT), "member"));
 }
 
 static int is_whole_within(const cJSON *count, double smallest) {
@@ -39,18 +32,19 @@ static const cJSON *known_size(const cJSON *known, const char *id) {
                                                                                                                    : NULL;
 }
 
-static int warn_of_unstated(cJSON *warnings, const cJSON *declared, const char *id, const char *tokens) {
-    const char *parts[8] = {"the provider of ", id, " does not say how large its context is, so ", tokens,
-                            " tokens are assumed: state the real size ", json_text(declared, "stateAs"),
-                            ", or set ", json_text(declared, "variable")};
-    return add_line(warnings, parts, 8);
+static int warn_of_unstated(cJSON *warnings, const char *id, const char *tokens) {
+    const char *parts[5] = {"the provider of ", id, " does not say how large its context is, so ", tokens,
+                            " tokens are assumed: state the real size in the settings of the provider that offers it, or "
+                            "set " CLAUDE_WINDOW_VARIABLE};
+    return add_line(warnings, parts, 5);
 }
 
-static int warn_of_unlisted(cJSON *warnings, const cJSON *declared, const char *id, const char *tokens) {
-    const char *parts[6] = {"no provider has listed ", id, " so far, because one is slow or none offers it, so a "
-                                "context of ", tokens, " tokens is assumed until a start finds it listed: check the model map, "
-                                "start again, or set ", json_text(declared, "variable")};
-    return add_line(warnings, parts, 6);
+static int warn_of_unlisted(cJSON *warnings, const char *id, const char *tokens) {
+    const char *parts[5] = {"no provider has listed ", id,
+                            " so far, because one is slow or none offers it, so a context of ", tokens,
+                            " tokens is assumed until a start finds it listed: check the model map, start again, or set "
+                            CLAUDE_WINDOW_VARIABLE};
+    return add_line(warnings, parts, 5);
 }
 
 static int warn_of_known(cJSON *warnings, const char *id, const char *tokens) {
@@ -59,40 +53,40 @@ static int warn_of_known(cJSON *warnings, const char *id, const char *tokens) {
     return add_line(warnings, parts, 5);
 }
 
-smallest_model told_size(const model_sizes *sizes, const cJSON *declared, const char *id) {
+smallest_model told_size(const model_sizes *sizes, const char *id) {
     const cJSON *listed = listed_model(sizes->listing, id);
     const cJSON *known = listed == NULL ? known_size(sizes->known, id) : NULL;
-    return known == NULL ? (smallest_model){id, listed_window(listed, declared), listed_output(listed, declared)}
-                         : (smallest_model){id, count_of(known, WINDOW), count_of(known, OUTPUT)};
+    if (known != NULL) {
+        return (smallest_model){id, count_of(known, WINDOW), count_of(known, OUTPUT)};
+    }
+    return (smallest_model){id, count_of(listed, CLAUDE_LISTED_WINDOW), count_of(listed, CLAUDE_LISTED_REPLY)};
 }
 
 /** The size model `id` counts with, a line added for each that is not listed with one; 0 when memory runs out. */
-static int size_of(const model_sizes *sizes, const cJSON *declared, const char *id,
-                   smallest_model *size, cJSON *warnings) {
+static int size_of(const model_sizes *sizes, const char *id, smallest_model *size, cJSON *warnings) {
     const cJSON *listed = listed_model(sizes->listing, id);
     char tokens[32];
-    *size = told_size(sizes, declared, id);
+    *size = told_size(sizes, id);
     int is_known = listed == NULL && size->window > 0;
     if (size->window > 0 && !is_known) {
         return 1;
     }
-    size->window = is_known ? size->window : count_of(declared, "assumed");
+    size->window = is_known ? size->window : CLAUDE_ASSUMED_WINDOW;
     snprintf(tokens, sizeof tokens, "%.0f", size->window);
     if (sizes->listing == NULL) {
         return 1;
     }
     return is_known ? warn_of_known(warnings, id, tokens)
-           : listed == NULL ? warn_of_unlisted(warnings, declared, id, tokens)
-                            : warn_of_unstated(warnings, declared, id, tokens);
+           : listed == NULL ? warn_of_unlisted(warnings, id, tokens)
+                            : warn_of_unstated(warnings, id, tokens);
 }
 
-int smallest_window(const model_sizes *sizes, const cJSON *declared, const cJSON *mapped,
-                            smallest_model *smallest, cJSON *warnings) {
+int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_model *smallest, cJSON *warnings) {
     const cJSON *id;
     *smallest = (smallest_model){NULL, 0, 0};
     cJSON_ArrayForEach(id, mapped) {
         smallest_model size;
-        if (!size_of(sizes, declared, id->valuestring, &size, warnings)) {
+        if (!size_of(sizes, id->valuestring, &size, warnings)) {
             return 0;
         }
         if (smallest->id == NULL || size.window < smallest->window) {
@@ -146,7 +140,7 @@ int forget_other_sizes(cJSON *known, const cJSON *ids) {
     return forgot;
 }
 
-int note_sizes(const cJSON *listing, const cJSON *declared, const cJSON *mapped, cJSON *known, int *is_changed,
+int note_sizes(const cJSON *listing, const cJSON *mapped, cJSON *known, int *is_changed,
                        int *is_whole) {
     const cJSON *id;
     *is_changed = 0;
@@ -154,8 +148,8 @@ int note_sizes(const cJSON *listing, const cJSON *declared, const cJSON *mapped,
     cJSON_ArrayForEach(id, mapped) {
         const cJSON *model = listed_model(listing, id->valuestring);
         const cJSON *noted = member(known, id->valuestring);
-        double window = listed_window(model, declared);
-        double output = listed_output(model, declared);
+        double window = count_of(model, CLAUDE_LISTED_WINDOW);
+        double output = count_of(model, CLAUDE_LISTED_REPLY);
         if (model == NULL) {
             *is_whole = 0;
         } else if (window == 0 && noted != NULL) {

@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "claude.h"
 #include "download/fetch.h"
 #include "spisor/allocation.h"
 #include "text.h"
@@ -34,14 +35,14 @@ static cJSON *answered_json(const char *const *parts, size_t count, unsigned dea
     return json;
 }
 
-cJSON *front_door_listing(const char *base_url, const char *listing, unsigned deadline_milliseconds) {
-    const char *parts[2] = {base_url, listing};
+cJSON *front_door_listing(const char *address, unsigned deadline_milliseconds) {
+    const char *parts[2] = {address, CLAUDE_MODELS_PATH};
     return answered_json(parts, 2, deadline_milliseconds);
 }
 
-cJSON *front_door_model(const char *base_url, const char *listing, const char *name, unsigned deadline_milliseconds) {
-    const char *parts[4] = {base_url, listing, "/", name};
-    return answered_json(parts, 4, deadline_milliseconds);
+cJSON *front_door_model(const char *address, const char *name, unsigned deadline_milliseconds) {
+    const char *parts[3] = {address, CLAUDE_MODELS_PATH "/", name};
+    return answered_json(parts, 3, deadline_milliseconds);
 }
 
 const cJSON *listed_model(const cJSON *listing, const char *id) {

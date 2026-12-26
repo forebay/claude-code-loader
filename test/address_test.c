@@ -155,7 +155,7 @@ static void a_configured_directory_replaces_the_token_file_of_the_home(void) {
     snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/configured\", \"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"%s/empty\"}", scratch,
              scratch);
     forward_slashes(variables);
-    expect_token(variables, "empty", NULL, "emptied tokens where the application looks no more");
+    expect_token(variables, "empty", NULL, "emptied tokens where Claude Code looks no more");
 }
 
 static void expect_refused(const char *authorization, const char *label) {
