@@ -24,9 +24,11 @@ add_library(claude_objects OBJECT
     src/environment/address.c
     src/environment/awaited.c
     src/environment/compaction.c
+    src/environment/environment.c
     src/environment/lines.c
     src/environment/listing.c
     src/environment/models.c
+    src/environment/sizes.c
     src/environment/tiers.c
     src/environment/variables.c
     src/environment/warnings.c
