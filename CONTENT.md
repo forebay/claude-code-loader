@@ -10,6 +10,13 @@ or without a terminal, it starts Claude Code with those words at once. A first w
 and `cc -- loader` hands even that word to Claude Code. With no provider,
 and while no model is chosen, Claude Code runs as it does on its own.
 
+## An address of your own
+
+With `ANTHROPIC_BASE_URL` set, in your environment or in the `env` of one of Claude Code's settings files, `cc` starts
+nothing: what you sign in with there would go to another address, or Claude Code would go past your providers. To go on using
+that address, set `upstream` of `claude-code-proxy` to it, where requests no provider answers go, and take the variable out of
+the settings file. Otherwise unset it.
+
 ## What goes to Anthropic past your provider
 
 Claude Code sends some things straight to Anthropic, whoever answers your prompts. While a provider serves the session, `cc`
