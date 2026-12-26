@@ -114,6 +114,8 @@ static claude_session session_of(const cJSON *recorded, const recorded_door *doo
     int has_provider = cJSON_IsTrue(member(recorded, "hasProvider"));
     const cJSON *map = member(recorded, "modelMap");
     return (claude_session){.environment = environment,
+                            .folder = SCRATCH_PATH "/environment-project",
+                            .upstream = "https://api.example",
                             .loader_id = LAUNCHED,
                             .door = {door->asked_address, json_text(recorded, "authorization")},
                             .address = door->address,
@@ -282,6 +284,69 @@ static void a_slot_only_the_front_door_knows_limits_the_session(void) {
     expect_limited_by("Default");
 }
 
+/** Expects the first recorded launch, with these variables and files of the user's instead, to start with `expected`. */
+static void expect_started_with(const cJSON *launches, const char *environment, const char *files, const char *expected) {
+    cJSON *launch = cJSON_Duplicate(cJSON_GetArrayItem(launches, 0), 1);
+    cJSON_ReplaceItemInObjectCaseSensitive(launch, "environment", cJSON_Parse(environment));
+    cJSON_ReplaceItemInObjectCaseSensitive(launch, "files", cJSON_Parse(files));
+    cJSON_ReplaceItemInObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(launch, "expected"), "environment",
+                                           cJSON_Parse(expected));
+    expect_as_recorded(launch, 0, NULL, environment);
+    cJSON_Delete(launch);
+}
+
+/** Claude Code takes the token variable before any other login, so the placeholder there would shut out the user's own. */
+static void a_login_of_the_users_stays_the_only_one(const cJSON *launches) {
+    const char *key = "{\"" CLAUDE_STATE_FILE "\": {\"primaryApiKey\": \"invented-key\"}}";
+    expect_started_with(launches, "{\"CLAUDE_CODE_OAUTH_TOKEN\": \"invented-login\"}", "{}",
+                        "{\"CLAUDE_CODE_OAUTH_TOKEN\": \"invented-login\"}");
+    expect_started_with(launches, "{}", key, "{}");
+}
+
+static void an_address_the_front_door_passes_on_to_gives_way_to_it(const cJSON *launches) {
+    const char *own_token = "{\"ANTHROPIC_AUTH_TOKEN\": \"invented-token\"}";
+    expect_started_with(launches, "{\"ANTHROPIC_BASE_URL\": \"https://api.example/\", \"ANTHROPIC_AUTH_TOKEN\": \"invented-token\"}",
+                        "{}", own_token);
+}
+
+static void nothing_is_started_when_the_users_token_is_for_another_address(void) {
+    cJSON *recorded = provider_listing();
+    cJSON *users = cJSON_Parse("{\"ANTHROPIC_BASE_URL\": \"https://gateway.example\", \"ANTHROPIC_AUTH_TOKEN\": \"invented-token\"}");
+    recorded_door door = {.address = "http://127.0.0.1:1", .asked_address = "http://127.0.0.1:1" SECRET};
+    claude_session session = session_of(recorded, &door, users);
+    claude_models models;
+    cJSON *refusal = NULL;
+    CHECK(claude_environment(&session, &models, &refusal) == NULL);
+    CHECK(refusal != NULL && strstr(json_text(refusal, "message"), "https://gateway.example") != NULL);
+    cJSON_Delete(refusal);
+    claude_models_end(&models);
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
+/** Windows holds one variable whatever its case, so a second one beside it would leave open which of the two counts. */
+static void a_variable_the_user_named_in_another_case_is_theirs_where_the_system_takes_it(void) {
+    cJSON *recorded = provider_listing();
+    cJSON *users = cJSON_Parse("{\"Claude_Code_Max_Context_Tokens\": \"50000\", \"Anthropic_Default_Opus_Model\": \"mine\", \"Anthropic_Auth_Token\": \"invented-token\"}");
+    recorded_door door;
+    claude_models models;
+    cJSON *refusal = NULL;
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    CHECK(refusal == NULL);
+    check_text(environment_value(environment, CLAUDE_WINDOW_VARIABLE), IS_WINDOWS ? "50000" : "64000", "the window");
+    check_text(environment_value(environment, CLAUDE_TOKEN_VARIABLE), IS_WINDOWS ? "invented-token" : "placeholder", "the token");
+    CHECK((member(environment, CLAUDE_WINDOW_VARIABLE) == NULL) == IS_WINDOWS);
+    CHECK((member(environment, "Anthropic_Default_Opus_Model") == NULL) == IS_WINDOWS);
+    CHECK((member(environment, CLAUDE_TOKEN_VARIABLE) == NULL) == IS_WINDOWS);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
 int main(void) {
     spisor_json_file_state state = SPISOR_JSON_FILE_UNREADABLE;
     cJSON *launches = spisor_read_json_file(RECORDED_PATH, &state);
@@ -291,6 +356,10 @@ int main(void) {
     nothing_is_started_without_the_front_doors_address(launches);
     what_a_late_provider_offers_is_learned_for_the_next_start();
     a_slot_only_the_front_door_knows_limits_the_session();
+    a_login_of_the_users_stays_the_only_one(launches);
+    an_address_the_front_door_passes_on_to_gives_way_to_it(launches);
+    nothing_is_started_when_the_users_token_is_for_another_address();
+    a_variable_the_user_named_in_another_case_is_theirs_where_the_system_takes_it();
     cJSON_Delete(launches);
     return check_summary("environment_test");
 }

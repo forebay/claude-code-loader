@@ -72,6 +72,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
         {"DISABLE_TELEMETRY", 1}
 
 #define CLAUDE_SETTINGS_FILE "settings.json"
+#define CLAUDE_LOCAL_SETTINGS_FILE "settings.local.json"
+#define CLAUDE_ENVIRONMENT_SETTING "env"
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
 
