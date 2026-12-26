@@ -3,6 +3,7 @@
 #include "claude.h"
 #include "cli/refusal.h"
 #include "environment/awaited.h"
+#include "environment/emptied_token.h"
 #include "environment/listing.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
@@ -103,15 +104,18 @@ static cJSON *no_front_door_refusal(const claude_session *session) {
 
 /** The user's environment with the front door and the map's models handed over it; NULL as claude_environment. */
 static cJSON *with_front_door(const claude_session *session, const cJSON *layers, claude_models *models, cJSON **refusal) {
-    cJSON *logins = environment_with_logins_of(session->environment, layers);
+    cJSON *variables = environment_with_logins_of(session->environment, layers);
+    settled_logins logins = {variables, has_key_helper(layers)};
     cJSON *handed = cJSON_CreateObject();
-    int is_handed = handed != NULL && logins != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
-    cJSON *through = is_handed ? environment_through(session->environment, logins, &session->door, session->is_on_mac, refusal)
+    int is_handed = handed != NULL && variables != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
+    cJSON *through = is_handed ? environment_through(session->environment, &logins, &session->door, session->is_on_mac, refusal)
                                : NULL;
-    cJSON *environment = through == NULL ? NULL : environment_with(through, handed);
+    int may_start = through != NULL && is_token_or_login_left(layers, is_handed_placeholder(through, &session->door),
+                                                              models->lines, refusal);
+    cJSON *environment = may_start ? environment_with(through, handed) : NULL;
     cJSON_Delete(through);
     cJSON_Delete(handed);
-    cJSON_Delete(logins);
+    cJSON_Delete(variables);
     return environment;
 }
 

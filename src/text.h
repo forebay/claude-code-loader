@@ -10,6 +10,9 @@ const cJSON *member(const cJSON *object, const char *name);
 /** The text object holds under name, NULL for none. */
 const char *json_text(const cJSON *object, const char *name);
 
+/** Whether text is NULL or nothing but space. */
+int is_blank(const char *text);
+
 /** text, NULL when it is empty too. */
 const char *filled_text(const char *text);
 
