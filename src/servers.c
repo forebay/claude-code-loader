@@ -19,11 +19,18 @@
 #include "text.h"
 
 #define PROJECT_SERVERS_FILE ".mcp.json"
+#define APPROVED_SERVERS "enabledMcpjsonServers"
+#define REJECTED_SERVERS "disabledMcpjsonServers"
 
-/** What is read of the files, and what is made of it; is_whole is 0 once memory ran out. */
+/**
+ * What is read of the files, and what is made of it; is_whole is 0 once memory ran out. `settings` are the project's and the
+ * user's own for it, `users` those of the user for every project.
+ */
 typedef struct server_reading {
     cJSON *state;
     const cJSON *project;
+    int is_trusted;
+    cJSON *users;
     cJSON *settings;
     cJSON *servers;
     cJSON *unreadable;
@@ -73,38 +80,40 @@ static int names_server(const cJSON *settings, const char *list, const char *nam
     return cJSON_IsArray(names) && holds_text(names, name);
 }
 
-static int is_listed(const server_reading *reading, const char *list, const char *name) {
+static int is_rejected(const server_reading *reading, const char *name) {
     const cJSON *settings;
     cJSON_ArrayForEach(settings, reading->settings) {
-        if (names_server(settings, list, name)) {
+        if (names_server(settings, REJECTED_SERVERS, name)) {
             return 1;
         }
     }
-    return names_server(reading->project, list, name);
+    return names_server(reading->users, REJECTED_SERVERS, name) || names_server(reading->project, REJECTED_SERVERS, name);
 }
 
-static int are_all_approved(const server_reading *reading) {
+static int approves(const cJSON *settings, const char *name) {
+    return cJSON_IsTrue(member(settings, "enableAllProjectMcpServers")) || names_server(settings, APPROVED_SERVERS, name);
+}
+
+/** @implNote What the project's folder says of itself comes with the repository, so it counts only once that is trusted. */
+static int is_approved(const server_reading *reading, const char *name) {
+    int is_approved = approves(reading->users, name);
     const cJSON *settings;
     cJSON_ArrayForEach(settings, reading->settings) {
-        if (cJSON_IsTrue(member(settings, "enableAllProjectMcpServers"))) {
-            return 1;
-        }
+        is_approved = is_approved || (reading->is_trusted && approves(settings, name));
     }
-    return 0;
+    return is_approved || (reading->is_trusted && names_server(reading->project, APPROVED_SERVERS, name));
 }
 
 /** @implNote A server of the project comes with the repository, so Claude Code starts it only once the user approved it. */
 static const char *state_of(const server_reading *reading, const char *scope, const char *name) {
-    if (is_listed(reading, "disabledMcpServers", name)) {
-        return "disabled";
-    }
-    if (strcmp(scope, "project") != 0) {
-        return "on";
-    }
-    if (is_listed(reading, "disabledMcpjsonServers", name)) {
+    int is_projects = strcmp(scope, "project") == 0;
+    if (is_projects && is_rejected(reading, name)) {
         return "rejected";
     }
-    return are_all_approved(reading) || is_listed(reading, "enabledMcpjsonServers", name) ? "on" : "waits-for-approval";
+    if (is_projects && !is_approved(reading, name)) {
+        return "waits-for-approval";
+    }
+    return names_server(reading->project, "disabledMcpServers", name) ? "disabled" : "on";
 }
 
 static const char *kind_of(const cJSON *server) {
@@ -170,25 +179,65 @@ static void add_project_servers(server_reading *reading, const char *folder) {
     reading->is_whole = 0;
 }
 
-/** Adds what the settings file at path holds, and notes one that is there and cannot be read. */
-static void add_settings(server_reading *reading, const char *path) {
+/** What the settings file at path holds, NULL for nothing and for one that is there and cannot be read, which is noted. */
+static cJSON *read_settings_of(server_reading *reading, const char *path) {
     settings_file_state state;
     cJSON *settings = read_settings_file(path, &state);
-    int is_added = settings == NULL || add_list_item(reading->settings, settings);
-    if (state == SETTINGS_FILE_UNREADABLE && !holds_text(reading->unreadable, path)) {
-        is_added = add_text_to(reading->unreadable, path);
-    }
-    reading->is_whole = reading->is_whole && is_added && state != SETTINGS_FILE_OUT_OF_MEMORY;
+    int is_noted = state != SETTINGS_FILE_UNREADABLE || holds_text(reading->unreadable, path) ||
+                   add_text_to(reading->unreadable, path);
+    reading->is_whole = reading->is_whole && is_noted && state != SETTINGS_FILE_OUT_OF_MEMORY;
+    return settings;
 }
 
+static int has_users_folder(const claude_place *place) {
+    return filled_text(spisor_program_variable(place->environment, CLAUDE_HOME_VARIABLE)) != NULL ||
+           spisor_program_user_home(place->environment) != NULL;
+}
+
+/** @implNote The user's file is the first of them when a folder for it is known (settings_files.h). */
 static void read_settings(server_reading *reading, const claude_place *place) {
     cJSON *files = claude_settings_files(place->environment, place->directory, !IS_WINDOWS);
+    int is_users = has_users_folder(place);
     const cJSON *file;
     reading->is_whole = reading->is_whole && files != NULL;
     cJSON_ArrayForEach(file, files) {
-        add_settings(reading, file->valuestring);
+        cJSON *settings = read_settings_of(reading, file->valuestring);
+        if (is_users) {
+            reading->users = settings;
+        } else if (settings != NULL) {
+            reading->is_whole = add_list_item(reading->settings, settings) && reading->is_whole;
+        }
+        is_users = 0;
     }
     cJSON_Delete(files);
+}
+
+static int trusts(const server_reading *reading, const char *folder) {
+    return cJSON_IsTrue(member(project_of(reading, folder), "hasTrustDialogAccepted"));
+}
+
+/** Whether the user trusts folder or one above it up to root, the checkout it is in. */
+static int is_trusted_up_to(server_reading *reading, const char *folder, const char *root) {
+    char *at = path_in(folder, ".");
+    int is_trusted = 0;
+    while (at != NULL && !(is_trusted = trusts(reading, at)) && !is_same_path(at, root)) {
+        char *above = path_in(at, "..");
+        spisor_memory_release(at);
+        at = above;
+    }
+    reading->is_whole = reading->is_whole && at != NULL;
+    spisor_memory_release(at);
+    return is_trusted;
+}
+
+/** @implNote Without git Claude Code asks for the folder alone and for none above it. */
+static void read_trust(server_reading *reading, const char *folder) {
+    int is_out_of_memory = 0;
+    char *root = checkout_root(folder, &is_out_of_memory);
+    reading->is_whole = reading->is_whole && !is_out_of_memory;
+    reading->is_trusted = cJSON_IsTrue(member(reading->project, "hasTrustDialogAccepted")) ||
+                          (root != NULL && is_trusted_up_to(reading, folder, root));
+    spisor_memory_release(root);
 }
 
 static void read_all(server_reading *reading, const claude_place *place) {
@@ -197,11 +246,11 @@ static void read_all(server_reading *reading, const claude_place *place) {
         reading->is_whole = 0;
         return;
     }
-    if (spisor_program_variable(place->environment, CLAUDE_HOME_VARIABLE) != NULL ||
-        spisor_program_user_home(place->environment) != NULL) {
+    if (has_users_folder(place)) {
         reading->state = read_file(reading, claude_state_file(place->environment));
     }
     reading->project = project_of(reading, root);
+    read_trust(reading, place->directory);
     read_settings(reading, place);
     add_servers(reading, "local", reading->project);
     add_project_servers(reading, place->directory);
@@ -215,7 +264,9 @@ cJSON *claude_servers(const claude_place *place, cJSON **refusal) {
         return NULL;
     }
     spisor_memory_release(home);
-    server_reading reading = {NULL, NULL, cJSON_CreateArray(), cJSON_CreateArray(), cJSON_CreateArray(), 1};
+    server_reading reading = {.settings = cJSON_CreateArray(),
+                              .servers = cJSON_CreateArray(),
+                              .unreadable = cJSON_CreateArray()};
     reading.is_whole = reading.settings != NULL && reading.servers != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
         read_all(&reading, place);
@@ -223,6 +274,7 @@ cJSON *claude_servers(const claude_place *place, cJSON **refusal) {
     cJSON *answer = cJSON_CreateObject();
     int is_whole = add_new_item(answer, "servers", reading.servers) & add_new_item(answer, "unreadable", reading.unreadable);
     cJSON_Delete(reading.settings);
+    cJSON_Delete(reading.users);
     cJSON_Delete(reading.state);
     return whole_or_nothing(answer, is_whole && reading.is_whole);
 }
