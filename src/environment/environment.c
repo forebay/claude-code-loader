@@ -6,6 +6,7 @@
 #include "environment/listing.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
+#include "environment/users_address.h"
 #include "environment/variables.h"
 #include "environment/warnings.h"
 
@@ -120,6 +121,9 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
     }
     if (session->address == NULL || session->door.asked_address == NULL) {
         *refusal = no_front_door_refusal(session);
+        return NULL;
+    }
+    if (!is_address_left_to_us(session, refusal)) {
         return NULL;
     }
     cJSON *environment = with_front_door(session, models, refusal);
