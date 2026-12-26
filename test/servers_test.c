@@ -210,6 +210,23 @@ static void a_project_is_filed_under_its_main_checkout(void) {
     spisor_memory_release(folder);
 }
 
+/** @implNote Seen in Claude Code 2.1.358 on Linux, for a bare repository and for that of a submodule. */
+static void a_worktree_without_a_main_checkout_is_filed_under_its_repository(void) {
+    char *folder = new_folder("bare");
+    char *bare = below(folder, "orchard.git");
+    char *git = folder_in(bare, "worktrees/tree");
+    char *deep = folder_in(folder, "tree/deep");
+    write_text(folder, "tree/.git", "gitdir: ../orchard.git/worktrees/tree\n");
+    write_text(git, "commondir", "../..\n");
+    char *filed = claude_project_folder(deep);
+    check_text(filed, bare, "a worktree of a bare repository");
+    spisor_memory_release(filed);
+    spisor_memory_release(deep);
+    spisor_memory_release(git);
+    spisor_memory_release(bare);
+    spisor_memory_release(folder);
+}
+
 static void a_check_says_how_each_is_and_no_key(void) {
     asking_page page;
     open_page(&page, "check");
@@ -249,6 +266,7 @@ int main(void) {
     an_approval_counts_where_claude_code_reads_it();
     an_address_shows_no_key();
     a_project_is_filed_under_its_main_checkout();
+    a_worktree_without_a_main_checkout_is_filed_under_its_repository();
     a_check_says_how_each_is_and_no_key();
     return check_summary("servers_test");
 }
