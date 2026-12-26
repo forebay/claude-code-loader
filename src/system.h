@@ -7,4 +7,10 @@
 #define IS_WINDOWS 0
 #endif
 
+#if defined(__APPLE__)
+#define IS_MAC 1
+#else
+#define IS_MAC 0
+#endif
+
 #endif
