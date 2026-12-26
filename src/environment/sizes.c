@@ -6,7 +6,7 @@
 #include "spisor/file.h"
 #include "spisor/json_file.h"
 #include "spisor/path.h"
-#include "user_environment.h"
+#include "system.h"
 
 static char *path_of(const char *cache, const char *loader_id, const char *name) {
     const char *segments[4] = {cache, "hosts", loader_id, name};

@@ -8,10 +8,11 @@
 #include "download/origin.h"
 #include "environment/settings_files.h"
 #include "front_door.h"
+#include "program/environment.h"
 #include "settings_file.h"
 #include "spisor/allocation.h"
+#include "system.h"
 #include "text.h"
-#include "user_environment.h"
 
 /**
  * Whether address is the front door of this session.
@@ -37,7 +38,7 @@ static cJSON *variable_refusal(const char *address, const char *upstream) {
 }
 
 static int is_variable_left_to_us(const claude_session *session, cJSON **refusal) {
-    const char *address = environment_filled_value(session->environment, CLAUDE_ADDRESS_VARIABLE);
+    const char *address = filled_text(spisor_program_variable(session->environment, CLAUDE_ADDRESS_VARIABLE));
     if (address == NULL || is_front_door(session, address) || is_passed_on_to(session, address)) {
         return 1;
     }
@@ -67,7 +68,7 @@ static const char *address_in(const cJSON *settings) {
     const cJSON *setting;
     cJSON_ArrayForEach(setting, settings) {
         if (setting->string != NULL && strcmp(setting->string, CLAUDE_ENVIRONMENT_SETTING) == 0 && cJSON_IsObject(setting)) {
-            address = environment_value(setting, CLAUDE_ADDRESS_VARIABLE);
+            address = spisor_program_variable(setting, CLAUDE_ADDRESS_VARIABLE);
         }
     }
     return address;

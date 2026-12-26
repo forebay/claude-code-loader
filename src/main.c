@@ -11,7 +11,11 @@
 
 static int answer_install(spisor_program *program) {
     cJSON *refusal = NULL;
-    return claude_register(program, &refusal) ? CLI_EXIT_DONE : cli_refuse(refusal);
+    if (claude_register(program, &refusal)) {
+        return CLI_EXIT_DONE;
+    }
+    spisor_program_refuse(program, refusal);
+    return cli_refuse(refusal);
 }
 
 static int run(int count, char **arguments) {

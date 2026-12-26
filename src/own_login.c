@@ -3,11 +3,12 @@
 #include <string.h>
 
 #include "claude.h"
+#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
 #include "spisor/path.h"
+#include "system.h"
 #include "text.h"
-#include "user_environment.h"
 
 static int is_space(char character) {
     return character == ' ' || (character >= '\t' && character <= '\r');
@@ -23,8 +24,8 @@ static int has_text(const char *value) {
 }
 
 static int is_named_by_a_variable(const cJSON *environment) {
-    return has_text(environment_value(environment, CLAUDE_KEY_VARIABLE)) ||
-           has_text(environment_value(environment, CLAUDE_LOGIN_TOKEN_VARIABLE));
+    return has_text(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
+           has_text(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE));
 }
 
 /** Whether value, trimmed of space, holds text other than placeholder. */
@@ -65,20 +66,20 @@ static cJSON *read_joined(const char *const *segments, size_t count, int *is_out
 
 /** @implNote A folder the user set replaces their home rather than adding a second place to look, as in Claude Code. */
 static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
-    const char *configured = environment_value(environment, CLAUDE_HOME_VARIABLE);
-    const char *segments[2] = {has_text(configured) ? configured : environment_user_home(environment), CLAUDE_STATE_FILE};
+    const char *configured = spisor_program_variable(environment, CLAUDE_HOME_VARIABLE);
+    const char *segments[2] = {has_text(configured) ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
     return segments[0] == NULL ? NULL : read_joined(segments, 2, is_out_of_memory);
 }
 
 static cJSON *read_token_file(const cJSON *environment, int *is_out_of_memory) {
     static const char *const FOLDERS[2] = {CLAUDE_TOKEN_HOME_VARIABLE, CLAUDE_HOME_VARIABLE};
     for (size_t index = 0; index < 2; index++) {
-        const char *segments[2] = {environment_value(environment, FOLDERS[index]), CLAUDE_TOKEN_FILE};
+        const char *segments[2] = {spisor_program_variable(environment, FOLDERS[index]), CLAUDE_TOKEN_FILE};
         if (has_text(segments[0])) {
             return read_joined(segments, 2, is_out_of_memory);
         }
     }
-    const char *segments[3] = {environment_user_home(environment), CLAUDE_HOME_FOLDER, CLAUDE_TOKEN_FILE};
+    const char *segments[3] = {spisor_program_user_home(environment), CLAUDE_HOME_FOLDER, CLAUDE_TOKEN_FILE};
     return segments[0] == NULL ? NULL : read_joined(segments, 3, is_out_of_memory);
 }
 
@@ -105,6 +106,6 @@ static int has_login_on_disk(const cJSON *environment, int is_on_mac, int *is_ou
 
 int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory) {
     return is_named_by_a_variable(environment) ||
-           is_other_token(environment_value(environment, CLAUDE_TOKEN_VARIABLE), placeholder) ||
+           is_other_token(spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE), placeholder) ||
            has_login_on_disk(environment, is_on_mac, is_out_of_memory);
 }

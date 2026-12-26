@@ -7,7 +7,7 @@
 #include "spisor/allocation.h"
 #include "spisor/json_write.h"
 #include "spisor/path.h"
-#include "user_environment.h"
+#include "system.h"
 
 #define MARKETPLACE_NAME "spisor"
 #define PLUGIN_NAME "spisor"
