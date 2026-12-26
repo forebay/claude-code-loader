@@ -90,7 +90,8 @@ static cJSON *read_line(char *line, char *name_end) {
     const char *why = state != NULL && strcmp(state, "failed") == 0 ? fault_in(said) : NULL;
     cJSON *server = cJSON_CreateObject();
     *name_end = '\0';
-    return whole_or_nothing(server, server != NULL && add_visible(server, "name", line) &&
+    return whole_or_nothing(server, server != NULL && cJSON_AddStringToObject(server, "id", line) != NULL &&
+                                        add_visible(server, "name", line) &&
                                         add_optional_text(server, "state", state) && add_optional_text(server, "why", why));
 }
 
