@@ -11,13 +11,15 @@
 
 #define MOST_BYTES ((size_t)8 * 1024 * 1024)
 
-/** @implNote `lock` holds `known` and `is_left` alone: the rest is the asking thread's, or the runner's while it runs. */
+/** @implNote `lock` holds `known` and the two ends alone: the rest is the asking thread's, or the runner's while it runs. */
 struct claude_asker {
     const claude_place *place;
     const claude_question *question;
     spisor_mutex lock;
+    runtime_condition is_settled;
     claude_answer known;
     int is_left;
+    int is_stopped;
     int is_started;
     runtime_thread runner;
     cli_quiet_stop *stop;
@@ -31,6 +33,7 @@ claude_asker *claude_open_asker(const claude_place *place, const claude_question
         asker->place = place;
         asker->question = question;
         asker->lock = UNHELD;
+        runtime_condition_init(&asker->is_settled);
     }
     return asker;
 }
@@ -42,12 +45,14 @@ void claude_free_answer(claude_answer *answer) {
     memset(answer, 0, sizeof *answer);
 }
 
-/** Puts the value there was behind what comes now. The lock is held. */
-static void set_value_aside(claude_answer *known) {
-    if (known->value != NULL) {
+/** Puts the value there was behind what comes now, or drops one that must not be kept. The lock is held. */
+static void set_value_aside(claude_answer *known, int is_kept) {
+    if (known->value != NULL && is_kept) {
         cJSON_Delete(known->earlier);
         known->earlier = known->value;
         known->earlier_at = known->answered_at;
+    } else {
+        cJSON_Delete(known->value);
     }
     known->value = NULL;
     known->answered_at = 0;
@@ -64,8 +69,8 @@ static void set_answered(claude_answer *known, cJSON *value) {
     known->state = CLAUDE_ANSWERED;
 }
 
-/** Takes value or refusal, either NULL, as what came of the run, unless it was left. */
-static void settle(claude_asker *asker, cJSON *value, cJSON *refusal) {
+/** Takes value or refusal, either NULL, as what came of the run; 0 when it was left, and nobody wants it. */
+static int settle(claude_asker *asker, cJSON *value, cJSON *refusal) {
     spisor_mutex_lock(&asker->lock);
     int is_left = asker->is_left;
     if (!is_left && value != NULL) {
@@ -74,15 +79,35 @@ static void settle(claude_asker *asker, cJSON *value, cJSON *refusal) {
         asker->known.refusal = refusal;
         asker->known.state = CLAUDE_FAILED;
     }
+    runtime_condition_wake_all(&asker->is_settled);
     spisor_mutex_unlock(&asker->lock);
     if (is_left || value != NULL) {
         cJSON_Delete(refusal);
     }
     if (is_left) {
         cJSON_Delete(value);
-    } else if (asker->place->changed != NULL) {
-        asker->place->changed(asker->place->context);
     }
+    return !is_left;
+}
+
+static int is_stopped(claude_asker *asker) {
+    spisor_mutex_lock(&asker->lock);
+    int is_stopped = asker->is_stopped;
+    spisor_mutex_unlock(&asker->lock);
+    return is_stopped;
+}
+
+/** refusal, why the run from started_at on gave no answer, with the way out of a change that was cut short. */
+static cJSON *refusal_of_run(claude_asker *asker, cJSON *refusal, double started_at) {
+    unsigned most = asker->question->timeout_milliseconds;
+    int is_cut_short = is_stopped(asker) || (most != 0 && runtime_clock_milliseconds() - started_at >= most);
+    if (!asker->question->is_change || !is_cut_short || refusal == NULL) {
+        return refusal;
+    }
+    const char *message = json_text(refusal, "message");
+    cJSON *changed = cli_refusal(&message, 1, CLAUDE_LOOK_AGAIN);
+    cJSON_Delete(refusal);
+    return changed;
 }
 
 static void run_question(void *argument) {
@@ -95,14 +120,19 @@ static void run_question(void *argument) {
                          .timeout_milliseconds = asker->question->timeout_milliseconds,
                          .most_bytes = MOST_BYTES,
                          .stop = asker->stop};
+    double started_at = runtime_clock_milliseconds();
     cli_quiet_answer said;
     cJSON *refusal = NULL;
     cJSON *value = NULL;
     if (cli_run_quietly(&run, &said, &refusal)) {
         value = asker->question->read(place, &said, &refusal);
         cli_free_quiet_answer(&said);
+    } else {
+        refusal = refusal_of_run(asker, refusal, started_at);
     }
-    settle(asker, value, refusal);
+    if (settle(asker, value, refusal) && place->changed != NULL) {
+        place->changed(place->context);
+    }
 }
 
 /** Waits for the runner's end and frees what its run held. */
@@ -143,10 +173,11 @@ static int is_asking(claude_asker *asker) {
 
 static void set_asking(claude_asker *asker) {
     spisor_mutex_lock(&asker->lock);
-    set_value_aside(&asker->known);
+    set_value_aside(&asker->known, !asker->question->is_change);
     asker->known.state = CLAUDE_ASKING;
     asker->known.asked_at = now_milliseconds();
     asker->is_left = 0;
+    asker->is_stopped = 0;
     spisor_mutex_unlock(&asker->lock);
 }
 
@@ -194,26 +225,65 @@ int claude_look(claude_asker *asker, claude_answer *answer) {
     return is_whole;
 }
 
-void claude_leave(claude_asker *asker) {
+/** Ends the run there is; what then becomes of it is told by is_left and is_stopped, which the caller has set. */
+static void cut_short(claude_asker *asker) {
+    if (asker->stop != NULL) {
+        cli_request_quiet_stop(asker->stop);
+    }
+    end_run(asker);
+}
+
+static void leave_question(claude_asker *asker) {
     spisor_mutex_lock(&asker->lock);
-    int is_asking = asker->known.state == CLAUDE_ASKING;
-    asker->is_left = is_asking;
-    if (is_asking) {
+    asker->is_left = asker->known.state == CLAUDE_ASKING;
+    if (asker->is_left) {
         asker->known.state = CLAUDE_NOT_ASKED;
         asker->known.asked_at = 0;
     }
     spisor_mutex_unlock(&asker->lock);
-    if (is_asking && asker->stop != NULL) {
-        cli_request_quiet_stop(asker->stop);
+    cut_short(asker);
+}
+
+static void stop_change(claude_asker *asker) {
+    spisor_mutex_lock(&asker->lock);
+    asker->is_stopped = 1;
+    spisor_mutex_unlock(&asker->lock);
+    cut_short(asker);
+}
+
+void claude_leave(claude_asker *asker) {
+    if (!asker->question->is_change) {
+        leave_question(asker);
     }
-    end_run(asker);
+}
+
+int claude_wait(claude_asker *asker, unsigned milliseconds) {
+    double end = runtime_clock_milliseconds() + milliseconds;
+    double left = milliseconds;
+    spisor_mutex_lock(&asker->lock);
+    while (asker->known.state == CLAUDE_ASKING && left > 0) {
+        runtime_condition_wait_for(&asker->is_settled, &asker->lock, left);
+        left = end - runtime_clock_milliseconds();
+    }
+    int is_over = asker->known.state != CLAUDE_ASKING;
+    spisor_mutex_unlock(&asker->lock);
+    return is_over;
+}
+
+void claude_stop(claude_asker *asker) {
+    if (asker->question->is_change) {
+        stop_change(asker);
+    } else {
+        leave_question(asker);
+    }
 }
 
 void claude_close_asker(claude_asker *asker) {
     if (asker == NULL) {
         return;
     }
-    claude_leave(asker);
+    claude_stop(asker);
     claude_free_answer(&asker->known);
+    runtime_condition_destroy(&asker->is_settled);
     spisor_memory_release(asker);
 }

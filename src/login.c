@@ -33,4 +33,4 @@ static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said
     return login;
 }
 
-const claude_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login};
+const claude_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0};

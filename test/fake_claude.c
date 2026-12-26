@@ -1,3 +1,7 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +18,7 @@
 /**
  * @file A stand-in for Claude Code that answers a command as the files in the folder FAKE_CLAUDE_FOLDER say, called
  * after its words with a dash between, such as `auth-status`: `<name>.out` and `<name>.err` are what it says, `<name>.code` its exit
- * code and `<name>.hang` has it write `<name>.started` and stay. Each call is a line of `calls`.
+ * code and `<name>.hang` has it write `<name>.started` and stay until there is a `<name>.go`. Each call is a line of `calls`.
  */
 
 #define LONGEST_STAY_SECONDS 60
@@ -43,21 +47,33 @@ static void copy_to(const char *name, const char *ending, FILE *to) {
     }
 }
 
+static int is_there(const char *name, const char *ending) {
+    FILE *file = open_answer(name, ending, "rb");
+    if (file != NULL) {
+        fclose(file);
+    }
+    return file != NULL;
+}
+
+static void wait_a_little(void) {
+#if defined(_WIN32)
+    Sleep(10);
+#else
+    nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
+#endif
+}
+
 static void stay_when_told(const char *name) {
-    FILE *told = open_answer(name, ".hang", "rb");
-    if (told == NULL) {
+    if (!is_there(name, ".hang")) {
         return;
     }
-    fclose(told);
     FILE *started = open_answer(name, ".started", "wb");
     if (started != NULL) {
         fclose(started);
     }
-#if defined(_WIN32)
-    Sleep(LONGEST_STAY_SECONDS * 1000);
-#else
-    sleep(LONGEST_STAY_SECONDS);
-#endif
+    for (int waited = 0; waited < LONGEST_STAY_SECONDS * 100 && !is_there(name, ".go"); waited++) {
+        wait_a_little();
+    }
 }
 
 static int exit_code_of(const char *name) {

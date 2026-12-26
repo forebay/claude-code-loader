@@ -120,7 +120,7 @@ static cJSON *read_plugins(const claude_place *place, const cli_quiet_answer *sa
 
 static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--available", NULL};
 
-const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins};
+const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
 
 /** The command a marketplace wants to run, null when it wants none. One without an agreement cannot be agreed to. */
 static cJSON *read_command(const cJSON *shown) {
@@ -163,7 +163,7 @@ static cJSON *read_change(const claude_place *place, const cli_quiet_answer *sai
 
 static const char *const CHANGE_WORDS[] = {"plugin", NULL};
 
-const claude_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change};
+const claude_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change, 1};
 
 static int add_change(cJSON *words, plugin_change change) {
     static const char *const WORDS[] = {"enable", "disable", "update", "install", "uninstall"};
