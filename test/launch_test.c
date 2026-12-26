@@ -21,6 +21,8 @@
 #define AT_ONCE_MILLISECONDS 8000
 /** Until the front door was asked, once the layers are open. */
 #define ASKED_MILLISECONDS 1500
+/** Less than what is left of a question nobody answers, with room for a computer at work. */
+#define STOPPED_MILLISECONDS 5000
 #define ADDRESS "http://127.0.0.1:1"
 #define ASKED_ADDRESS ADDRESS "/an-entry-nobody-is-told"
 #define FOREIGN "https://gateway.example"
@@ -360,12 +362,8 @@ static void a_stop_while_the_layers_form_starts_nothing(host_world *world) {
     forget(&started);
 }
 
-/** The front door is asked and does not answer while the user stops it. */
-static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *world) {
-    static const char *const BARE[] = {"open", NULL};
-    static const http_route ROUTES[] = {{"/v1/models", 200, "", "{}", 2, HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0}};
-    http_fixture *fixture = http_fixture_start_holding_head(ROUTES, 1);
-    started_loader started;
+/** Has the front door of the session be fixture, with a provider that serves and a model of its own mapped. */
+static void ask_fixture(host_world *world, const http_fixture *fixture) {
     char address[64];
     snprintf(address, sizeof address, "http://127.0.0.1:%u", (unsigned)http_fixture_port(fixture));
     cJSON *door = json_in(world->signals, "door.json");
@@ -376,20 +374,48 @@ static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *worl
     write_in(world->signals, "offers.json", "[{\"id\": \"one\", \"standing\": 0}]");
     write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json",
              "{\"routing\": {\"modelMap\": {\"opus\": [{\"provider\": \"one\", \"model\": \"big\"}]}}}");
-    begin(world, &started, BARE, NULL, NULL);
-    await_signal(world, "layers.log");
-    runtime_pause_milliseconds(ASKED_MILLISECONDS);
-    interrupt(&started);
-    end(world, &started, STOPPED_CODE, "Ctrl+C while the front door is asked");
-    CHECK(started.claude == NULL);
-    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
-    forget(&started);
+    cJSON_free(text);
+    cJSON_Delete(door);
+}
+
+static void leave_fixture(host_world *world, http_fixture *fixture) {
     spisor_memory_release(http_fixture_stop(fixture));
     write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json", "{}");
     forget_signal(world, "offers.json");
     set_whole_door(world);
-    cJSON_free(text);
-    cJSON_Delete(door);
+}
+
+/** Waits until the providers were looked for, and a moment more, in which the front door is asked. */
+static void await_question(const host_world *world) {
+    double since = runtime_now_milliseconds();
+    int is_noted = 0;
+    while (!is_noted && runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
+        char *log = exists_in(world->signals, "layers.log") ? text_in(world->signals, "layers.log") : NULL;
+        is_noted = log != NULL && strstr(log, "looked for\n") != NULL;
+        spisor_memory_release(log);
+        runtime_pause_milliseconds(20);
+    }
+    CHECK(is_noted);
+    runtime_pause_milliseconds(ASKED_MILLISECONDS);
+}
+
+/** The front door is asked and does not answer while the user stops it. */
+static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const http_route ROUTES[] = {{"/v1/models", 200, "", "{}", 2, HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0}};
+    http_fixture *fixture = http_fixture_start_holding_head(ROUTES, 1);
+    started_loader started;
+    ask_fixture(world, fixture);
+    begin(world, &started, BARE, NULL, NULL);
+    await_question(world);
+    double since = runtime_now_milliseconds();
+    interrupt(&started);
+    end(world, &started, STOPPED_CODE, "Ctrl+C while the front door is asked");
+    CHECK(runtime_now_milliseconds() - since < STOPPED_MILLISECONDS);
+    CHECK(started.claude == NULL);
+    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
+    forget(&started);
+    leave_fixture(world, fixture);
 }
 
 static void a_stop_while_claude_code_runs_is_claude_codes(host_world *world) {
