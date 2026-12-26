@@ -33,6 +33,7 @@ add_library(claude_objects OBJECT
     src/environment/models.c
     src/environment/no_front_door.c
     src/environment/other_service.c
+    src/environment/own_proxy.c
     src/environment/settings_files.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c

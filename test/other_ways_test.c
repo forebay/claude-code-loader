@@ -124,8 +124,76 @@ static void what_asks_no_other_service_starts(void) {
     }
 }
 
+#define PROXY "http://proxy.example:3128"
+#define WITHOUT_HERE " without 127.0.0.1, so that Claude Code asks your proxy for claude-code-proxy"
+
+/** Expects Claude Code to be started with exceptions under name. */
+static void expect_exceptions(const char *variables, const char *name, const char *exceptions) {
+    cJSON *refusal = NULL;
+    cJSON *started = start(&(launch){.variables = variables}, &refusal);
+    const char *found = spisor_program_variable(started, name);
+    check_text(found == NULL ? "none" : found, exceptions, variables);
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
+}
+
+/** Claude Code sends a request to this computer to the proxy as well, its address and token with it. */
+static void the_front_door_is_reached_without_the_users_proxy(void) {
+    static const struct {
+        const char *variables;
+        const char *exceptions;
+    } CASES[] = {{"{\"HTTPS_PROXY\": \"" PROXY "\"}", "127.0.0.1"},
+                 {"{}", "127.0.0.1"},
+                 {"{\"NO_PROXY\": \"\"}", "127.0.0.1"},
+                 {"{\"NO_PROXY\": \"intranet.example,.local\"}", "intranet.example,.local,127.0.0.1"},
+                 {"{\"no_proxy\": \"a.example b.example\"}", "a.example b.example,127.0.0.1"},
+                 {"{\"NO_PROXY\": \"a.example, 127.0.0.1\"}", "a.example, 127.0.0.1"},
+                 {"{\"NO_PROXY\": \"10.127.0.0.1,127.0.0.10\"}", "10.127.0.0.1,127.0.0.10,127.0.0.1"},
+                 {"{\"NO_PROXY\": \"*\"}", "*"}};
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        expect_exceptions(CASES[index].variables, "NO_PROXY", CASES[index].exceptions);
+        expect_exceptions(CASES[index].variables, "no_proxy", CASES[index].exceptions);
+    }
+    if (!IS_WINDOWS) {
+        expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"b.example\"}", "NO_PROXY", "a.example,127.0.0.1");
+        expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"b.example\"}", "no_proxy", "b.example,127.0.0.1");
+    }
+}
+
+/** Claude Code goes by the exceptions of its settings before those it is started with. */
+static void settings_that_send_the_front_door_to_a_proxy_are_refused(void) {
+    static const char *const PROXIES[] = {"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"};
+    static const char *const NAMES[] = {"NO_PROXY", "no_proxy"};
+    char variables[128];
+    char settings[256];
+    char message[256];
+    char fix[256];
+    for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
+        const char *told = NAMES[IS_WINDOWS ? 0 : name];
+        snprintf(message, sizeof message, "the --settings argument sets %s" WITHOUT_HERE ", so nothing was started", told);
+        snprintf(fix, sizeof fix, "add 127.0.0.1 to %s in the --settings argument", told);
+        for (size_t proxy = 0; proxy < sizeof PROXIES / sizeof *PROXIES; proxy++) {
+            snprintf(variables, sizeof variables, "{\"%s\": \"" PROXY "\"}", PROXIES[proxy]);
+            snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example\"}}", NAMES[name]);
+            expect(&(launch){.variables = variables, .arguments = {"--settings", settings}}, message, fix, "a proxy of the user's");
+            snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"\", \"%s\": \"" PROXY "\"}}", NAMES[name], PROXIES[proxy]);
+            expect(&(launch){.arguments = {"--settings", settings}}, message, fix, "one of the settings");
+        }
+        snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example\"}}", NAMES[name]);
+        expect(&(launch){.arguments = {"--settings", settings}}, NULL, NULL, "no proxy");
+        snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example,127.0.0.1\", \"HTTPS_PROXY\": \"" PROXY "\"}}", NAMES[name]);
+        expect(&(launch){.arguments = {"--settings", settings}}, NULL, NULL, "this computer among them");
+    }
+    expect(&(launch){.managed = "{\"HTTPS_PROXY\": \"" PROXY "\"}"}, NULL, NULL, "a proxy alone");
+    expect(&(launch){.managed = "{\"HTTPS_PROXY\": \"" PROXY "\", \"NO_PROXY\": \"a.example\"}"},
+           "Your organization sets NO_PROXY" WITHOUT_HERE ", so cc cannot be used here",
+           WITH_CLAUDE ", or ask whoever manages this computer", "an organization");
+}
+
 int main(void) {
     another_service_is_refused();
     what_asks_no_other_service_starts();
+    the_front_door_is_reached_without_the_users_proxy();
+    settings_that_send_the_front_door_to_a_proxy_are_refused();
     return check_summary("other_ways_test");
 }

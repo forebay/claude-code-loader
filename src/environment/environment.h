@@ -25,8 +25,9 @@ typedef struct claude_models {
  * (environment/address.h), the models of the user's map, the tiers that map leaves out (environment/tiers.h) and what else
  * the session needs (environment/variables.h). Fills *models either way. NULL with *refusal set when the session has no
  * front door's address or no token to sign in there with, when an address of the user's stands against the front door's
- * (environment/users_address.h), when a variable has Claude Code ask another service (environment/other_service.h), or when
- * settings empty the only token there is (environment/emptied_token.h), and with it NULL when memory runs out.
+ * (environment/users_address.h), when a variable has Claude Code ask another service (environment/other_service.h), when a
+ * proxy of the user's cannot be kept from it (environment/own_proxy.h), or when settings empty the only token there is
+ * (environment/emptied_token.h), and with it NULL when memory runs out.
  *
  * @implNote Without that address Claude Code would send every prompt to its own service, whatever the user chose.
  */
