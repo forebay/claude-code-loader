@@ -1,5 +1,10 @@
+#if !defined(_WIN32)
+#define _XOPEN_SOURCE 700
+#endif
+
 #include "asking.h"
 #include "checkout.h"
+#include "links.h"
 #include "server_address.h"
 #include "servers.h"
 
@@ -297,6 +302,85 @@ static void a_command_shows_its_program_alone(void) {
     expect_address("{\"command\":\"\"}", "");
 }
 
+/** Has the folder git keeps for a worktree name the `.git` of the worktree at root, as git does. */
+static void write_way_back(const char *git, const char *root) {
+    char *link = below(root, ".git");
+    write_text(git, "gitdir", link);
+    spisor_memory_release(link);
+}
+
+static void expect_filed(const char *folder, const char *expected, const char *label) {
+    char *filed = claude_project_folder(folder);
+    check_text(filed, expected, label);
+    spisor_memory_release(filed);
+}
+
+/** @implNote Claude Code 2.1.358 asks git's folder back, so a worktree that was moved or copied is one of its own. */
+static void a_worktree_git_does_not_know_there_is_filed_under_itself(void) {
+    char *folder = new_folder("moved");
+    char *main_folder = below(folder, "main");
+    char *git = folder_in(main_folder, ".git/worktrees/tree");
+    char *tree = folder_in(folder, "tree");
+    char *moved = folder_in(folder, "moved");
+    write_text(git, "commondir", "../..\n");
+    write_text(tree, ".git", "gitdir: ../main/.git/worktrees/tree\n");
+    write_text(moved, ".git", "gitdir: ../main/.git/worktrees/tree\n");
+    expect_filed(tree, tree, "a worktree git's folder says nothing of");
+    write_way_back(git, tree);
+    expect_filed(tree, main_folder, "a worktree");
+    expect_filed(moved, moved, "a copy of a worktree");
+    write_text(git, "gitdir", "../../../../tree/.git\n");
+    expect_filed(tree, main_folder, "a worktree named by a relative path");
+    if (IS_WINDOWS) {
+        tree[strlen(tree) - 1] = 'E';
+        expect_filed(tree, tree, "a worktree in other letters than git knows it by");
+    }
+    spisor_memory_release(moved);
+    spisor_memory_release(tree);
+    spisor_memory_release(git);
+    spisor_memory_release(main_folder);
+    spisor_memory_release(folder);
+}
+
+/** @implNote Claude Code 2.1.358 on Windows keeps a folder's letters as they were typed, and two spellings apart. */
+static void a_project_is_found_by_the_letters_it_was_typed_in(void) {
+    asking_page page;
+    open_configured(&page, "letters");
+    char *lower = folder_in(page.folder, "orchard");
+    char *upper = below(page.folder, "ORCHARD");
+    write_project(&page, lower, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
+    page.place.directory = lower;
+    expect_servers(&page, "[{\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
+                          "\"state\":\"on\",\"signIn\":null}]", NULL, "the folder as it was typed");
+    if (IS_WINDOWS) {
+        page.place.directory = upper;
+        expect_servers(&page, "[]", NULL, "the folder in other letters");
+    }
+    spisor_memory_release(upper);
+    spisor_memory_release(lower);
+    close_page(&page);
+}
+
+static void a_folder_behind_a_link_is_the_one_it_leads_to(void) {
+    asking_page page;
+    open_configured(&page, "linked");
+    char *project = folder_in(page.folder, "orchard");
+    char *deep = folder_in(project, "deep");
+    char *link = below(page.folder, "link");
+    char *behind = below(link, "deep");
+    write_project(&page, deep, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
+    if (create_folder_link_or_skip(link, project)) {
+        page.place.directory = behind;
+        expect_servers(&page, "[{\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
+                              "\"state\":\"on\",\"signIn\":null}]", NULL, "a folder behind a link");
+    }
+    spisor_memory_release(behind);
+    spisor_memory_release(link);
+    spisor_memory_release(deep);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
 static void a_project_is_filed_under_its_main_checkout(void) {
     char *folder = new_folder("checkout");
     char *main_git = folder_in(folder, "main/.git/worktrees/other");
@@ -306,6 +390,9 @@ static void a_project_is_filed_under_its_main_checkout(void) {
     snprintf(link, strlen(main_git) + 16, "gitdir: %s\n", main_git);
     write_text(folder, "other/.git", link);
     write_text(main_git, "commondir", "../..\n");
+    char *root = below(folder, "other");
+    write_way_back(main_git, root);
+    spisor_memory_release(root);
     char *filed = claude_project_folder(other);
     check_text(filed, main_folder, "a folder of a worktree");
     spisor_memory_release(filed);
@@ -330,6 +417,7 @@ static void a_worktree_without_a_main_checkout_is_filed_under_its_repository(voi
     char *deep = folder_in(folder, "tree/deep");
     write_text(folder, "tree/.git", "gitdir: ../orchard.git/worktrees/tree\n");
     write_text(git, "commondir", "../..\n");
+    write_text(git, "gitdir", "../../../tree/.git\n");
     char *filed = claude_project_folder(deep);
     check_text(filed, bare, "a worktree of a bare repository");
     spisor_memory_release(filed);
@@ -388,7 +476,10 @@ int main(void) {
     a_projects_own_approval_counts_once_it_is_trusted();
     a_server_is_switched_off_in_the_state_alone();
     a_project_is_filed_under_its_main_checkout();
+    a_worktree_git_does_not_know_there_is_filed_under_itself();
+    a_project_is_found_by_the_letters_it_was_typed_in();
+    a_folder_behind_a_link_is_the_one_it_leads_to();
     a_worktree_without_a_main_checkout_is_filed_under_its_repository();
     a_check_says_how_each_is_and_no_key();
-    return check_summary("servers_test");
+    return summary_with_links("servers_test");
 }

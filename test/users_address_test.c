@@ -311,15 +311,18 @@ static void the_users_own_file_of_a_repository_is_found_from_a_folder_in_it(void
     write_text(ROOT "/repository/.git/HEAD", "ref: refs/heads/main\n");
     write_text(ROOT "/repository/in/it/file", "");
     write_text(ROOT "/repository/.git/worktrees/tree/commondir", "../..\n");
+    write_text(ROOT "/repository/.git/worktrees/tree/gitdir", ROOT "/tree/.git\n");
     write_text(ROOT "/tree/.git", "gitdir: ../repository/.git/worktrees/tree\n");
     write_text(ROOT "/tree/in/file", "");
     write_text(ROOT "/repository/.git/modules/part/HEAD", "ref: refs/heads/main\n");
     write_text(ROOT "/repository/part/.git", "gitdir: ../.git/modules/part\n");
     write_text(USER "/.git/HEAD", "ref: refs/heads/main\n");
     write_text(ROOT "/bare.git/worktrees/tree/commondir", "../..\n");
+    write_text(ROOT "/bare.git/worktrees/tree/gitdir", ROOT "/bare-tree/.git\n");
     write_text(ROOT "/bare-tree/.git", "gitdir: ../bare.git/worktrees/tree\n");
     write_text(ROOT "/bare-tree/in/file", "");
     write_text(ROOT "/hidden-bare/.git/worktrees/tree/commondir", "../..\n");
+    write_text(ROOT "/hidden-bare/.git/worktrees/tree/gitdir", ROOT "/hidden-tree/.git\n");
     write_text(ROOT "/hidden-tree/.git", "gitdir: ../hidden-bare/.git/worktrees/tree\n");
     expect_repositorys_file(ROOT "/repository/in/it", ROOT "/repository");
     expect_repositorys_file(ROOT "/tree/in", ROOT "/repository");
