@@ -114,7 +114,9 @@ static void a_command_is_shown_and_run_only_when_agreed_to(void) {
     claude_answer answer = changed(&page, PLUGIN_ADD, NULL, "plugin-install-command.txt", "1");
     CHECK(cJSON_IsFalse(member(answer.value, "isDone")));
     expect_json(member(answer.value, "command"),
-                "{\"text\":\"echo /home/node/made\",\"agreement\":\"" ACCEPTED "\"}", "the command asked for");
+                "{\"plugin\":\"made\",\"marketplace\":\"orchard\",\"text\":\"echo /home/node/made\","
+                "\"agreement\":\"" ACCEPTED "\"}",
+                "the command asked for");
     const char *agreement = json_text(member(answer.value, "command"), "agreement");
     claude_answer agreed = changed(&page, PLUGIN_ADD, agreement, "plugin-install.txt", "0");
     CHECK(cJSON_IsTrue(member(agreed.value, "isDone")));
@@ -134,6 +136,32 @@ static void a_command_is_shown_and_run_only_when_agreed_to(void) {
     close_page(&page);
 }
 
+/** What the page is told of command, which a marketplace wants to run, in a change with outcome; freed. */
+static claude_answer shown_command(const asking_page *page, const char *outcome, const char *command) {
+    char said[1024];
+    snprintf(said, sizeof said,
+             "{\"outcome\":\"%s\",\"shownCommand\":{\"pluginId\":\"made@orchard\",\"command\":\"%s\",\"sha256\":\"0\"}}\n",
+             outcome, command);
+    write_text(page->folder, "plugin-install.out", said);
+    cJSON *words = plugin_change_words(PLUGIN_ADD, "made@orchard", NULL, NULL);
+    claude_answer answer = answer_to(page, &CLAUDE_PLUGIN_CHANGE, words);
+    cJSON_Delete(words);
+    return answer;
+}
+
+static void a_command_hides_nothing(void) {
+    asking_page page;
+    open_page(&page, "hidden");
+    claude_answer answer = shown_command(&page, "failed", "make\\nseeds\\r\\u001b[2K\\t\\u202Ex\\u200B \xC3\xA9 C:\\\\new");
+    check_text_or_none(json_text(member(answer.value, "command"), "text"),
+                       "make<U+000A>seeds<U+000D><U+001B>[2K<U+0009><U+202E>x<U+200B> \xC3\xA9 C:\\new", "what is not seen");
+    claude_free_answer(&answer);
+    answer = shown_command(&page, "ok", "make seeds");
+    CHECK(cJSON_IsTrue(member(answer.value, "isDone")) && cJSON_IsNull(member(answer.value, "command")));
+    claude_free_answer(&answer);
+    close_page(&page);
+}
+
 static void a_change_that_says_nothing_is_a_failure(void) {
     asking_page page;
     open_page(&page, "no-change");
@@ -142,10 +170,12 @@ static void a_change_that_says_nothing_is_a_failure(void) {
     cJSON *words = plugin_change_words(PLUGIN_REMOVE, "-x", "project", NULL);
     claude_answer answer = answer_to(&page, &CLAUDE_PLUGIN_CHANGE, words);
     expect_failure(&answer, "unknown option '--json'", "a version without it");
+    check_text(json_text(answer.refusal, "fix"), CLAUDE_LOOK_AGAIN, "the way out of a change that failed");
     claude_free_answer(&answer);
     write_text(page.folder, "plugin-uninstall.out", "{\"done\":true}\n");
     answer = answer_to(&page, &CLAUDE_PLUGIN_CHANGE, words);
     expect_failure(&answer, "did not say whether it is done", "another form");
+    check_text(json_text(answer.refusal, "fix"), CLAUDE_LOOK_AGAIN, "the way out of one that says something else");
     claude_free_answer(&answer);
     char *calls = read_text(page.folder, "calls");
     CHECK(calls != NULL && strncmp(calls, "plugin uninstall --json --scope project -- -x\n", 46) == 0);
@@ -158,6 +188,7 @@ int main(void) {
     the_list_has_state_and_errors_and_no_key();
     a_change_says_what_came_of_it();
     a_command_is_shown_and_run_only_when_agreed_to();
+    a_command_hides_nothing();
     a_change_that_says_nothing_is_a_failure();
     return check_summary("plugins_test");
 }
