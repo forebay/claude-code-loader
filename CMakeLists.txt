@@ -40,12 +40,16 @@ add_library(claude_objects OBJECT
     src/environment/window.c
     src/find_claude.c
     src/folder_names.c
+    src/model_answers.c
+    src/model_choices.c
+    src/model_words.c
     src/own_login.c
     src/register.c
+    src/service_refusal.c
     src/settings_file.c
     src/settled_changes.c
     src/text.c)
-target_include_directories(claude_objects PUBLIC src)
+target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
 
