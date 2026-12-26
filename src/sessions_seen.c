@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "folder_names.h"
 #include "now.h"
 #include "path_in.h"
 #include "said.h"
@@ -13,6 +14,9 @@
 #include "text.h"
 
 #define RECORD_FILE "sessions.json"
+#define UNFINISHED_BEGIN RECORD_FILE "."
+#define UNFINISHED_END ".tmp"
+#define UNFINISHED_NUMBER_LENGTH 16
 #define LOCK_FILE "sessions.lock"
 #define MOST_SESSIONS 200
 #define LOCK_MILLISECONDS 200
@@ -121,6 +125,29 @@ static void renew_record(const char *folder, const cJSON *told, int64_t seen_at)
     cJSON_Delete(record);
 }
 
+/** Whether name is one spisor_replace_private_file writes a record under before it takes the record's place. */
+static int is_unfinished_record(const char *name) {
+    size_t begin = strlen(UNFINISHED_BEGIN);
+    return strncmp(name, UNFINISHED_BEGIN, begin) == 0 &&
+           strspn(name + begin, "0123456789abcdef") == UNFINISHED_NUMBER_LENGTH &&
+           strcmp(name + begin + UNFINISHED_NUMBER_LENGTH, UNFINISHED_END) == 0;
+}
+
+/** Removes what hooks that were ended while they wrote left in folder; under the lock none is at work on one. */
+static void remove_unfinished_records(const char *folder) {
+    folder_names_state state;
+    cJSON *names = folder_names(folder, &state);
+    const cJSON *name;
+    cJSON_ArrayForEach(name, names) {
+        char *path = is_unfinished_record(name->valuestring) ? path_in(folder, name->valuestring) : NULL;
+        if (path != NULL) {
+            remove_file(path);
+        }
+        spisor_memory_release(path);
+    }
+    cJSON_Delete(names);
+}
+
 /** The lock of the record in folder, waited for no longer than LOCK_MILLISECONDS; NULL when it is not to be had. */
 static spisor_lock *lock_record(const char *folder) {
     spisor_lock *lock = NULL;
@@ -143,6 +170,7 @@ void see_session(const char *folder, const cJSON *told, int64_t seen_at) {
     spisor_lock *lock = lock_record(folder);
     if (lock != NULL) {
         renew_record(folder, told, seen_at);
+        remove_unfinished_records(folder);
         spisor_unlock(lock);
     }
 }

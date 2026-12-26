@@ -140,6 +140,24 @@ static void a_record_someone_holds_is_left_soon(void) {
     spisor_memory_release(folder);
 }
 
+/** @implNote A hook that is ended while it writes leaves the file it wrote to. */
+static void what_a_hook_that_was_ended_left_is_taken_away(void) {
+    static const char *const LEFT[] = {"sessions.json.0000abcd00000001.tmp", "sessions.json.0000abce00000001.tmp"};
+    static const char *const OTHERS[] = {"sessions.json.old", "other.0000abcd00000001.tmp", "sessions.json.pears.tmp"};
+    char *folder = new_folder("left");
+    for (size_t index = 0; index < 2; index++) {
+        write_text(folder, LEFT[index], "[{\"id\":");
+    }
+    for (size_t index = 0; index < 3; index++) {
+        write_text(folder, OTHERS[index], "kept");
+    }
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\"}", 1);
+    CHECK(!has_file(folder, LEFT[0]) && !has_file(folder, LEFT[1]));
+    CHECK(has_file(folder, OTHERS[0]) && has_file(folder, OTHERS[1]) && has_file(folder, OTHERS[2]));
+    expect_seen(folder, "[{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]", "the record");
+    spisor_memory_release(folder);
+}
+
 int main(void) {
     what_claude_code_tells_is_recorded_without_the_rest();
     one_taken_up_again_keeps_its_model_and_never_gets_a_prompt();
@@ -147,5 +165,6 @@ int main(void) {
     the_newest_200_are_kept();
     two_hooks_at_once_lose_nothing();
     a_record_someone_holds_is_left_soon();
+    what_a_hook_that_was_ended_left_is_taken_away();
     return check_summary("sessions_seen_test");
 }

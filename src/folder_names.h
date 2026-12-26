@@ -11,4 +11,7 @@ cJSON *folder_names(const char *path, folder_names_state *state);
 /** Whether path is a folder; 0 with *is_out_of_memory set when memory runs out. */
 int is_folder(const char *path, int *is_out_of_memory);
 
+/** Removes the file at path; one that cannot be removed stays. */
+void remove_file(const char *path);
+
 #endif
