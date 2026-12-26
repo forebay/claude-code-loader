@@ -6,6 +6,7 @@
 
 #include "spisor/allocation.h"
 #include "spisor/javascript.h"
+#include "text.h"
 
 /** The most bytes one character is written with as its number, `<U+10FFFF>`. */
 #define NUMBER_BYTES 10
@@ -53,4 +54,11 @@ char *visible_text(const char *text) {
         *end = '\0';
     }
     return visible;
+}
+
+int add_visible(cJSON *object, const char *name, const char *text) {
+    char *visible = text == NULL ? NULL : visible_text(text);
+    int is_added = (text == NULL || visible != NULL) && add_optional_text(object, name, visible);
+    spisor_memory_release(visible);
+    return is_added;
 }

@@ -5,6 +5,7 @@
 #include "said.h"
 #include "servers.h"
 #include "text.h"
+#include "visible_text.h"
 
 /** Claude Code gives each server 30 s, and asks several at once. */
 #define CHECK_MILLISECONDS 180000
@@ -89,7 +90,7 @@ static cJSON *read_line(char *line, char *name_end) {
     const char *why = state != NULL && strcmp(state, "failed") == 0 ? fault_in(said) : NULL;
     cJSON *server = cJSON_CreateObject();
     *name_end = '\0';
-    return whole_or_nothing(server, server != NULL && cJSON_AddStringToObject(server, "name", line) != NULL &&
+    return whole_or_nothing(server, server != NULL && add_visible(server, "name", line) &&
                                         add_optional_text(server, "state", state) && add_optional_text(server, "why", why));
 }
 
