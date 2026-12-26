@@ -19,6 +19,7 @@ include(${claude_forebay}/siblings/library/cmake/link_graph.cmake)
 spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
+    src/address_text.c
     src/claude.c
     src/entry.c
     src/environment/address.c
@@ -28,8 +29,10 @@ add_library(claude_objects OBJECT
     src/environment/lines.c
     src/environment/listing.c
     src/environment/models.c
+    src/environment/settings_files.c
     src/environment/sizes.c
     src/environment/tiers.c
+    src/environment/users_address.c
     src/environment/variables.c
     src/environment/warnings.c
     src/environment/window.c
@@ -37,6 +40,7 @@ add_library(claude_objects OBJECT
     src/home.c
     src/own_login.c
     src/register.c
+    src/settings_file.c
     src/settled_changes.c
     src/text.c
     src/user_environment.c)

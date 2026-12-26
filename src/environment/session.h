@@ -9,10 +9,14 @@
 typedef struct claude_session {
     /** The user's own, without what a launch around this one set. */
     const cJSON *environment;
+    /** The folder Claude Code is started in, absolute. */
+    const char *folder;
     const char *loader_id;
     front_door door;
     /** The front door's address as the user is told it. */
     const char *address;
+    /** The front door's setting for where it passes on what no provider answers, its default included. */
+    const char *upstream;
     /** The user's stored model map, NULL for none. */
     const cJSON *map;
     /** This loader's own settings. */
