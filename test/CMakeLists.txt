@@ -1,0 +1,26 @@
+spisor_bound_tests()
+
+function(claude_test name)
+    add_executable(${name} ${name}.c)
+    target_link_libraries(${name} PRIVATE claude_objects spisor_allocator)
+    target_include_directories(${name} PRIVATE ${spisor_library_SOURCE_DIR}/test)
+    target_compile_definitions(${name} PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}")
+    set_target_properties(${name} PROPERTIES SPISOR_TEST_ONLY TRUE)
+    spisor_strict_warnings(${name})
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+claude_test(home_test)
+claude_test(entry_test)
+target_compile_definitions(entry_test PRIVATE
+    WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
+
+spisor_add_host_proof(NAME register_test SOURCES register_test.c)
+target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
+    LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
+    WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
+    RUNTIME_PATH="$<TARGET_FILE:runtime>"
+    RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
+    FOREBAY_LIBRARY_PATH="$<TARGET_FILE:forebay_library>" FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
+    FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
+add_dependencies(register_test claude-code-loader weivel_core_shared runtime forebay_library)
