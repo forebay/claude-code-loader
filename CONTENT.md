@@ -58,10 +58,13 @@ and not this one.
 
 ## What is in here
 
-- `standard.json` is the whole loader. It says where Claude Code keeps its files, which variables point it at the proxy,
+- `standard.json` is the loader as it is installed today. It says where Claude Code keeps its files, which variables point it at the proxy,
   which hooks and settings `spisor-host` writes for it, and that it needs `claude-code-proxy`.
 - `scripts/` builds what the tests run and packs `standard.json` into the bundle that gets installed.
-- `src/` and `test/` hold the tests. They install the loader into a temporary home and start `cc` with a fake
+- `host.json` and the C files below `src/` are the loader as a program of its own, which is being built and will replace
+  `standard.json`. It registers itself with Claude Code and does not start it yet. `src/claude.h` holds every name of
+  Claude Code's.
+- The TypeScript files below `src/` and `test/` are the tests of the loader as it is installed. They install the loader into a temporary home and start `cc` with a fake
   Claude Code.
 
 ## Build and test
@@ -75,6 +78,14 @@ npm ci --prefix siblings/typescript
 npm run build --prefix siblings/typescript
 npm ci
 npm test
+```
+
+The program is built from its own `CMakeLists.txt`, with its tests:
+
+```
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build
 ```
 
 On Windows the test that installs `cc` runs only on GitHub's machines, since it changes the `PATH` of the user.
