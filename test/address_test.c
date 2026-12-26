@@ -1,0 +1,214 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "check.h"
+#include "environment/address.h"
+#include "spisor/file.h"
+#include "user_environment.h"
+
+/**
+ * @file
+ * Claude Code is told the front door's address, and its token only when it has no login of its own, so a user signed in
+ * on their own keeps sending their own credentials through the front door.
+ */
+
+#define ADDRESS "http://127.0.0.1:40001/secret"
+#define TOKEN "sk-placeholder"
+
+static const front_door DOOR = {ADDRESS, "Bearer " TOKEN};
+static char scratch[1024];
+
+static const char *home_variable(void) {
+    return IS_WINDOWS ? "USERPROFILE" : "HOME";
+}
+
+static void make_folder(const char *name) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/%s", scratch, name);
+    CHECK(spisor_make_directories(path) == SPISOR_OK);
+}
+
+static void write_file(const char *folder, const char *name, const char *content) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/%s/%s", scratch, folder, name);
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        fputs(content, file);
+        fclose(file);
+    }
+}
+
+static void write_state(const char *folder, const char *content) {
+    write_file(folder, ".claude.json", content);
+}
+
+/** Expects the token Claude Code starts with, NULL for none, where the user has variables and their folder is home. */
+static void expect_token_on(int is_on_mac, const char *variables, const char *home, const char *expected, const char *label) {
+    char path[1200];
+    cJSON *refusal = NULL;
+    cJSON *environment = cJSON_Parse(variables);
+    snprintf(path, sizeof path, "%s/%s", scratch, home);
+    cJSON_AddStringToObject(environment, home_variable(), path);
+    cJSON *started = environment_through(environment, &DOOR, is_on_mac, &refusal);
+    const char *token = environment_value(started, "ANTHROPIC_AUTH_TOKEN");
+    CHECK(started != NULL && refusal == NULL);
+    check_text(environment_value(started, "ANTHROPIC_BASE_URL"), ADDRESS, label);
+    check_text(token == NULL ? "none" : token, expected == NULL ? "none" : expected, label);
+    CHECK(is_handed_placeholder(started, &DOOR) == (expected != NULL && strcmp(expected, TOKEN) == 0));
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
+    cJSON_Delete(environment);
+}
+
+static void expect_token(const char *variables, const char *home, const char *expected, const char *label) {
+    expect_token_on(0, variables, home, expected, label);
+}
+
+static void a_login_variable_keeps_the_placeholder_out(void) {
+    expect_token("{\"ANTHROPIC_API_KEY\": \"sk-own\"}", "empty", NULL, "an api key");
+    expect_token("{\"CLAUDE_CODE_OAUTH_TOKEN\": \"own\"}", "empty", NULL, "an oauth token");
+    expect_token("{\"ANTHROPIC_API_KEY\": \"  \"}", "empty", TOKEN, "a blank api key");
+}
+
+static void a_token_of_its_own_in_the_placeholder_variable_is_kept(void) {
+    expect_token("{\"ANTHROPIC_AUTH_TOKEN\": \"mine\"}", "empty", "mine", "another auth token");
+    expect_token("{\"ANTHROPIC_AUTH_TOKEN\": \" sk-placeholder \"}", "empty", TOKEN,
+                 "the placeholder itself");
+}
+
+static void an_account_the_state_file_records_keeps_the_placeholder_out(void) {
+    make_folder("signed-in");
+    write_state("signed-in", "{\"oauthAccount\": {\"id\": \"1\"}}");
+    make_folder("null-account");
+    write_state("null-account", "{\"oauthAccount\": null}");
+    make_folder("no-account");
+    write_state("no-account", "{\"theme\": \"dark\"}");
+    expect_token("{}", "signed-in", NULL, "an account in the home");
+    expect_token("{}", "null-account", TOKEN, "a null account");
+    expect_token("{}", "no-account", TOKEN, "a state file without an account");
+    expect_token("{}", "empty", TOKEN, "no state file");
+}
+
+/** JSON cannot carry a lone backslash, so a Windows path is written with forward slashes, which Windows reads alike. */
+static void forward_slashes(char *text) {
+    for (; *text != '\0'; text++) {
+        if (*text == '\\') {
+            *text = '/';
+        }
+    }
+}
+
+static void the_configured_directory_replaces_the_home(void) {
+    char variables[1400];
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/signed-in\"}", scratch);
+    forward_slashes(variables);
+    expect_token(variables, "empty", NULL, "an account in the configured directory");
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/no-account\"}", scratch);
+    forward_slashes(variables);
+    expect_token(variables, "signed-in", TOKEN, "a configured directory hiding the home's account");
+}
+
+#define EMPTIED "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\", \"ends\": 0}, \"other\": {\"accessToken\": \"x\"}}"
+#define ACCOUNT "{\"oauthAccount\": {\"id\": \"1\"}}"
+
+/** The application empties its tokens once a renewal is refused, and keeps the account. */
+static void an_account_whose_tokens_were_emptied_is_no_login(void) {
+    make_folder("emptied/.claude");
+    write_state("emptied", ACCOUNT);
+    write_file("emptied", ".claude/.credentials.json", EMPTIED);
+    expect_token("{}", "emptied", TOKEN, "emptied tokens");
+    expect_token("{\"ANTHROPIC_API_KEY\": \"sk-own\"}", "emptied", NULL, "an api key beside emptied tokens");
+    write_state("emptied", "{\"oauthAccount\": {\"id\": \"1\"}, \"primaryApiKey\": \"sk-own\"}");
+    expect_token("{}", "emptied", NULL, "a key the state file records beside emptied tokens");
+}
+
+static void an_account_is_a_login_unless_its_tokens_are_known_to_be_gone(void) {
+    static const char *const FILES[] = {
+        "{\"claudeAiOauth\": {\"accessToken\": \"a\", \"refreshToken\": \"r\"}}", "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"r\"}}",
+        "{\"claudeAiOauth\": {\"accessToken\": \"a\", \"refreshToken\": \"\"}}",  "{\"claudeAiOauth\": {\"accessToken\": \"\"}}",
+        "{\"claudeAiOauth\": {}}", "{\"claudeAiOauth\": null}", "{}", "[]", "", "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\"}",
+    };
+    make_folder("doubtful/.claude");
+    write_state("doubtful", ACCOUNT);
+    expect_token("{}", "doubtful", NULL, "no token file");
+    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
+        write_file("doubtful", ".claude/.credentials.json", FILES[index]);
+        expect_token("{}", "doubtful", NULL, FILES[index]);
+    }
+}
+
+/** Claude Code asks the keychain first there, so a file it left behind says nothing. */
+static void on_a_mac_the_file_of_the_tokens_says_nothing(void) {
+    write_state("emptied", ACCOUNT);
+    expect_token_on(1, "{}", "emptied", NULL, "emptied tokens on a Mac");
+}
+
+static void a_configured_directory_replaces_the_token_file_of_the_home(void) {
+    char variables[2800];
+    make_folder("configured");
+    write_state("configured", ACCOUNT);
+    write_file("configured", ".credentials.json", EMPTIED);
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/configured\"}", scratch);
+    forward_slashes(variables);
+    expect_token(variables, "empty", TOKEN, "emptied tokens in the configured directory");
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/configured\", \"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"%s/empty\"}", scratch,
+             scratch);
+    forward_slashes(variables);
+    expect_token(variables, "empty", NULL, "emptied tokens where the application looks no more");
+}
+
+static void expect_refused(const char *authorization, const char *label) {
+    front_door door = {ADDRESS, authorization};
+    cJSON *refusal = NULL;
+    cJSON *environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\": \"sk-own\"}");
+    cJSON *started = environment_through(environment, &door, 0, &refusal);
+    const char *message = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(refusal, "message"));
+    const char *fix = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(refusal, "fix"));
+    CHECK(started == NULL);
+    CHECK(message != NULL && strstr(message, "proxy.placeholderAuthorization of claude-code-proxy") != NULL);
+    CHECK(message != NULL && strstr(message, "\"Bearer \"") != NULL);
+    CHECK(message != NULL && strstr(message, "sk-") == NULL);
+    check_text(fix, "set proxy.placeholderAuthorization of claude-code-proxy to \"Bearer \" followed by any token, with no space at "
+                    "either end and no control character", label);
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
+    cJSON_Delete(environment);
+}
+
+static void a_setting_claude_code_cannot_send_is_refused_by_its_name(void) {
+    expect_refused("sk-without-its-prefix", "no prefix");
+    expect_refused("bearer sk-in-lower-case", "another prefix");
+    expect_refused("Bearer ", "nothing after it");
+    expect_refused("Bearer  sk-spaced", "a space at its start");
+    expect_refused("Bearer sk-line\n", "a control character");
+    expect_refused(NULL, "not set");
+}
+
+static void what_is_set_over_an_environment_replaces_the_same_name(void) {
+    cJSON *base = cJSON_Parse("{\"Path\": \"mine\", \"KEPT\": \"1\"}");
+    cJSON *over = cJSON_Parse("{\"PATH\": \"new\"}");
+    cJSON *whole = environment_with(base, over);
+    check_text(environment_value(whole, "PATH"), "new", "the new value");
+    check_text(environment_value(whole, "KEPT"), "1", "another variable");
+    CHECK(cJSON_GetArraySize(whole) == (IS_WINDOWS ? 2 : 3));
+    cJSON_Delete(whole);
+    cJSON_Delete(over);
+    cJSON_Delete(base);
+}
+
+int main(void) {
+    snprintf(scratch, sizeof scratch, "%s/address", SCRATCH_PATH);
+    make_folder("empty");
+    a_login_variable_keeps_the_placeholder_out();
+    a_token_of_its_own_in_the_placeholder_variable_is_kept();
+    an_account_the_state_file_records_keeps_the_placeholder_out();
+    the_configured_directory_replaces_the_home();
+    an_account_whose_tokens_were_emptied_is_no_login();
+    an_account_is_a_login_unless_its_tokens_are_known_to_be_gone();
+    on_a_mac_the_file_of_the_tokens_says_nothing();
+    a_configured_directory_replaces_the_token_file_of_the_home();
+    a_setting_claude_code_cannot_send_is_refused_by_its_name();
+    what_is_set_over_an_environment_replaces_the_same_name();
+    return check_summary("address_test");
+}

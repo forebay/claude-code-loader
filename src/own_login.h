@@ -1,0 +1,17 @@
+#ifndef OWN_LOGIN_H
+#define OWN_LOGIN_H
+
+#include "cJSON.h"
+
+/**
+ * Whether Claude Code, started in environment, has a login of its own: a variable that holds one, a token in
+ * ANTHROPIC_AUTH_TOKEN that is not placeholder, or what it keeps on disk, a key or an account in its state file. An account
+ * is none once Claude Code emptied its tokens, as it does when a renewal is refused, which takes a file that says so: a
+ * file that is missing, cannot be read or says anything else leaves the account a login. No token is kept or shown. Sets
+ * *is_out_of_memory to 1 when memory runs out.
+ *
+ * @implNote On a Mac Claude Code asks the keychain first, so the file of the tokens says nothing there.
+ */
+int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory);
+
+#endif
