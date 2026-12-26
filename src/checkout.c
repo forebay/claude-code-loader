@@ -63,21 +63,29 @@ static char *checkout_beside(const char *common, int *is_out_of_memory) {
     return NULL;
 }
 
-char *keeping_checkout(const char *root, int *is_out_of_memory) {
+/** The git folder the worktree at root shares with others, freed; NULL when root is no worktree, or as first_line. */
+static char *shared_git_folder(const char *root, int *is_out_of_memory) {
     char *own = folder_elsewhere(root, is_out_of_memory);
     char *shared = own == NULL ? NULL : first_line(own, GIT_SHARED_FOLDER_FILE, is_out_of_memory);
-    if (shared == NULL) {
-        char *checkout = *is_out_of_memory ? NULL : path_in(root, ".");
-        *is_out_of_memory |= checkout == NULL;
-        spisor_memory_release(own);
-        return checkout;
-    }
-    char *common = path_from(own, shared);
-    char *checkout = common == NULL ? NULL : checkout_beside(common, is_out_of_memory);
-    *is_out_of_memory |= common == NULL;
-    spisor_memory_release(common);
+    char *common = shared == NULL ? NULL : path_from(own, shared);
+    *is_out_of_memory |= shared != NULL && common == NULL;
     spisor_memory_release(shared);
     spisor_memory_release(own);
+    return common;
+}
+
+/** path_in, NULL with *is_out_of_memory set to 1, also when it was set before. */
+static char *path_unless_failed(const char *folder, const char *name, int *is_out_of_memory) {
+    char *path = *is_out_of_memory ? NULL : path_in(folder, name);
+    *is_out_of_memory |= path == NULL;
+    return path;
+}
+
+char *keeping_checkout(const char *root, int *is_out_of_memory) {
+    char *common = shared_git_folder(root, is_out_of_memory);
+    char *checkout = common == NULL ? path_unless_failed(root, ".", is_out_of_memory)
+                                    : checkout_beside(common, is_out_of_memory);
+    spisor_memory_release(common);
     return checkout;
 }
 
@@ -105,13 +113,22 @@ char *checkout_root(const char *folder, int *is_out_of_memory) {
     return at;
 }
 
+/** The folder Claude Code files the checkout at root under, freed; NULL as first_line. */
+static char *filed_checkout(const char *root, int *is_out_of_memory) {
+    char *checkout = keeping_checkout(root, is_out_of_memory);
+    if (checkout != NULL || *is_out_of_memory) {
+        return checkout;
+    }
+    char *common = shared_git_folder(root, is_out_of_memory);
+    char *filed = common == NULL ? NULL : path_unless_failed(common, ".", is_out_of_memory);
+    spisor_memory_release(common);
+    return filed;
+}
+
 char *claude_project_folder(const char *folder) {
     int is_out_of_memory = 0;
     char *root = checkout_root(folder, &is_out_of_memory);
-    char *checkout = root == NULL ? NULL : keeping_checkout(root, &is_out_of_memory);
-    if (is_out_of_memory || checkout != NULL) {
-        spisor_memory_release(root);
-        return checkout;
-    }
-    return root != NULL ? root : path_in(folder, ".");
+    char *filed = is_out_of_memory ? NULL : root == NULL ? path_in(folder, ".") : filed_checkout(root, &is_out_of_memory);
+    spisor_memory_release(root);
+    return filed;
 }
