@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ask.h"
 #include "claude.h"
 #include "cli/refusal.h"
 #include "spisor/allocation.h"
@@ -73,9 +74,15 @@ cJSON *said_json(const cli_quiet_answer *answer, const char *words, cJSON **refu
     return parsed(answer, answer->output, words, refusal);
 }
 
-cJSON *said_last_json(const cli_quiet_answer *answer, const char *words, cJSON **refusal) {
+cJSON *said_of_change(const cli_quiet_answer *answer, const char *words, cJSON **refusal) {
     char *line = last_line(answer->output);
-    cJSON *value = line == NULL ? NULL : parsed(answer, line, words, refusal);
+    cJSON *why = NULL;
+    cJSON *value = line == NULL ? NULL : parsed(answer, line, words, &why);
+    const char *message = json_text(why, "message");
+    if (message != NULL) {
+        *refusal = cli_refusal(&message, 1, CLAUDE_LOOK_AGAIN);
+    }
+    cJSON_Delete(why);
     spisor_memory_release(line);
     return value;
 }
