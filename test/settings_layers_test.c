@@ -429,6 +429,30 @@ static void setting_sources_decides_which_files_count(void) {
     expect_gateway(&(launch){.arguments = {"--setting-sources", "", "--settings", GATEWAY}}, "the --settings argument");
 }
 
+/** Restricted, Claude Code goes by `--settings` and by what an organization manages, and by none of the three files. */
+static void restricted_mode_leaves_the_files_out(void) {
+    static const char *const FILES[] = {USER "/.claude/settings.json", PROJECT "/.claude/settings.json",
+                                        PROJECT "/.claude/settings.local.json"};
+    for (size_t file = 0; file < 3; file++) {
+        settings_place address = {FILES[file], GATEWAY};
+        expect_started(&(launch){.files = {address}, .arguments = {"--restricted"}}, FILES[file]);
+        expect_gateway(&(launch){.files = {address}, .arguments = {"--setting-sources", "user,project,local", "--restricted"}},
+                       native(FILES[file]));
+        expect_gateway(&(launch){.files = {address}, .arguments = {"--restricted", "--setting-sources=user,project,local"}},
+                       native(FILES[file]));
+        expect_started(&(launch){.files = {address}, .arguments = {"--restricted", "--setting-sources", ""}}, "no file asked for");
+        expect_started(&(launch){.files = {{FILES[file], "{ broken"}}, .arguments = {"--restricted"}}, "a broken file");
+        expect_placeholder(&(launch){.files = {{FILES[file], TOKEN("mine")}}, .arguments = {"--restricted"}}, 1, "a login in it");
+        expect_placeholder(&(launch){.files = {{FILES[file], TOKEN("")}}, .arguments = {"--restricted"}}, 1, "an emptied token");
+        expect_gateway(&(launch){.files = {address}, .arguments = {"--", "--restricted"}}, native(FILES[file]));
+        expect_gateway(&(launch){.files = {address}, .arguments = {"--append-system-prompt", "--restricted"}}, native(FILES[file]));
+        expect_gateway(&(launch){.files = {address}, .arguments = {"--of-tomorrow", "--restricted"}}, native(FILES[file]));
+    }
+    expect_gateway(&(launch){.arguments = {"--restricted", "--settings", GATEWAY}}, "the --settings argument");
+    expect_managed_address(&(launch){.files = {{MANAGED "/managed-settings.json", GATEWAY}}, .arguments = {"--restricted"}},
+                           "what an organization manages, restricted");
+}
+
 /** In bare mode Claude Code goes by a key, a token and the helper of `--settings`, and reads the files as ever. */
 static void bare_mode_goes_by_fewer_logins(void) {
     const char *user = USER "/.claude/settings.json";
@@ -631,6 +655,7 @@ int main(void) {
     an_address_behind_the_end_of_the_options_is_refused_as_what_it_may_be();
     a_settings_argument_that_is_no_file_is_never_shown();
     setting_sources_decides_which_files_count();
+    restricted_mode_leaves_the_files_out();
     bare_mode_goes_by_fewer_logins();
     a_folder_called_as_a_managed_file_is_passed_by();
     the_folder_an_organization_uses_is_that_of_the_system();
