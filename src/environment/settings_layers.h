@@ -16,8 +16,9 @@
  * an organization manages (managed_settings.h), its user's part of the registry first and its machine's last. An array of
  * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, env}, asked with the functions below: `name` is what the
  * user is told it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before
- * it, and `env` its variables as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
- * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out.
+ * it, and `env` its variables as the texts Claude Code makes of them. What it answers for a project's servers stands beside
+ * them under its own names, CLAUDE_ALL_SERVERS_SETTING and the two behind it. NULL with *refusal set when one that is there
+ * cannot be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out.
  *
  * @implNote Measured with Claude Code 2.1.358 on Linux; the registry, and that a helper is taken from the highest alone that
  * manages anything, are by its documentation. Not read here are the settings an organization hands out from a server, in a
@@ -27,6 +28,18 @@ cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal);
 
 /** Whether an organization manages layer. */
 int is_managed_layer(const cJSON *layer);
+
+/** Whether layer is the project's `settings.json`, which comes with its repository. */
+int is_shared_layer(const cJSON *layer);
+
+/** Whether layer is the user's own for the project alone, `settings.local.json`. */
+int is_local_layer(const cJSON *layer);
+
+/**
+ * Whether Claude Code goes by a setting of layer, one of layers, that is no variable: not when it is passed over, and not in
+ * a managed file while the machine's part of the registry manages anything.
+ */
+int is_setting_layer(const cJSON *layers, const cJSON *layer);
 
 /**
  * Whether layer is a `--settings` that may be none, behind `--` or beside an option this program does not know

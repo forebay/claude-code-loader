@@ -4,6 +4,7 @@
 
 #include "asking.h"
 #include "checkout.h"
+#include "environment/session.h"
 #include "links.h"
 #include "real_folder.h"
 #include "server_address.h"
@@ -84,11 +85,22 @@ static void open_configured(asking_page *page, const char *label) {
     cJSON_AddStringToObject(page->environment, "CLAUDE_CONFIG_DIR", page->folder);
 }
 
+/** What a page of a computer whose organization manages what lies in the folder `managed` of the page is started with. */
+static claude_session session_of(const asking_page *page, const char *managed, const char *const *arguments, size_t count) {
+    return (claude_session){.environment = page->environment,
+                            .folder = page->place.directory,
+                            .arguments = arguments,
+                            .argument_count = count,
+                            .managed = {.folder = managed}};
+}
+
 /** Expects the servers in the folder at place to be expected, and none unreadable but the file unreadable names. */
 static void expect_servers(const asking_page *page, const char *expected, const char *unreadable, const char *label) {
     cJSON *refusal = NULL;
-    cJSON *servers = claude_servers(&page->place, &refusal);
+    const claude_session session = session_of(page, NULL, NULL, 0);
+    cJSON *servers = claude_servers(&session, &refusal);
     CHECK(refusal == NULL);
+    CHECK(cJSON_IsNull(member(servers, "refusal")));
     expect_json(member(servers, "servers"), expected, label);
     CHECK(cJSON_GetArraySize(member(servers, "unreadable")) == (unreadable != NULL));
     if (unreadable != NULL) {
@@ -99,13 +111,18 @@ static void expect_servers(const asking_page *page, const char *expected, const 
     cJSON_Delete(servers);
 }
 
-/** Expects the first server of the folder at place to be in state. */
-static void expect_state(const asking_page *page, const char *state, const char *label) {
+/** Expects the first server a page started with session shows to be in state. */
+static void expect_session_state(const claude_session *session, const char *state, const char *label) {
     cJSON *refusal = NULL;
-    cJSON *servers = claude_servers(&page->place, &refusal);
+    cJSON *servers = claude_servers(session, &refusal);
     CHECK(refusal == NULL);
     check_text(json_text(cJSON_GetArrayItem(member(servers, "servers"), 0), "state"), state, label);
     cJSON_Delete(servers);
+}
+
+static void expect_state(const asking_page *page, const char *state, const char *label) {
+    const claude_session session = session_of(page, NULL, NULL, 0);
+    expect_session_state(&session, state, label);
 }
 
 static void the_list_has_every_server_and_no_key(void) {
@@ -207,8 +224,6 @@ static void an_approval_counts_where_claude_code_reads_it(void) {
     write_text(own, "settings.local.json", "\xEF\xBB\xBF{\"enabledMcpjsonServers\":[\"twice\"]}");
     expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved in the folder, in a file with a mark");
     page.place.directory = project;
-    write_text(rooted, "settings.local.json", "{\"enabledMcpjsonServers\":");
-    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), "settings.local.json", "a damaged file, named once");
     spisor_memory_release(own);
     spisor_memory_release(rooted);
     spisor_memory_release(deep);
@@ -345,6 +360,127 @@ static void without_git_the_folder_itself_is_trusted(void) {
     expect_trusted(&page, own, "on", "on", "the folder is trusted");
     spisor_memory_release(own);
     spisor_memory_release(deep);
+    close_page(&page);
+}
+
+#define ALL_APPROVED "\"enableAllProjectMcpServers\":true"
+#define NOT_ALL_APPROVED "\"enableAllProjectMcpServers\":false"
+
+/**
+ * What each settings say of the project's servers, NULL for nothing, and the server's state then: with nothing trusted, with
+ * a folder between the project's and the one Claude Code is started in, and with the project's own.
+ */
+typedef struct answered_case {
+    const char *users;
+    const char *shared;
+    const char *local;
+    const char *argument;
+    const char *managed;
+    const char *untrusted;
+    const char *between;
+    const char *trusted;
+} answered_case;
+
+/** @implNote Each seen in what `claude mcp list` of 2.1.358 answers, what is managed on Linux and the rest on Windows too. */
+static const answered_case ANSWERED[] = {
+    {.managed = APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.argument = APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.managed = ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.argument = ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.managed = REJECTED, .untrusted = "rejected", .between = "rejected", .trusted = "rejected"},
+    {.argument = REJECTED, .untrusted = "rejected", .between = "rejected", .trusted = "rejected"},
+    {.users = ALL_APPROVED, .shared = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = WAITS},
+    {.users = ALL_APPROVED, .local = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = WAITS},
+    {.users = ALL_APPROVED, .argument = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = WAITS},
+    {.users = ALL_APPROVED, .managed = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = WAITS},
+    {.argument = ALL_APPROVED, .managed = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = WAITS},
+    {.shared = ALL_APPROVED, .local = NOT_ALL_APPROVED, .untrusted = WAITS, .between = WAITS, .trusted = WAITS},
+    {.shared = ALL_APPROVED, .argument = NOT_ALL_APPROVED, .untrusted = WAITS, .between = WAITS, .trusted = WAITS},
+    {.local = ALL_APPROVED, .argument = NOT_ALL_APPROVED, .untrusted = WAITS, .between = "on", .trusted = WAITS},
+    {.shared = NOT_ALL_APPROVED, .local = ALL_APPROVED, .untrusted = WAITS, .between = "on", .trusted = "on"},
+    {.users = NOT_ALL_APPROVED, .local = ALL_APPROVED, .untrusted = WAITS, .between = "on", .trusted = "on"},
+    {.users = NOT_ALL_APPROVED, .shared = ALL_APPROVED, .untrusted = WAITS, .between = WAITS, .trusted = "on"},
+    {.users = NOT_ALL_APPROVED, .managed = ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.users = APPROVED, .local = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.users = APPROVED, .managed = NOT_ALL_APPROVED, .untrusted = "on", .between = "on", .trusted = "on"},
+    {.users = REJECTED, .managed = APPROVED, .untrusted = "rejected", .between = "rejected", .trusted = "rejected"},
+    {.users = APPROVED, .managed = REJECTED, .untrusted = "rejected", .between = "rejected", .trusted = "rejected"},
+};
+
+/** Writes the settings file name in folder with members, none for NULL. */
+static void write_settings(const char *folder, const char *name, const char *members) {
+    const char *parts[3] = {"{", members == NULL ? "" : members, "}"};
+    char *text = joined_text(parts, 3);
+    write_text(folder, name, text);
+    spisor_memory_release(text);
+}
+
+static void every_settings_of_a_session_answer_for_the_projects_servers(void) {
+    asking_page page;
+    char *project = open_project(&page, "answered");
+    char *managed = folder_in(page.folder, "managed");
+    char *deep = below(project, "deep");
+    char *deeper = below(project, "deep/er");
+    char *own = folder_in(deeper, ".claude");
+    page.place.directory = deeper;
+    for (size_t index = 0; index < sizeof ANSWERED / sizeof *ANSWERED; index++) {
+        const answered_case *answered = &ANSWERED[index];
+        const char *parts[3] = {"{", answered->argument == NULL ? "" : answered->argument, "}"};
+        char *argument = joined_text(parts, 3);
+        const char *arguments[2] = {"--settings", argument};
+        const claude_session session = session_of(&page, managed, arguments, 2);
+        char label[32];
+        snprintf(label, sizeof label, "answered case %d", (int)index);
+        write_settings(page.folder, "settings.json", answered->users);
+        write_settings(own, "settings.json", answered->shared);
+        write_settings(own, "settings.local.json", answered->local);
+        write_settings(managed, "managed-settings.json", answered->managed);
+        write_project(&page, project, "\"allowedTools\":[]");
+        expect_session_state(&session, answered->untrusted, label);
+        write_project(&page, deep, TRUSTED);
+        expect_session_state(&session, answered->between, label);
+        write_project(&page, project, TRUSTED);
+        expect_session_state(&session, answered->trusted, label);
+        spisor_memory_release(argument);
+    }
+    spisor_memory_release(own);
+    spisor_memory_release(deeper);
+    spisor_memory_release(deep);
+    spisor_memory_release(managed);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+static void settings_a_session_does_not_read_answer_for_no_server(void) {
+    asking_page page;
+    char *project = open_project(&page, "unread");
+    const char *arguments[4] = {"--setting-sources", "project", "--", "--settings={" APPROVED "}"};
+    const claude_session session = session_of(&page, NULL, arguments, 4);
+    write_settings(page.folder, "settings.json", REJECTED);
+    expect_session_state(&session, WAITS, "rejected in the user's file, which is not read");
+    write_settings(page.folder, "settings.json", APPROVED);
+    expect_session_state(&session, WAITS, "approved in the user's file, which is not read");
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+static void no_state_is_guessed_when_settings_cannot_be_read(void) {
+    asking_page page;
+    char *project = open_project(&page, "broken");
+    write_settings(page.folder, "settings.json", APPROVED);
+    write_text(project, ".claude/settings.local.json", "{\"enabledMcpjsonServers\":");
+    write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
+    cJSON *refusal = NULL;
+    const claude_session session = session_of(&page, NULL, NULL, 0);
+    cJSON *servers = claude_servers(&session, &refusal);
+    CHECK(refusal == NULL);
+    expect_json(member(servers, "servers"),
+                "[" SERVER("twice", "project", "stdio", "here", "not-known", "null") ","
+                SERVER("a", "user", "stdio", "c", "on", "null") "]", "a damaged settings file");
+    const char *message = json_text(member(servers, "refusal"), "message");
+    CHECK(message != NULL && strstr(message, "settings.local.json") != NULL);
+    cJSON_Delete(servers);
+    spisor_memory_release(project);
     close_page(&page);
 }
 
@@ -601,6 +737,9 @@ int main(void) {
 #if defined(_WIN32)
     a_link_whose_end_has_no_path_stands_for_itself();
 #endif
+    every_settings_of_a_session_answer_for_the_projects_servers();
+    settings_a_session_does_not_read_answer_for_no_server();
+    no_state_is_guessed_when_settings_cannot_be_read();
     a_server_is_switched_off_in_the_state_alone();
     a_project_is_filed_under_its_main_checkout();
     a_worktree_git_does_not_know_there_is_filed_under_itself();
