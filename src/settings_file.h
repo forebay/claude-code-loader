@@ -3,13 +3,20 @@
 
 #include "cJSON.h"
 
+typedef enum settings_file_state {
+    SETTINGS_FILE_READ,
+    SETTINGS_FILE_UNREADABLE,
+    SETTINGS_FILE_OUT_OF_MEMORY
+} settings_file_state;
+
 /**
- * What a settings file of Claude Code's holds, freed by the caller; NULL for one that is not there or holds no JSON, or
- * with *is_out_of_memory set to 1.
+ * What a settings file of Claude Code's holds, freed by the caller; NULL with SETTINGS_FILE_READ for one that is not there
+ * or has nothing in it, and with SETTINGS_FILE_UNREADABLE for one that is there and cannot be read as JSON.
  *
  * @implNote Claude Code reads a file with a byte order mark, and one in UTF-16 with its mark too, which is what `>` writes
- * in the PowerShell Windows comes with, so what such a file says counts.
+ * in the PowerShell Windows comes with, so what such a file says counts. It also reads a zero character and a nesting
+ * deeper than CJSON_NESTING_LIMIT, which this does not.
  */
-cJSON *read_settings_file(const char *path, int *is_out_of_memory);
+cJSON *read_settings_file(const char *path, settings_file_state *state);
 
 #endif
