@@ -75,7 +75,30 @@ static void what_is_no_answer_is_a_failure(void) {
     close_page(&page);
 }
 
+static int is_asked_of(const asking_page *page, const char *application) {
+    cJSON *told = cJSON_Parse(application);
+    claude_asker *asker = claude_open_asker(&page->place, &CLAUDE_LOGIN_QUESTION);
+    int is_asked = ask_login_of(asker, told);
+    claude_wait(asker, PATIENCE_MILLISECONDS);
+    claude_close_asker(asker);
+    cJSON_Delete(told);
+    return is_asked;
+}
+
+static void only_a_version_that_is_new_enough_is_asked(void) {
+    asking_page page;
+    open_page(&page, "login-of");
+    CHECK(!is_asked_of(&page, "{\"state\":\"unknown\"}"));
+    CHECK(!is_asked_of(&page, "{\"state\":\"too-old\"}"));
+    CHECK(!is_asked_of(&page, "{\"state\":\"missing\"}"));
+    CHECK(!has_file(page.folder, "calls"));
+    CHECK(is_asked_of(&page, "{\"state\":\"usable\"}"));
+    CHECK(has_file(page.folder, "calls"));
+    close_page(&page);
+}
+
 int main(void) {
+    only_a_version_that_is_new_enough_is_asked();
     nobody_is_signed_in();
     a_login_is_there();
     what_is_no_answer_is_a_failure();
