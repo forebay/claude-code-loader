@@ -49,6 +49,21 @@ target_link_libraries(claude-code-loader-stopped PRIVATE spisor_program_test_hoo
 set_target_properties(claude-code-loader-stopped PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(claude-code-loader-stopped)
 
+add_executable(fake_claude fake_claude.c)
+set_target_properties(fake_claude PROPERTIES OUTPUT_NAME claude RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/fake
+    SPISOR_TEST_ONLY TRUE)
+target_compile_definitions(fake_claude PRIVATE $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+spisor_strict_warnings(fake_claude)
+
+function(claude_asking_test name)
+    claude_test(${name})
+    target_compile_definitions(${name} PRIVATE FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>"
+        RECORDED_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358")
+    add_dependencies(${name} fake_claude)
+endfunction()
+
+claude_asking_test(ask_test)
+
 spisor_add_host_proof(NAME register_test SOURCES register_test.c)
 target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
     LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
