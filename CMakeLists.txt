@@ -28,8 +28,10 @@ add_library(claude_objects OBJECT
     src/environment/environment.c
     src/environment/lines.c
     src/environment/listing.c
+    src/environment/managed_settings.c
     src/environment/models.c
     src/environment/settings_files.c
+    src/environment/settings_layers.c
     src/environment/sizes.c
     src/environment/tiers.c
     src/environment/users_address.c
@@ -37,6 +39,7 @@ add_library(claude_objects OBJECT
     src/environment/warnings.c
     src/environment/window.c
     src/find_claude.c
+    src/folder_names.c
     src/own_login.c
     src/register.c
     src/settings_file.c

@@ -51,7 +51,7 @@ static void expect_token_on(int is_on_mac, const char *variables, const char *ho
     cJSON *environment = cJSON_Parse(variables);
     snprintf(path, sizeof path, "%s/%s", scratch, home);
     cJSON_AddStringToObject(environment, home_variable(), path);
-    cJSON *started = environment_through(environment, &DOOR, is_on_mac, &refusal);
+    cJSON *started = environment_through(environment, environment, &DOOR, is_on_mac, &refusal);
     const char *token = spisor_program_variable(started, "ANTHROPIC_AUTH_TOKEN");
     CHECK(started != NULL && refusal == NULL);
     check_text(spisor_program_variable(started, "ANTHROPIC_BASE_URL"), ADDRESS, label);
@@ -163,7 +163,7 @@ static void expect_refused(const char *authorization, const char *label) {
     front_door door = {ADDRESS, authorization};
     cJSON *refusal = NULL;
     cJSON *environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\": \"sk-own\"}");
-    cJSON *started = environment_through(environment, &door, 0, &refusal);
+    cJSON *started = environment_through(environment, environment, &door, 0, &refusal);
     const char *message = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(refusal, "message"));
     const char *fix = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(refusal, "fix"));
     CHECK(started == NULL);

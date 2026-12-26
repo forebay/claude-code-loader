@@ -49,7 +49,7 @@ static int is_blank(const uint8_t *text, size_t length) {
     return 1;
 }
 
-static cJSON *parse_utf8(const uint8_t *text, size_t length, settings_file_state *state) {
+cJSON *parse_settings_json(const uint8_t *text, size_t length, settings_file_state *state) {
     cJSON *held = NULL;
     const char *reason = NULL;
     if (is_blank(text, length)) {
@@ -73,7 +73,7 @@ static cJSON *parse_utf16(const uint8_t *bytes, size_t length, settings_file_sta
     for (size_t at = 0; at + 1 < length;) {
         written += write_utf8(next_character(bytes, length, &at), text + written);
     }
-    cJSON *held = parse_utf8(text, written, state);
+    cJSON *held = parse_settings_json(text, written, state);
     spisor_memory_release(text);
     return held;
 }
@@ -87,7 +87,7 @@ static cJSON *parse_settings(const uint8_t *bytes, size_t length, settings_file_
         return parse_utf16(bytes + 2, length - 2, state);
     }
     size_t mark = begins_with(bytes, length, "\xEF\xBB\xBF") ? 3 : 0;
-    return parse_utf8(bytes + mark, length - mark, state);
+    return parse_settings_json(bytes + mark, length - mark, state);
 }
 
 /** What a file whose bytes were not read is. */
