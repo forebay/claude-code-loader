@@ -32,7 +32,7 @@
 #define DOOR "http://127.0.0.1:40001"
 #define UPSTREAM "https://models.example/v1"
 #define UNSURE "Claude Code may still find an address in it and go past claude-code-proxy, so nothing was started"
-#define REPAIR "make %s a file you may read that holds plain JSON, without a comment, a comma after a last item or a \\u0000, or remove it"
+#define REPAIR "it is not valid JSON; Claude Code's own start message or a JSON checker shows the place"
 #define SHOWN_UPSTREAM "https://models.example:443 and a path"
 #define SETTINGS_WITH(address) "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" address "\"}}"
 
@@ -299,7 +299,7 @@ static void expect_repositorys_file(const char *folder, const char *root) {
     const char *segments[2] = {root == NULL ? folder : root, ".claude/settings.local.json"};
     char *expected = spisor_path_join(IS_WINDOWS, segments, 2);
     cJSON *variables = users_variables(NULL, NULL);
-    cJSON *files = claude_settings_files(variables, folder, 1);
+    cJSON *files = claude_settings_files(variables, folder, EVERY_SETTINGS, 1);
     CHECK(cJSON_GetArraySize(files) == (root == NULL ? 3 : 4));
     check_text(cJSON_GetStringValue(cJSON_GetArrayItem(files, cJSON_GetArraySize(files) - 1)), expected, folder);
     cJSON_Delete(files);

@@ -14,11 +14,6 @@ static int is_space(char character) {
     return character == ' ' || (character >= '\t' && character <= '\r');
 }
 
-static int is_named_by_a_variable(const cJSON *environment) {
-    return !is_blank(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
-           !is_blank(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE));
-}
-
 /** Whether value, trimmed of space, holds text other than placeholder. */
 static int is_other_token(const char *value, const char *placeholder) {
     if (is_blank(value)) {
@@ -95,8 +90,13 @@ static int has_login_on_disk(const cJSON *environment, int is_on_mac, int *is_ou
     return has_key || (has_account && (is_on_mac || !has_emptied_tokens(environment, is_out_of_memory)));
 }
 
+int has_bare_login(const cJSON *environment, const char *placeholder) {
+    return !is_blank(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
+           is_other_token(spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE), placeholder);
+}
+
 int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory) {
-    return is_named_by_a_variable(environment) ||
-           is_other_token(spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE), placeholder) ||
+    return has_bare_login(environment, placeholder) ||
+           !is_blank(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE)) ||
            has_login_on_disk(environment, is_on_mac, is_out_of_memory);
 }

@@ -154,12 +154,13 @@ static int add_repositorys_file(cJSON *files, const cJSON *environment, const ch
     return is_added;
 }
 
-cJSON *claude_settings_files(const cJSON *environment, const char *folder, int reads_repository) {
+cJSON *claude_settings_files(const cJSON *environment, const char *folder, int sources, int reads_repository) {
     cJSON *files = cJSON_CreateArray();
-    if (files == NULL || !add_users_file(files, environment) ||
-        !add_file(files, folder, CLAUDE_HOME_FOLDER "/" CLAUDE_SETTINGS_FILE) ||
-        !add_file(files, folder, CLAUDE_HOME_FOLDER "/" CLAUDE_LOCAL_SETTINGS_FILE) ||
-        (reads_repository && !add_repositorys_file(files, environment, folder))) {
+    int is_local = (sources & LOCAL_SETTINGS) != 0;
+    if (files == NULL || ((sources & USERS_SETTINGS) != 0 && !add_users_file(files, environment)) ||
+        ((sources & PROJECTS_SETTINGS) != 0 && !add_file(files, folder, CLAUDE_HOME_FOLDER "/" CLAUDE_SETTINGS_FILE)) ||
+        (is_local && !add_file(files, folder, CLAUDE_HOME_FOLDER "/" CLAUDE_LOCAL_SETTINGS_FILE)) ||
+        (is_local && reads_repository && !add_repositorys_file(files, environment, folder))) {
         cJSON_Delete(files);
         return NULL;
     }
