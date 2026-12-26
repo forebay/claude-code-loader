@@ -4,8 +4,12 @@
 
 #include "hook_events.h"
 #include "hook_input.h"
+#include "hook_limit.h"
+#include "loader_id.h"
 #include "now.h"
-#include "program/program.h"
+#include "process_environment.h"
+#include "program/environment.h"
+#include "runtime/places.h"
 #include "sessions_seen.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
@@ -13,6 +17,7 @@
 #include "system.h"
 
 #define INPUT_MILLISECONDS 1000
+#define LIMIT_MILLISECONDS 2000
 
 static cJSON *told_by_claude(void) {
     spisor_json_file_state state;
@@ -22,19 +27,30 @@ static cJSON *told_by_claude(void) {
     return told;
 }
 
-/** The folder that is the program's own and goes when it is removed, freed; NULL when memory runs out. */
-static char *own_folder(const spisor_program *program) {
-    const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(spisor_program_manifest(program), "id"));
-    const char *segments[3] = {spisor_program_state(program), "hosts", id};
-    return spisor_path_join(IS_WINDOWS, segments, 3);
+/** The folder that is the program's own and goes when it is removed, freed; NULL when it is not known. */
+static char *own_folder(const cJSON *environment) {
+    const runtime_places_definition *places = runtime_places_definition_of();
+    runtime_places_resolve_argument argument = SPISOR_INIT(runtime_places_resolve_argument);
+    runtime_places_answer answer = SPISOR_INIT(runtime_places_answer);
+    runtime_variable *variables = spisor_program_variables(environment, &argument.environment_count);
+    argument.environment = variables;
+    int is_known = variables != NULL && places->resolve(places->context, &argument, &answer, NULL) == SPISOR_OK;
+    const char *segments[3] = {answer.state, "hosts", LOADER_ID};
+    char *folder = is_known ? spisor_path_join(IS_WINDOWS, segments, 3) : NULL;
+    places->release_answer(places->context, &answer);
+    spisor_memory_release(variables);
+    return folder;
 }
 
-static void record_session(const spisor_program *program, const cJSON *told, int64_t started_at) {
-    char *folder = own_folder(program);
+/** @implNote Opens no library: a session waits for this, and it needs none of them. */
+static void record_session(const cJSON *told, int64_t started_at) {
+    cJSON *environment = spisor_process_environment();
+    char *folder = environment == NULL ? NULL : own_folder(environment);
     if (folder != NULL) {
         see_session(folder, told, started_at);
     }
     spisor_memory_release(folder);
+    cJSON_Delete(environment);
 }
 
 void claude_hook(int count, char **arguments) {
@@ -42,13 +58,10 @@ void claude_hook(int count, char **arguments) {
     if (count == 0 || strcmp(arguments[0], HOOK_SESSION_START) != 0) {
         return;
     }
+    end_silently_after(LIMIT_MILLISECONDS);
     cJSON *told = told_by_claude();
-    cJSON *refusal = NULL;
-    spisor_program *program = NULL;
-    if (told != NULL && spisor_program_open(&program, 0, NULL, &refusal)) {
-        record_session(program, told, started_at);
-        spisor_program_close(program);
+    if (told != NULL) {
+        record_session(told, started_at);
     }
-    cJSON_Delete(refusal);
     cJSON_Delete(told);
 }
