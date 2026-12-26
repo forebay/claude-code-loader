@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.19)
+project(claude_code_loader C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+set(claude_forebay ${CMAKE_CURRENT_SOURCE_DIR}/siblings/forebay-library)
+if(NOT EXISTS ${claude_forebay}/siblings/library/CMakeLists.txt)
+    message(FATAL_ERROR "siblings/forebay-library and its nested library are missing: run naula siblings")
+endif()
+
+option(CLAUDE_CODE_LOADER_TESTS "Build the tests, and the host proof kit they run on" ON)
+set(SPISOR_HOST_PROOF_KIT ${CLAUDE_CODE_LOADER_TESTS})
+set(SPISOR_PROGRAM ON)
+add_subdirectory(${claude_forebay} ${PROJECT_BINARY_DIR}/siblings/forebay-library EXCLUDE_FROM_ALL)
+include(${claude_forebay}/siblings/library/cmake/allocation_check.cmake)
+include(${claude_forebay}/siblings/library/cmake/link_graph.cmake)
+spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_library(claude_objects OBJECT
+    src/entry.c
+    src/folder.c
+    src/home.c
+    src/register.c
+    src/settled_changes.c
+    src/user_environment.c)
+target_include_directories(claude_objects PUBLIC src)
+target_link_libraries(claude_objects PUBLIC spisor_program naula)
+spisor_strict_warnings(claude_objects)
+
+add_executable(claude-code-loader src/main.c)
+target_link_libraries(claude-code-loader PRIVATE claude_objects spisor_allocator)
+spisor_strict_warnings(claude-code-loader)
+
+if(CLAUDE_CODE_LOADER_TESTS)
+    enable_testing()
+    include(${spisor_library_SOURCE_DIR}/cmake/test_timeouts.cmake)
+    spisor_refuse_unbounded_tests("${CMAKE_CURRENT_SOURCE_DIR}")
+    add_subdirectory(test)
+endif()
+
+spisor_refuse_test_only_links("${CMAKE_CURRENT_SOURCE_DIR}")
