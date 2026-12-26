@@ -48,6 +48,14 @@ static void the_list_has_state_and_errors_and_no_key(void) {
     expect_json(plugin_of(answer.value, "broken@orchard"), BROKEN, "a list without an offer");
     expect_json(member(answer.value, "offered"), "[]", "no offer");
     claude_free_answer(&answer);
+    write_text(page.folder, "plugin-list.out",
+               "{\"installed\":[{\"id\":\"pear@orchard\",\"enabled\":false}],"
+               "\"available\":[{\"pluginId\":\"pear@orchard\"},{\"pluginId\":\"plum@orchard\"}]}");
+    answer = answer_to(&page, &CLAUDE_PLUGINS_QUESTION, NULL);
+    expect_json(member(answer.value, "offered"),
+                "[{\"id\":\"plum@orchard\",\"name\":\"plum\",\"marketplace\":\"orchard\",\"summary\":null}]",
+                "one that is installed and named in no settings, which Claude Code offers again");
+    claude_free_answer(&answer);
     write_text(page.folder, "plugin-list.out", "{\"plugins\":[]}");
     answer = answer_to(&page, &CLAUDE_PLUGINS_QUESTION, NULL);
     expect_failure(&answer, "did not answer with a list", "another form");

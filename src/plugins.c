@@ -62,14 +62,37 @@ static cJSON *read_offered(const cJSON *told, const char *id) {
     return whole_or_nothing(plugin, is_whole);
 }
 
-/** What read makes of each object of list that holds a text under `id_name`. */
-static cJSON *read_each(const cJSON *list, const char *id_name, cJSON *(*read)(const cJSON *told, const char *id)) {
+static int is_installed(const cJSON *installed, const char *id) {
+    const cJSON *told;
+    cJSON_ArrayForEach(told, installed) {
+        const char *other = json_text(told, "id");
+        if (other != NULL && strcmp(other, id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static cJSON *read_all_installed(const cJSON *installed) {
     cJSON *plugins = cJSON_CreateArray();
     int is_whole = plugins != NULL;
     const cJSON *told;
-    cJSON_ArrayForEach(told, items_of(list)) {
-        const char *id = json_text(told, id_name);
-        is_whole = is_whole && (id == NULL || add_list_item(plugins, read(told, id)));
+    cJSON_ArrayForEach(told, installed) {
+        const char *id = json_text(told, "id");
+        is_whole = is_whole && (id == NULL || add_list_item(plugins, read_installed(told, id)));
+    }
+    return whole_or_nothing(plugins, is_whole);
+}
+
+/** @implNote Claude Code 2.1.358 offers an installed plugin again while no settings file names it. */
+static cJSON *read_all_offered(const cJSON *available, const cJSON *installed) {
+    cJSON *plugins = cJSON_CreateArray();
+    int is_whole = plugins != NULL;
+    const cJSON *told;
+    cJSON_ArrayForEach(told, items_of(available)) {
+        const char *id = json_text(told, "pluginId");
+        int is_new = id != NULL && !is_installed(installed, id);
+        is_whole = is_whole && (!is_new || add_list_item(plugins, read_offered(told, id)));
     }
     return whole_or_nothing(plugins, is_whole);
 }
@@ -88,8 +111,8 @@ static cJSON *read_plugins(const claude_place *place, const cli_quiet_answer *sa
     } else {
         plugins = cJSON_CreateObject();
         plugins = whole_or_nothing(
-            plugins, plugins != NULL && add_new_item(plugins, "installed", read_each(installed, "id", read_installed)) &&
-                         add_new_item(plugins, "offered", read_each(member(told, "available"), "pluginId", read_offered)));
+            plugins, plugins != NULL && add_new_item(plugins, "installed", read_all_installed(installed)) &&
+                         add_new_item(plugins, "offered", read_all_offered(member(told, "available"), installed)));
     }
     cJSON_Delete(told);
     return plugins;
