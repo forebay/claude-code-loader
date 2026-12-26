@@ -1,5 +1,9 @@
+#include <string.h>
+
 #include "cli/output.h"
 #include "cli/words.h"
+#include "loader_id.h"
+#include "open.h"
 #include "program/program.h"
 #include "register.h"
 
@@ -18,8 +22,15 @@ static int answer_install(spisor_program *program) {
     return cli_refuse(refusal);
 }
 
+static int answer_user(spisor_program *program, int count, char **words) {
+    if (count > 0 && strcmp(words[0], OPEN_WORD) == 0) {
+        return claude_open(program, count - 1, words + 1);
+    }
+    return cli_misuse(LOADER_ID " has no such word");
+}
+
 static int run(int count, char **arguments) {
-    static const cli_program SPEAKER = {"claude-code-loader", NULL, NULL};
+    static const cli_program SPEAKER = {LOADER_ID, NULL, NULL};
     spisor_program *program = NULL;
     cJSON *refusal = NULL;
     cli_speak_for(&SPEAKER);
@@ -27,7 +38,7 @@ static int run(int count, char **arguments) {
         return cli_refuse(refusal);
     }
     int code = spisor_program_is_registering(program) ? answer_install(program)
-                                                      : cli_misuse("claude-code-loader has no such word");
+                                                      : answer_user(program, count - 1, arguments + 1);
     spisor_program_close(program);
     return code;
 }

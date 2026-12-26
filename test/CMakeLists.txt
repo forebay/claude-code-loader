@@ -23,7 +23,8 @@ claude_test(model_choices_test)
 target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry)
 
-add_executable(launch_out_of_memory_test launch_out_of_memory_test.c)
+add_executable(launch_out_of_memory_test launch_out_of_memory_test.c ${PROJECT_SOURCE_DIR}/src/current_folder.c
+    ${PROJECT_SOURCE_DIR}/src/launch_providers.c ${PROJECT_SOURCE_DIR}/src/launch_settings.c)
 target_link_libraries(launch_out_of_memory_test PRIVATE claude_objects forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry spisor_allocator_counting)
 target_include_directories(launch_out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)
@@ -44,18 +45,40 @@ claude_front_door_test(environment_test)
 target_compile_definitions(environment_test PRIVATE
     RECORDED_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/environments.json")
 
-add_executable(claude-code-loader-stopped ${PROJECT_SOURCE_DIR}/src/main.c)
-target_link_libraries(claude-code-loader-stopped PRIVATE spisor_program_test_hooks claude_objects spisor_allocator)
+add_executable(claude-code-loader-stopped ${PROJECT_SOURCE_DIR}/src/layers.c
+    ${PROJECT_SOURCE_DIR}/src/managed_here.c)
+target_link_libraries(claude-code-loader-stopped PRIVATE spisor_program_test_hooks claude_start_objects claude_objects spisor_allocator)
 set_target_properties(claude-code-loader-stopped PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(claude-code-loader-stopped)
 
-spisor_add_host_proof(NAME register_test SOURCES register_test.c)
-target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
-    LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
-    LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
-    WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
-    RUNTIME_PATH="$<TARGET_FILE:runtime>"
-    RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
-    FOREBAY_LIBRARY_PATH="$<TARGET_FILE:forebay_library>" FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
-    FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
-add_dependencies(register_test claude-code-loader claude-code-loader-stopped weivel_core_shared runtime forebay_library)
+add_executable(claude-code-loader-launching stand_in_layers.c)
+target_link_libraries(claude-code-loader-launching PRIVATE claude_start_objects claude_objects spisor_allocator)
+target_include_directories(claude-code-loader-launching PRIVATE ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/src)
+set_target_properties(claude-code-loader-launching PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(claude-code-loader-launching)
+
+add_executable(stand-in-claude stand_in_claude.c)
+target_link_libraries(stand-in-claude PRIVATE spisor_program spisor_allocator)
+target_include_directories(stand-in-claude PRIVATE ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/src)
+set_target_properties(stand-in-claude PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(stand-in-claude)
+
+function(claude_install_proof name)
+    spisor_add_host_proof(NAME ${name} SOURCES ${name}.c)
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    target_compile_definitions(${name} PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
+        LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
+        LAUNCHING_LOADER_PATH="$<TARGET_FILE:claude-code-loader-launching>"
+        STAND_IN_CLAUDE_PATH="$<TARGET_FILE:stand-in-claude>"
+        LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
+        WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
+        RUNTIME_PATH="$<TARGET_FILE:runtime>"
+        RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
+        FOREBAY_LIBRARY_PATH="$<TARGET_FILE:forebay_library>" FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
+        FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
+    add_dependencies(${name} claude-code-loader claude-code-loader-stopped claude-code-loader-launching stand-in-claude
+        weivel_core_shared runtime forebay_library)
+endfunction()
+
+claude_install_proof(register_test)
+claude_install_proof(launch_test)
