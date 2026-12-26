@@ -4,7 +4,9 @@
 
 #include "cli/refusal.h"
 #include "said.h"
+#include "spisor/allocation.h"
 #include "text.h"
+#include "visible_text.h"
 
 #define PLUGINS_MILLISECONDS 60000
 /** A plugin may be fetched, and a command of its marketplace may take ten minutes by itself. */
@@ -13,16 +15,19 @@
 #define BUILT_IN_MARKETPLACE "builtin"
 
 /**
- * Adds the name and the marketplace of id, `name@marketplace`, the marketplace null without one; `shown` is the name where
+ * Adds the name, as `as`, and the marketplace of id, `name@marketplace`, each null without one; `shown` is the name where
  * the plugin has one to show, NULL for none.
  */
-static int add_name_and_marketplace(cJSON *plugin, const char *id, const char *shown) {
+static int add_name_and_marketplace(cJSON *plugin, const char *as, const char *id, const char *shown) {
+    if (id == NULL) {
+        return add_optional_text(plugin, as, NULL) && add_optional_text(plugin, "marketplace", NULL);
+    }
     const char *at = strrchr(id, '@');
     cJSON *name = cJSON_CreateString(shown != NULL ? shown : id);
     if (name != NULL && shown == NULL && at != NULL) {
         name->valuestring[at - id] = '\0';
     }
-    return add_new_item(plugin, "name", name) && add_optional_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
+    return add_new_item(plugin, as, name) && add_optional_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
 }
 
 /** The texts of list, any other item left out; an empty array for no list. */
@@ -46,7 +51,7 @@ static cJSON *read_installed(const cJSON *told, const char *id) {
     const char *at = strrchr(id, '@');
     int is_built_in = at != NULL && strcmp(at + 1, BUILT_IN_MARKETPLACE) == 0;
     int is_whole = plugin != NULL && cJSON_AddStringToObject(plugin, "id", id) != NULL &&
-                   add_name_and_marketplace(plugin, id, json_text(told, "displayName")) &&
+                   add_name_and_marketplace(plugin, "name", id, json_text(told, "displayName")) &&
                    add_text_or_null(plugin, "version", told, "version") &&
                    add_text_or_null(plugin, "scope", told, "scope") &&
                    cJSON_AddBoolToObject(plugin, "isOn", cJSON_IsTrue(member(told, "enabled"))) != NULL &&
@@ -58,7 +63,7 @@ static cJSON *read_installed(const cJSON *told, const char *id) {
 static cJSON *read_offered(const cJSON *told, const char *id) {
     cJSON *plugin = cJSON_CreateObject();
     int is_whole = plugin != NULL && cJSON_AddStringToObject(plugin, "id", id) != NULL &&
-                   add_name_and_marketplace(plugin, id, NULL) && add_summary(plugin, told);
+                   add_name_and_marketplace(plugin, "name", id, NULL) && add_summary(plugin, told);
     return whole_or_nothing(plugin, is_whole);
 }
 
@@ -122,13 +127,24 @@ static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--availabl
 
 const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
 
+/** As add_text_or_null, with what is not seen of the text made visible. */
+static int add_visible_text(cJSON *to, const char *as, const cJSON *from, const char *name) {
+    const char *text = json_text(from, name);
+    char *visible = text == NULL ? NULL : visible_text(text);
+    int is_added = (text == NULL || visible != NULL) && add_optional_text(to, as, visible);
+    spisor_memory_release(visible);
+    return is_added;
+}
+
 /** The command a marketplace wants to run, null when it wants none. One without an agreement cannot be agreed to. */
 static cJSON *read_command(const cJSON *shown) {
+    const char *id = json_text(shown, "pluginId");
     if (json_text(shown, "command") == NULL) {
         return cJSON_CreateNull();
     }
     cJSON *command = cJSON_CreateObject();
-    return whole_or_nothing(command, command != NULL && add_text_or_null(command, "text", shown, "command") &&
+    return whole_or_nothing(command, command != NULL && add_name_and_marketplace(command, "plugin", id, NULL) &&
+                                         add_visible_text(command, "text", shown, "command") &&
                                          add_text_or_null(command, "agreement", shown, "sha256"));
 }
 
@@ -138,7 +154,7 @@ static int is_update_of_nothing(const cJSON *told) {
 }
 
 static cJSON *read_change(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
-    cJSON *told = said_last_json(said, "plugin", refusal);
+    cJSON *told = said_of_change(said, "plugin", refusal);
     (void)place;
     if (told == NULL) {
         return NULL;
@@ -149,13 +165,13 @@ static cJSON *read_change(const claude_place *place, const cli_quiet_answer *sai
     cJSON *change = NULL;
     if (outcome == NULL) {
         const char *message = "claude plugin did not say whether it is done";
-        *refusal = cli_refusal(&message, 1, "ask for the plugins again to see how they are");
+        *refusal = cli_refusal(&message, 1, CLAUDE_LOOK_AGAIN);
     } else {
         change = cJSON_CreateObject();
         change = whole_or_nothing(change, change != NULL && cJSON_AddBoolToObject(change, "isDone", is_done) != NULL &&
-                                              add_text_or_null(change, "message", told, "message") &&
+                                              add_visible_text(change, "message", told, "message") &&
                                               cJSON_AddBoolToObject(change, "needsRestart", is_done && !was_before) != NULL &&
-                                              add_new_item(change, "command", read_command(member(told, "shownCommand"))));
+                                              add_new_item(change, "command", read_command(is_done ? NULL : member(told, "shownCommand"))));
     }
     cJSON_Delete(told);
     return change;
