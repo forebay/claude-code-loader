@@ -15,6 +15,7 @@
 #include "layers.h"
 #include "loader_id.h"
 #include "managed_here.h"
+#include "program/environment.h"
 #include "register.h"
 #include "run_claude.h"
 #include "settings_sources.h"
@@ -22,6 +23,7 @@
 #include "spisor/mutex.h"
 #include "system.h"
 #include "text.h"
+#include "told_lines.h"
 
 /** Whoever hears what the launch says: the terminal, and in `told` the hook Claude Code asks once it has drawn over that. */
 typedef struct launch_voice {
@@ -105,10 +107,13 @@ static void say_lines(launch_voice *voice, const char *first, const cJSON *lines
     }
 }
 
-static int add_note(claude_start *start, cJSON *environment) {
-    spisor_mutex_lock(&start->voice.telling);
-    int is_added = layers_add_note(environment, start->users, start->voice.told);
-    spisor_mutex_unlock(&start->voice.telling);
+/** Hands Claude Code's environment what this program's hook tells; 0 when memory runs out. */
+static int add_told_lines(launch_voice *voice, cJSON *environment) {
+    spisor_mutex_lock(&voice->telling);
+    char *lines = cJSON_PrintUnformatted(voice->told);
+    spisor_mutex_unlock(&voice->telling);
+    int is_added = lines != NULL && spisor_program_set_variable(environment, TOLD_LINES_VARIABLE, lines);
+    cJSON_free(lines);
     return is_added;
 }
 
@@ -139,7 +144,8 @@ static int run_with(claude_start *start, const claude_session *session) {
     cJSON *refusal = NULL;
     cJSON *environment = claude_environment(session, &models, &refusal);
     say_lines(&start->voice, start->settings.doubt, models.lines);
-    int is_ready = environment != NULL && add_note(start, environment);
+    int is_ready = environment != NULL && add_told_lines(&start->voice, environment) &&
+                   layers_add_note(environment, start->users);
     int stop_code = cli_stop_code();
     int code = stop_code;
     if (stop_code != 0) {
@@ -173,13 +179,11 @@ static int run_stoppable(claude_start *start) {
     cJSON *refusal = NULL;
     cli_outlive_readers();
     cli_take_stops();
-    int is_open = layers_open(start->voice.program, spisor_program_environment(start->voice.program), &voice, &start->layers,
-                              &refusal);
-    int code = cli_stop_code();
-    if (code == 0) {
-        code = is_open ? run_in_layers(start) : cli_refuse_printably(refusal);
-    } else {
-        cJSON_Delete(refusal);
+    layers_outcome outcome = layers_open(start->voice.program, spisor_program_environment(start->voice.program), &voice,
+                                         &start->layers, &refusal);
+    int code = outcome == LAYERS_FAILED ? cli_refuse_printably(refusal) : cli_stop_code();
+    if (outcome == LAYERS_FORMED && code == 0) {
+        code = run_in_layers(start);
     }
     layers_close(start->layers);
     cli_give_stops_back();

@@ -4,6 +4,7 @@
 #include "directory_tree.h"
 #include "http_fixture.h"
 #include "system.h"
+#include "told_lines.h"
 
 #if !defined(_WIN32)
 #include <signal.h>
@@ -208,7 +209,8 @@ static void it_starts_claude_code_with_what_was_typed(host_world *world) {
     check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "the front door");
     check_text(variable_of(&started, "ANTHROPIC_AUTH_TOKEN"), "placeholder", "what it signs in with");
     expect_contains(started.run.err, "a line of the layers", "what the layers say");
-    expect_contains(variable_of(&started, "STAND_IN_NOTE"), "a line of the layers", "what its hook is told");
+    expect_contains(variable_of(&started, TOLD_LINES_VARIABLE), "a line of the layers", "what its hook is told");
+    expect_contains(variable_of(&started, "STAND_IN_NOTE"), "\"" TOLD_LINES_VARIABLE "\"", "what a launch inside goes without");
     forget(&started);
     launch_with(world, &started, LOADER, NULL, NULL, 0);
     expect_arguments(&started, LOADER + 2, "behind the end of the words");
@@ -261,7 +263,7 @@ static void a_lost_map_is_told(host_world *world) {
              "{\"remembered\": {\"" FRONT_DOOR "\": {\"routing\": {\"modelMap\": true}}}}");
     launch_with(world, &started, BARE, NULL, NULL, 0);
     expect_contains(started.run.err, "the setting routing.modelMap of " FRONT_DOOR, "whose setting it is");
-    expect_contains(variable_of(&started, "STAND_IN_NOTE"), "routing.modelMap", "the hook tells it too");
+    expect_contains(variable_of(&started, TOLD_LINES_VARIABLE), "routing.modelMap", "the hook tells it too");
     forget(&started);
     write_in(world->base.portable, "settings.json", "{}");
 }
@@ -293,7 +295,7 @@ static void without_the_front_doors_address_nothing_starts(host_world *world) {
         const char *fix;
     } CASES[] = {
         {DOOR(", \"isMissing\": true, \"whyMissing\": \"it ended with 3\""),
-         FRONT_DOOR ", which Claude Code is reached through, is not running: it ended with 3", "start again"},
+         FRONT_DOOR ", which Claude Code is reached through, is not running, so nothing was started: it ended with 3", "start again"},
         {DOOR(", \"isMissing\": true"), FRONT_DOOR ", which Claude Code is reached through, is not running", "start again"},
         {DOOR(", \"isMissing\": true, \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\""),
          "is not running", "start again"},

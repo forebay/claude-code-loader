@@ -12,9 +12,9 @@ int has_front_door(const claude_session *session) {
 }
 
 static cJSON *missing_refusal(const char *why) {
-    const char *parts[4] = {FRONT_DOOR_PLUGIN ", which " CLAUDE_LABEL " is reached through, is not running",
-                            why == NULL ? "" : ": ", why == NULL ? "" : why, NOTHING_STARTED};
-    return cli_refusal(parts, 4, START_AGAIN);
+    const char *parts[3] = {FRONT_DOOR_PLUGIN ", which " CLAUDE_LABEL " is reached through, is not running" NOTHING_STARTED,
+                            why == NULL ? "" : ": ", why == NULL ? "" : why};
+    return cli_refusal(parts, 3, START_AGAIN);
 }
 
 cJSON *no_front_door_refusal(const claude_session *session) {
