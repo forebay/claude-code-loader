@@ -1,0 +1,49 @@
+{
+  "mcpServers": {
+    "remote": {
+      "type": "http",
+      "url": "http://user:pw@127.0.0.1:9/mcp?key=secret-query",
+      "headers": {
+        "Authorization": "Bearer secret-header"
+      }
+    },
+    "old": {
+      "type": "sse",
+      "url": "http://127.0.0.1:9/sse"
+    },
+    "off": {
+      "type": "stdio",
+      "command": "true",
+      "args": [],
+      "env": {}
+    }
+  },
+  "projects": {
+    "/home/node/orchard": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {
+        "loc": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "some-package",
+            "--api-key=secret-argument"
+          ],
+          "env": {
+            "LOC_KEY": "secret-local"
+          }
+        }
+      },
+      "enabledMcpjsonServers": [],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true,
+      "hasClaudeMdExternalIncludesApproved": false,
+      "hasClaudeMdExternalIncludesWarningShown": false,
+      "disabledMcpServers": [
+        "off"
+      ]
+    }
+  }
+}

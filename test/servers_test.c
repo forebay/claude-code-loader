@@ -1,0 +1,223 @@
+#include "asking.h"
+#include "checkout.h"
+#include "server_address.h"
+#include "servers.h"
+
+/**
+ * @file
+ * The servers a page shows, from the files Claude Code 2.1.358 wrote and what it said of them. Every key in them has the
+ * word secret in it, so an answer without that word tells none.
+ */
+
+#define SERVER(name, scope, kind, address, state, sign_in)                                                             \
+    "{\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
+    "\",\"state\":\"" state "\",\"signIn\":" sign_in "}"
+#define SIGN_IN(name) "[\"mcp\",\"login\",\"" name "\"]"
+#define RECORDED                                                                                                       \
+    "[" SERVER("loc", "local", "stdio", "npx some-package", "on", "null") ","                                          \
+        SERVER("proj", "project", "stdio", "program", "waits-for-approval", "null") ","                                \
+        SERVER("remote", "user", "http", "127.0.0.1:9", "on", SIGN_IN("remote")) ","                                   \
+        SERVER("old", "user", "sse", "127.0.0.1:9", "on", SIGN_IN("old")) ","                                          \
+        SERVER("off", "user", "stdio", "true", "disabled", "null") "]"
+#define CHECKED                                                                                                        \
+    "[{\"name\":\"plugin:pear:seeds\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                  \
+    "{\"name\":\"remote\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                           \
+    "{\"name\":\"old\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                              \
+    "{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
+    "{\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null},"                                               \
+    "{\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"}]"
+#define DIAGNOSED                                                                                                      \
+    "[{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                         \
+    "{\"name\":\"twice\",\"state\":\"waits-for-approval\",\"why\":null},"                                              \
+    "{\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"},"                                   \
+    "{\"name\":\"inwt\",\"state\":\"failed\",\"why\":\"it ended before it answered\"}]"
+
+static void expect_no_key(const cJSON *value, const char *label) {
+    char *text = cJSON_PrintUnformatted(value);
+    if (text == NULL || strstr(text, "secret") != NULL || strstr(text, "pw") != NULL || strstr(text, "KEY") != NULL) {
+        fprintf(stderr, "%s: a key is in %s\n", label, text == NULL ? "(nothing)" : text);
+        check_failures++;
+    }
+    cJSON_free(text);
+}
+
+static char *folder_in(const char *folder, const char *name) {
+    char *path = below(folder, name);
+    CHECK(spisor_make_directories(path) == SPISOR_OK);
+    return path;
+}
+
+/** Writes the recorded state for the project folder, as if Claude Code had been started there. */
+static void write_state(const asking_page *page, const char *folder) {
+    char *recorded = read_text(RECORDED_FOLDER, "state.json");
+    cJSON *state = cJSON_Parse(recorded);
+    cJSON *projects = cJSON_GetObjectItemCaseSensitive(state, "projects");
+    cJSON *project = cJSON_DetachItemFromArray(projects, 0);
+    CHECK(project != NULL && cJSON_AddItemToObject(projects, folder, project));
+    char *text = cJSON_Print(state);
+    CHECK(strstr(text, "secret-header") != NULL && strstr(text, "secret-local") != NULL);
+    write_text(page->folder, ".claude.json", text);
+    cJSON_free(text);
+    cJSON_Delete(state);
+    spisor_memory_release(recorded);
+}
+
+/** The page of a user whose settings and state are in its folder. */
+static void open_configured(asking_page *page, const char *label) {
+    open_page(page, label);
+    cJSON_AddStringToObject(page->environment, "CLAUDE_CONFIG_DIR", page->folder);
+}
+
+/** Expects the servers in the folder at place to be expected, and none unreadable but the file unreadable names. */
+static void expect_servers(const asking_page *page, const char *expected, const char *unreadable, const char *label) {
+    cJSON *refusal = NULL;
+    cJSON *servers = claude_servers(&page->place, &refusal);
+    CHECK(refusal == NULL);
+    expect_json(member(servers, "servers"), expected, label);
+    CHECK(cJSON_GetArraySize(member(servers, "unreadable")) == (unreadable != NULL));
+    if (unreadable != NULL) {
+        const char *named = cJSON_GetStringValue(cJSON_GetArrayItem(member(servers, "unreadable"), 0));
+        CHECK(named != NULL && strstr(named, unreadable) != NULL);
+    }
+    expect_no_key(servers, label);
+    cJSON_Delete(servers);
+}
+
+static void the_list_has_every_server_and_no_key(void) {
+    asking_page page;
+    open_configured(&page, "servers");
+    char *project = folder_in(page.folder, "orchard");
+    char *git = folder_in(project, ".git");
+    char *deep = folder_in(project, "deep");
+    page.place.directory = deep;
+    expect_servers(&page, "[]", NULL, "no file");
+    write_state(&page, project);
+    char *servers = read_text(RECORDED_FOLDER, "project-servers.json");
+    write_text(project, ".mcp.json", servers);
+    expect_servers(&page, RECORDED, NULL, "as recorded");
+    CHECK(!has_file(page.folder, "calls"));
+    spisor_memory_release(servers);
+    spisor_memory_release(deep);
+    spisor_memory_release(git);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+static void the_nearest_server_of_a_name_is_the_one(void) {
+    asking_page page;
+    open_configured(&page, "nearest");
+    char *deep = folder_in(page.folder, "deep");
+    page.place.directory = deep;
+    write_text(page.folder, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"above\"},\"a\":{\"command\":\"b\"}}}");
+    write_text(deep, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
+    expect_servers(&page,
+                   "[" SERVER("twice", "project", "stdio", "here", "waits-for-approval", "null") ","
+                   SERVER("a", "project", "stdio", "b", "waits-for-approval", "null") "]",
+                   NULL, "one name in three files");
+    write_text(page.folder, "settings.json", "{\"disabledMcpjsonServers\":[\"a\"],\"enabledMcpjsonServers\":[\"twice\"]}");
+    expect_servers(&page,
+                   "[" SERVER("twice", "project", "stdio", "here", "on", "null") ","
+                   SERVER("a", "project", "stdio", "b", "rejected", "null") "]",
+                   NULL, "answered by the user");
+    write_text(page.folder, "settings.json", "{\"enableAllProjectMcpServers\":true}");
+    write_text(page.folder, ".mcp.json", "{\"mcpServers\":");
+    expect_servers(&page,
+                   "[" SERVER("twice", "project", "stdio", "here", "on", "null") ","
+                   SERVER("a", "user", "stdio", "c", "on", "null") "]",
+                   ".mcp.json", "a file that is damaged");
+    spisor_memory_release(deep);
+    close_page(&page);
+}
+
+static void expect_address(const char *server, const char *expected) {
+    cJSON *json = cJSON_Parse(server);
+    char *address = server_address(json);
+    check_text(address, expected, server);
+    spisor_memory_release(address);
+    cJSON_Delete(json);
+}
+
+static void an_address_shows_no_key(void) {
+    expect_address("{\"url\":\"https://mcp.example/api/s/secret/mcp\"}", "mcp.example");
+    expect_address("{\"url\":\"https://a:secret@b@mcp.example:8/?key=secret@x\"}", "mcp.example:8");
+    expect_address("{\"url\":\"https://mcp.example?key=secret\"}", "mcp.example");
+    expect_address("{\"url\":\"mcp.example#secret\"}", "mcp.example");
+    expect_address("{\"command\":\"/opt/tools/seeds\",\"args\":[\"secret\"]}", "seeds");
+    expect_address("{\"command\":\"C:\\\\Tools\\\\seeds.exe --key secret\"}", "seeds.exe");
+    expect_address("{\"command\":\"KEY=secret seeds\"}", "KEY");
+    expect_address("{\"command\":\"uvx\",\"args\":[\"--index\",\"secret\",\"seeds\"]}", "uvx");
+    expect_address("{\"command\":\"npx\",\"args\":[\"-y\",\"@orchard/seeds@latest\",\"secret\"]}",
+                   "npx @orchard/seeds@latest");
+    expect_address("{\"command\":\"npx\",\"args\":[\"git+https://secret@host/x\"]}", "npx");
+    expect_address("{\"command\":\"npx\",\"args\":[7]}", "npx");
+    expect_address("{\"command\":\"cmd\",\"args\":[\"/c\",\"npx\",\"-y\",\"seeds\",\"--key\",\"secret\"]}", "npx seeds");
+    expect_address("{\"command\":\"node\",\"args\":[\"secret\"]}", "node");
+    expect_address("{}", "");
+}
+
+static void a_project_is_filed_under_its_main_checkout(void) {
+    char *folder = new_folder("checkout");
+    char *main_git = folder_in(folder, "main/.git/worktrees/other");
+    char *main_folder = below(folder, "main");
+    char *other = folder_in(folder, "other/deep");
+    char *link = spisor_memory_allocate(strlen(main_git) + 16);
+    snprintf(link, strlen(main_git) + 16, "gitdir: %s\n", main_git);
+    write_text(folder, "other/.git", link);
+    char *filed = claude_project_folder(other);
+    check_text(filed, main_folder, "a folder of a worktree");
+    spisor_memory_release(filed);
+    write_text(folder, "other/.git", "gitdir: ../main/.git/modules/other\n");
+    char *module = below(folder, "other");
+    filed = claude_project_folder(other);
+    check_text(filed, module, "a folder of a submodule");
+    spisor_memory_release(filed);
+    spisor_memory_release(module);
+    spisor_memory_release(link);
+    spisor_memory_release(other);
+    spisor_memory_release(main_folder);
+    spisor_memory_release(main_git);
+    spisor_memory_release(folder);
+}
+
+static void a_check_says_how_each_is_and_no_key(void) {
+    asking_page page;
+    open_page(&page, "check");
+    answer_as_recorded(&page, "mcp-list.out", "servers.txt");
+    claude_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_json(answer.value, CHECKED, "as recorded");
+    claude_free_answer(&answer);
+    answer_as_recorded(&page, "mcp-list.out", "servers-diagnosed.txt");
+    answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_json(answer.value, DIAGNOSED, "with advice behind it");
+    claude_free_answer(&answer);
+    write_text(page.folder, "mcp-list.out",
+               "Checking\n\na: secret - - Not checked (x)\nb: c - \xE2\x9C\x94 Connected\nc: secret - ? New secret\n");
+    answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_json(answer.value,
+                "[{\"name\":\"a\",\"state\":\"not-checked\",\"why\":null},"
+                "{\"name\":\"b\",\"state\":\"connected\",\"why\":null},"
+                "{\"name\":\"c\",\"state\":null,\"why\":null}]",
+                "others");
+    claude_free_answer(&answer);
+    write_text(page.folder, "mcp-list.out", "No MCP servers configured. Use `claude mcp add` to add a server.\n");
+    answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_json(answer.value, "[]", "none");
+    claude_free_answer(&answer);
+    write_text(page.folder, "mcp-list.err", "npx --key=secret failed\n");
+    write_text(page.folder, "mcp-list.code", "1");
+    answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_failure(&answer, "claude mcp list ended with 1", "a check that fails");
+    expect_no_key(answer.refusal, "a check that fails");
+    claude_free_answer(&answer);
+    close_page(&page);
+}
+
+int main(void) {
+    the_list_has_every_server_and_no_key();
+    the_nearest_server_of_a_name_is_the_one();
+    an_address_shows_no_key();
+    a_project_is_filed_under_its_main_checkout();
+    a_check_says_how_each_is_and_no_key();
+    return check_summary("servers_test");
+}
