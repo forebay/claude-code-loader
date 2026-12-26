@@ -5,7 +5,7 @@
 
 /**
  * The models the front door at address lists, as {data: [{id, ...}]}. NULL when it answers no 2xx with JSON
- * within deadline_milliseconds.
+ * within deadline_milliseconds, or a stop is asked for meanwhile (cli/stops.h).
  *
  * @implNote The front door is asked, never a catalog or the stored map: only the providers it holds know their models,
  * and only its own routing knows which of them answers a tier. It waits for a provider still listing its models as long
