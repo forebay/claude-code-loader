@@ -24,7 +24,6 @@
 /**
  * What is read of the files, and what is made of it; is_whole is 0 once memory ran out. `layers` are the settings
  * Claude Code reads (settings_layers.h), NULL with `refusal` set when one of them cannot be read.
- * `names` are those of `servers` as the files have them, since two that differ may be shown alike.
  * `is_project_trusted` is whether the folder the project is filed under is trusted, `is_trusted` whether that or one between
  * it and the folder Claude Code is started in is.
  */
@@ -36,7 +35,6 @@ typedef struct server_reading {
     cJSON *layers;
     cJSON *refusal;
     cJSON *servers;
-    cJSON *names;
     cJSON *unreadable;
     int is_whole;
 } server_reading;
@@ -143,31 +141,36 @@ static const char *kind_of(const cJSON *server) {
     return type != NULL ? type : json_text(server, "url") != NULL ? "http" : "stdio";
 }
 
-static cJSON *sign_in_words(const char *name, const cJSON *server) {
-    const char *words[3] = {"mcp", "login", name};
-    return json_text(server, "url") == NULL ? cJSON_CreateNull() : cJSON_CreateStringArray(words, 3);
-}
-
 static cJSON *read_server(const server_reading *reading, const char *scope, const cJSON *server) {
     cJSON *read = cJSON_CreateObject();
     char *address = server_address(server);
-    int is_whole = read != NULL && address != NULL && add_visible(read, "name", server->string) &&
+    int is_whole = read != NULL && address != NULL && cJSON_AddStringToObject(read, "id", server->string) != NULL &&
+                   add_visible(read, "name", server->string) &&
                    cJSON_AddStringToObject(read, "scope", scope) != NULL &&
                    add_visible(read, "kind", kind_of(server)) &&
                    add_visible(read, "address", address) &&
                    cJSON_AddStringToObject(read, "state", state_of(reading, scope, server->string)) != NULL &&
-                   add_new_item(read, "signIn", sign_in_words(server->string, server));
+                   cJSON_AddBoolToObject(read, "canSignIn", json_text(server, "url") != NULL) != NULL;
     spisor_memory_release(address);
     return whole_or_nothing(read, is_whole);
+}
+
+static int is_among(const cJSON *servers, const char *id) {
+    const cJSON *server;
+    cJSON_ArrayForEach(server, servers) {
+        if (strcmp(json_text(server, "id"), id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /** Adds each server holder has whose name no scope before it had. */
 static void add_servers(server_reading *reading, const char *scope, const cJSON *holder) {
     const cJSON *server;
     cJSON_ArrayForEach(server, member(holder, "mcpServers")) {
-        if (reading->is_whole && cJSON_IsObject(server) && !holds_text(reading->names, server->string)) {
-            reading->is_whole = add_text_to(reading->names, server->string) &&
-                                add_list_item(reading->servers, read_server(reading, scope, server));
+        if (reading->is_whole && cJSON_IsObject(server) && !is_among(reading->servers, server->string)) {
+            reading->is_whole = add_list_item(reading->servers, read_server(reading, scope, server));
         }
     }
 }
@@ -264,10 +267,8 @@ cJSON *claude_servers(const claude_session *session, cJSON **refusal) {
         return NULL;
     }
     spisor_memory_release(home);
-    server_reading reading = {.servers = cJSON_CreateArray(),
-                              .names = cJSON_CreateArray(),
-                              .unreadable = cJSON_CreateArray()};
-    reading.is_whole = reading.servers != NULL && reading.names != NULL && reading.unreadable != NULL;
+    server_reading reading = {.servers = cJSON_CreateArray(), .unreadable = cJSON_CreateArray()};
+    reading.is_whole = reading.servers != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
         read_all_behind_links(&reading, session);
     }
@@ -275,7 +276,6 @@ cJSON *claude_servers(const claude_session *session, cJSON **refusal) {
     int is_whole = add_new_item(answer, "servers", reading.servers) & add_new_item(answer, "unreadable", reading.unreadable) &
                    add_new_item(answer, "refusal", reading.refusal == NULL ? cJSON_CreateNull() : reading.refusal);
     cJSON_Delete(reading.layers);
-    cJSON_Delete(reading.names);
     cJSON_Delete(reading.state);
     return whole_or_nothing(answer, is_whole && reading.is_whole);
 }
