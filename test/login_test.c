@@ -9,6 +9,9 @@
 #define INVENTED_TOKEN                                                                                                \
     "{\"isThere\":true,\"method\":\"oauth_token\",\"provider\":\"firstParty\",\"endsAt\":null,"                       \
     "\"folder\":\"/home/node/.claude\",\"signIn\":[\"auth\",\"login\"]}"
+#define KEY_HELPER                                                                                                    \
+    "{\"isThere\":true,\"method\":\"api_key_helper\",\"provider\":\"firstParty\",\"endsAt\":null,"                    \
+    "\"folder\":\"/home/node/.claude\",\"signIn\":[\"auth\",\"login\"]}"
 #define ENDS                                                                                                          \
     "{\"isThere\":true,\"method\":\"claude.ai\",\"provider\":null,\"endsAt\":\"2027-01-04T10:00:00.000Z\","           \
     "\"folder\":null,\"signIn\":[\"auth\",\"login\"]}"
@@ -35,6 +38,10 @@ static void a_login_is_there(void) {
     answer_as_recorded(&page, "auth-status.out", "auth-status-invented-token.json");
     claude_answer answer = ask_login(&page);
     expect_json(answer.value, INVENTED_TOKEN, "one that does not tell its end");
+    claude_free_answer(&answer);
+    answer_as_recorded(&page, "auth-status.out", "auth-status-key-helper.json");
+    answer = ask_login(&page);
+    expect_json(answer.value, KEY_HELPER, "a helper that gives a key, which the settings name");
     claude_free_answer(&answer);
     write_text(page.folder, "auth-status.out",
                "{\"loggedIn\": true, \"authMethod\": \"claude.ai\", \"loginExpiresAt\": \"2027-01-04T10:00:00.000Z\"}");
