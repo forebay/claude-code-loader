@@ -9,7 +9,7 @@
  * `project` or `user`; of one name only the server Claude Code takes is there. `kind` is `stdio`, `http`, `sse` or what
  * else its type says. `state` is `on`, `disabled`, `rejected` or `waits-for-approval`. `signIn` holds the words after
  * `claude` that sign in to it, null for one that runs on this computer. `unreadable` names each file that is there and
- * holds no JSON.
+ * cannot be read as JSON.
  *
  * Arguments, variables and headers hold keys, and so does the address of many a server, so none of them is in it:
  * `address` is the host of an address without the path, and of a command its name, with that of the package a runner such

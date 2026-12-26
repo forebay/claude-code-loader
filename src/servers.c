@@ -4,12 +4,14 @@
 
 #include "checkout.h"
 #include "claude.h"
-#include "cli/refusal.h"
+#include "environment/settings_files.h"
 #include "find_claude.h"
 #include "own_login.h"
+#include "path_in.h"
 #include "program/environment.h"
 #include "said.h"
 #include "server_address.h"
+#include "settings_file.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
 #include "spisor/path.h"
@@ -17,8 +19,6 @@
 #include "text.h"
 
 #define PROJECT_SERVERS_FILE ".mcp.json"
-#define PROJECT_SETTINGS_FILE ".claude/settings.json"
-#define LOCAL_SETTINGS_FILE ".claude/settings.local.json"
 
 /** What is read of the files, and what is made of it; is_whole is 0 once memory ran out. */
 typedef struct server_reading {
@@ -40,11 +40,6 @@ static cJSON *read_file(server_reading *reading, char *path) {
     }
     spisor_memory_release(path);
     return held;
-}
-
-static char *path_of(const char *folder, const char *name) {
-    const char *segments[2] = {folder, name};
-    return spisor_path_join(IS_WINDOWS, segments, 2);
 }
 
 static char folded(char character) {
@@ -157,12 +152,12 @@ static void add_servers(server_reading *reading, const char *scope, const cJSON 
 
 /** Adds the servers of the project's file in folder and in each folder above it, the nearest first. */
 static void add_project_servers(server_reading *reading, const char *folder) {
-    char *at = path_of(folder, ".");
+    char *at = path_in(folder, ".");
     while (at != NULL) {
-        cJSON *file = read_file(reading, path_of(at, PROJECT_SERVERS_FILE));
+        cJSON *file = read_file(reading, path_in(at, PROJECT_SERVERS_FILE));
         add_servers(reading, "project", file);
         cJSON_Delete(file);
-        char *above = path_of(at, "..");
+        char *above = path_in(at, "..");
         int is_top = above != NULL && strcmp(above, at) == 0;
         reading->is_whole = reading->is_whole && above != NULL;
         spisor_memory_release(at);
@@ -175,24 +170,28 @@ static void add_project_servers(server_reading *reading, const char *folder) {
     reading->is_whole = 0;
 }
 
-static void read_settings_file(server_reading *reading, const char *folder, const char *name) {
-    cJSON *settings = read_file(reading, path_of(folder, name));
-    if (settings != NULL && !add_list_item(reading->settings, settings)) {
-        reading->is_whole = 0;
+/** Adds what the settings file at path holds, and notes one that is there and cannot be read. */
+static void add_settings(server_reading *reading, const char *path) {
+    settings_file_state state;
+    cJSON *settings = read_settings_file(path, &state);
+    int is_added = settings == NULL || add_list_item(reading->settings, settings);
+    if (state == SETTINGS_FILE_UNREADABLE && !holds_text(reading->unreadable, path)) {
+        is_added = add_text_to(reading->unreadable, path);
     }
+    reading->is_whole = reading->is_whole && is_added && state != SETTINGS_FILE_OUT_OF_MEMORY;
 }
 
-/** @implNote What the user approves in a folder below the root of the checkout is kept at that root. */
-static void read_settings(server_reading *reading, const char *home, const char *folder, const char *root) {
-    read_settings_file(reading, home, CLAUDE_SETTINGS_FILE);
-    read_settings_file(reading, folder, PROJECT_SETTINGS_FILE);
-    read_settings_file(reading, folder, LOCAL_SETTINGS_FILE);
-    if (!is_same_path(folder, root)) {
-        read_settings_file(reading, root, LOCAL_SETTINGS_FILE);
+static void read_settings(server_reading *reading, const claude_place *place) {
+    cJSON *files = claude_settings_files(place->environment, place->directory, !IS_WINDOWS);
+    const cJSON *file;
+    reading->is_whole = reading->is_whole && files != NULL;
+    cJSON_ArrayForEach(file, files) {
+        add_settings(reading, file->valuestring);
     }
+    cJSON_Delete(files);
 }
 
-static void read_all(server_reading *reading, const claude_place *place, const char *home) {
+static void read_all(server_reading *reading, const claude_place *place) {
     char *root = claude_project_folder(place->directory);
     if (root == NULL) {
         reading->is_whole = 0;
@@ -203,7 +202,7 @@ static void read_all(server_reading *reading, const claude_place *place, const c
         reading->state = read_file(reading, claude_state_file(place->environment));
     }
     reading->project = project_of(reading, root);
-    read_settings(reading, home, place->directory, root);
+    read_settings(reading, place);
     add_servers(reading, "local", reading->project);
     add_project_servers(reading, place->directory);
     add_servers(reading, "user", reading->state);
@@ -215,15 +214,15 @@ cJSON *claude_servers(const claude_place *place, cJSON **refusal) {
     if (home == NULL) {
         return NULL;
     }
+    spisor_memory_release(home);
     server_reading reading = {NULL, NULL, cJSON_CreateArray(), cJSON_CreateArray(), cJSON_CreateArray(), 1};
     reading.is_whole = reading.settings != NULL && reading.servers != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
-        read_all(&reading, place, home);
+        read_all(&reading, place);
     }
     cJSON *answer = cJSON_CreateObject();
     int is_whole = add_new_item(answer, "servers", reading.servers) & add_new_item(answer, "unreadable", reading.unreadable);
     cJSON_Delete(reading.settings);
     cJSON_Delete(reading.state);
-    spisor_memory_release(home);
     return whole_or_nothing(answer, is_whole && reading.is_whole);
 }

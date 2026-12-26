@@ -3,14 +3,13 @@
 #include <string.h>
 
 #include "now.h"
+#include "path_in.h"
 #include "said.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/json_file.h"
 #include "spisor/json_write.h"
 #include "spisor/lock.h"
-#include "spisor/path.h"
-#include "system.h"
 #include "text.h"
 
 #define RECORD_FILE "sessions.json"
@@ -19,17 +18,12 @@
 #define LOCK_MILLISECONDS 200
 #define LOCK_PAUSE_MILLISECONDS 10
 
-static char *file_in(const char *folder, const char *name) {
-    const char *segments[2] = {folder, name};
-    return spisor_path_join(IS_WINDOWS, segments, 2);
-}
-
 /**
  * Reads what stands in the record of folder into *record, whatever it is, NULL for none and for one that is no JSON; 0
  * when it is there and cannot be read now, or memory runs out.
  */
 static int read_record(const char *folder, cJSON **record) {
-    char *path = file_in(folder, RECORD_FILE);
+    char *path = path_in(folder, RECORD_FILE);
     size_t length = 0;
     spisor_read_outcome outcome = SPISOR_READ_OUT_OF_MEMORY;
     spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
@@ -106,7 +100,7 @@ static cJSON *told_session(const cJSON *told, const cJSON *kept, int64_t seen_at
 }
 
 static void write_record(const char *folder, const cJSON *sessions) {
-    char *path = file_in(folder, RECORD_FILE);
+    char *path = path_in(folder, RECORD_FILE);
     char *text = cJSON_PrintUnformatted(sessions);
     if (path != NULL && text != NULL) {
         (void)spisor_replace_private_file(path, (const uint8_t *)text, strlen(text));
@@ -130,7 +124,7 @@ static void renew_record(const char *folder, const cJSON *told, int64_t seen_at)
 /** The lock of the record in folder, waited for no longer than LOCK_MILLISECONDS; NULL when it is not to be had. */
 static spisor_lock *lock_record(const char *folder) {
     spisor_lock *lock = NULL;
-    char *path = file_in(folder, LOCK_FILE);
+    char *path = path_in(folder, LOCK_FILE);
     int64_t due = now_milliseconds() + LOCK_MILLISECONDS;
     for (int waited = 0; path != NULL && waited <= LOCK_MILLISECONDS; waited += LOCK_PAUSE_MILLISECONDS) {
         if (spisor_try_lock_file(path, &lock) != SPISOR_NONE || now_milliseconds() >= due) {
