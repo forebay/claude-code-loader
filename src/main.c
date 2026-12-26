@@ -1,5 +1,9 @@
+#include <string.h>
+
 #include "cli/output.h"
 #include "cli/words.h"
+#include "hook.h"
+#include "hook_events.h"
 #include "program/program.h"
 #include "register.h"
 
@@ -23,6 +27,10 @@ static int run(int count, char **arguments) {
     spisor_program *program = NULL;
     cJSON *refusal = NULL;
     cli_speak_for(&SPEAKER);
+    if (count > 1 && strcmp(arguments[1], HOOK_WORD) == 0) {
+        claude_hook(count - 2, arguments + 2);
+        return CLI_EXIT_DONE;
+    }
     if (!spisor_program_open(&program, count - 1, arguments + 1, &refusal)) {
         return cli_refuse(refusal);
     }
