@@ -58,6 +58,7 @@ add_library(claude_objects OBJECT
     src/own_login.c
     src/path_in.c
     src/plugins.c
+    src/real_folder.c
     src/register.c
     src/said.c
     src/server_address.c
