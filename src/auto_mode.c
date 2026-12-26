@@ -4,14 +4,12 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "model_words.h"
 #include "said.h"
 #include "spisor/allocation.h"
-#include "spisor/model_map.h"
 #include "text.h"
 
 #define AUTO_MODE_MILLISECONDS 30000
-#define CHECK_TIER "sonnet"
-#define DEFAULT_SLOT "default"
 
 /** Where the title of rule ends, a colon that is in no brackets; the end of rule when it has none. */
 static const char *title_end(const char *rule) {
@@ -92,32 +90,24 @@ static const char *const WORDS[] = {"auto-mode", "config", NULL};
 
 const claude_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode};
 
-/** What map serves first for slot, whose name it may hold in any case; NULL for nothing. */
-static const cJSON *first_of(const cJSON *map, const char *slot) {
-    return spisor_model_map_primary(cJSON_IsObject(map) ? cJSON_GetObjectItem(map, slot) : NULL);
-}
-
-/** The first model the user chose for a tier; NULL for none. */
-static const cJSON *model_of_a_tier(const cJSON *map) {
-    for (size_t index = 0; index < CLAUDE_TIER_COUNT; index++) {
-        const cJSON *entry = first_of(map, CLAUDE_TIERS[index].name);
-        if (entry != NULL && !spisor_model_map_is_own_login(entry)) {
-            return entry;
+static const cJSON *check_slot(const cJSON *choices) {
+    const cJSON *slot;
+    cJSON_ArrayForEach(slot, member(choices, "slots")) {
+        if (strcmp(json_text(slot, "name"), CLAUDE_CHECK_TIER) == 0) {
+            return slot;
         }
     }
     return NULL;
 }
 
-cJSON *auto_mode_check(const cJSON *map) {
-    const cJSON *chosen = first_of(map, CHECK_TIER);
-    const cJSON *usual = first_of(map, DEFAULT_SLOT);
-    const cJSON *entry = chosen != NULL ? chosen : usual != NULL ? usual : model_of_a_tier(map);
-    int is_model = entry != NULL && !spisor_model_map_is_own_login(entry);
-    const cJSON *named = is_model ? entry : NULL;
-    cJSON *check = cJSON_CreateObject();
-    int is_whole = check != NULL &&
-                   cJSON_AddStringToObject(check, "answeredBy", is_model ? "model" : "login") != NULL &&
-                   add_text_or_null(check, "model", named, "model") && add_text_or_null(check, "name", named, "name") &&
-                   cJSON_AddBoolToObject(check, "offersLogin", is_model && chosen == NULL) != NULL;
+cJSON *auto_mode_check(const cJSON *choices, int has_own_login) {
+    const cJSON *slot = check_slot(choices);
+    int is_out_of_memory = 0;
+    char *offer = model_check_offer(choices, has_own_login, &is_out_of_memory);
+    cJSON *check = is_out_of_memory ? NULL : cJSON_CreateObject();
+    int is_whole = check != NULL && add_text_or_null(check, "answeredBy", slot, "answeredBy") &&
+                   add_text_or_null(check, "model", slot, "model") && add_text_or_null(check, "name", slot, "answer") &&
+                   add_optional_text(check, "offer", offer);
+    spisor_memory_release(offer);
     return whole_or_nothing(check, is_whole);
 }

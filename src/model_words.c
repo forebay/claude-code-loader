@@ -8,7 +8,6 @@
 #include "text.h"
 
 #define NOBODY "nobody"
-#define CHECK_TIER "sonnet"
 
 const char MODEL_CHANGE_ON_OPEN_WINDOWS[] =
     "An open window follows with its next prompt. The new name and the new model's size show only in a new window, and a window "
@@ -190,7 +189,7 @@ char *model_change_said(const cJSON *before, const cJSON *after, int *is_out_of_
 char *model_check_offer(const cJSON *choices, int has_own_login, int *is_out_of_memory) {
     const cJSON *slot;
     cJSON_ArrayForEach(slot, member(choices, "slots")) {
-        if (has_own_login && is_text(slot, "name", CHECK_TIER) && cJSON_GetArraySize(member(slot, "stored")) == 0 &&
+        if (has_own_login && is_text(slot, "name", CLAUDE_CHECK_TIER) && cJSON_GetArraySize(member(slot, "stored")) == 0 &&
             is_text(slot, "answeredBy", "model")) {
             const char *parts[] = {"In auto mode Claude Code has Sonnet check what it is about to do, and ", answerer(slot),
                                    " answers for Sonnet now. You can give Sonnet to " MODEL_LOGIN_NAME

@@ -39,6 +39,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_MODEL_VARIABLE "ANTHROPIC_MODEL"
 #define CLAUDE_START_TIER_VARIABLE "ANTHROPIC_DEFAULT_MODEL"
 #define CLAUDE_START_TIER "opus"
+/** The tier auto mode asks for its check of what Claude Code is about to do. */
+#define CLAUDE_CHECK_TIER "sonnet"
 /** What the ids of Claude Code's own models begin with. */
 #define CLAUDE_OWN_MODELS "claude-"
 

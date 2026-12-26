@@ -11,17 +11,12 @@
 extern const claude_question CLAUDE_AUTO_MODE_QUESTION;
 
 /**
- * Who answers the check of auto mode under map, the user's stored model map, NULL for none: {answeredBy, model, name,
- * offersLogin}. `answeredBy` is `login`, for Claude Code's own service on the user's login, or `model`, for the model of the
- * map `model` and `name` then name, which may be the one whose actions are checked. `offersLogin` is whether the page
- * offers to give Sonnet to the user's login, with the word that parts of the conversation then go to Anthropic; not where
- * the user chose a model for Sonnet. NULL when memory runs out.
+ * Who answers the check of auto mode, from what model_choices answers: {answeredBy, model, name, offer}. The first three are
+ * those of Sonnet's slot, whose `answer` is `name`, which may be the model whose actions are checked. `offer` is what the page
+ * says to offer Sonnet to the user's login (model_words.h), null where it offers nothing. NULL when memory runs out.
  *
  * It says who is asked and never that the check works, which no one here can know.
- *
- * @implNote Claude Code asks for the check by the name `sonnet`. The front door answers that with what the map holds for it,
- * else for `default`, else with a model the user chose for another tier, and passes it on where they chose none.
  */
-cJSON *auto_mode_check(const cJSON *map);
+cJSON *auto_mode_check(const cJSON *choices, int has_own_login);
 
 #endif
