@@ -15,6 +15,19 @@ claude_test(entry_test)
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
 
+foreach(environment_part awaited models variables warnings window)
+    claude_test(${environment_part}_test)
+endforeach()
+
+function(claude_front_door_test name)
+    claude_test(${name})
+    target_sources(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test/http_fixture.c)
+    target_include_directories(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test
+        ${spisor_library_SOURCE_DIR}/runtime/src)
+endfunction()
+
+claude_front_door_test(tiers_test)
+
 spisor_add_host_proof(NAME register_test SOURCES register_test.c)
 target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
     LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"

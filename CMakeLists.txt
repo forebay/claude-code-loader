@@ -20,13 +20,23 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
     src/entry.c
+    src/environment/awaited.c
+    src/environment/compaction.c
+    src/environment/lines.c
+    src/environment/listing.c
+    src/environment/models.c
+    src/environment/tiers.c
+    src/environment/variables.c
+    src/environment/warnings.c
+    src/environment/window.c
     src/folder.c
     src/home.c
     src/register.c
     src/settled_changes.c
+    src/text.c
     src/user_environment.c)
 target_include_directories(claude_objects PUBLIC src)
-target_link_libraries(claude_objects PUBLIC spisor_program naula)
+target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
 
 add_executable(claude-code-loader src/main.c)
