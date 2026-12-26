@@ -43,6 +43,7 @@ add_library(claude_objects OBJECT
     src/environment/window.c
     src/find_claude.c
     src/folder_names.c
+    src/login.c
     src/model_answers.c
     src/model_choices.c
     src/model_words.c
