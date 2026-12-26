@@ -12,8 +12,11 @@
  */
 cJSON *said_json(const cli_quiet_answer *answer, const char *words, cJSON **refusal);
 
-/** said_json of the last line that is not blank alone, which is where a command that tells its progress first puts it. */
-cJSON *said_last_json(const cli_quiet_answer *answer, const char *words, cJSON **refusal);
+/**
+ * said_json of the last line that is not blank alone, which is where a change that tells its progress first puts it. The
+ * way out of a refusal is CLAUDE_LOOK_AGAIN, since the change may be done whatever it said.
+ */
+cJSON *said_of_change(const cli_quiet_answer *answer, const char *words, cJSON **refusal);
 
 /** Why the command called `words` failed: the last line it wrote on standard error, else its exit code. */
 cJSON *said_failure(const cli_quiet_answer *answer, const char *words);

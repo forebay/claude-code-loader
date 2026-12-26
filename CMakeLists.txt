@@ -70,7 +70,8 @@ add_library(claude_objects OBJECT
     src/settled_login.c
     src/start_settings.c
     src/text.c
-    src/version.c)
+    src/version.c
+    src/visible_text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)

@@ -24,9 +24,10 @@ typedef enum plugin_change {
 /**
  * Changes a plugin, asked with what plugin_change_words answers: {isDone, message, needsRestart, command}. `message` is
  * Claude Code's own, null when it says none. `isDone` is true as well for one that was as wanted before. `needsRestart` is
- * whether a session that is open keeps the plugin as it was. `command` is null but where the plugin's marketplace wants to
- * run something on this computer, which it then did not: {text, agreement}, the command as it would run, and what a yes to
- * exactly that is given as.
+ * whether a session that is open keeps the plugin as it was. `command` is null but where it is not done because the
+ * plugin's marketplace wants to run something on this computer: {plugin, marketplace, text, agreement}, whose plugin of
+ * which marketplace it is for, the command as it would run, and what a yes to exactly that is given as. What cannot be seen
+ * in `text` and `message` stands there as its number (visible_text.h).
  */
 extern const claude_question CLAUDE_PLUGIN_CHANGE;
 
