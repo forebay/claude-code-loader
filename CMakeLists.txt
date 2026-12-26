@@ -54,10 +54,14 @@ add_library(claude_objects OBJECT
     src/service_refusal.c
     src/settings_file.c
     src/settled_changes.c
+    src/stoppable_fetch.c
     src/text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
+# The threads of runtime, which spisor_program holds and no public header offers yet.
+set_property(SOURCE src/stoppable_fetch.c APPEND PROPERTY
+    INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
 
 # What starts Claude Code, apart from the two files a test puts a stand-in for: what forms the layers, and where an
 # organization keeps its settings.
