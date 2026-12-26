@@ -3,12 +3,11 @@
 #include <string.h>
 
 #include "cli/refusal.h"
+#include "settings_file.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
-#include "spisor/json_file.h"
 
 #define MOST_TRIES 10
-#define BYTE_ORDER_MARK "\xEF\xBB\xBF"
 
 static int refuse(const char *path, const char *what, const char *fix, cJSON **refusal) {
     const char *message[2] = {path, what};
@@ -30,21 +29,18 @@ int read_settings_text(const char *path, settings_text *text, cJSON **refusal) {
     return refuse(path, " cannot be read", "close what holds it, or see to it that you may read it", refusal);
 }
 
-size_t settings_mark_length(const settings_text *text) {
-    size_t length = strlen(BYTE_ORDER_MARK);
-    return text->bytes != NULL && text->length >= length && memcmp(text->bytes, BYTE_ORDER_MARK, length) == 0 ? length : 0;
-}
-
 int parse_settings_text(const char *path, const settings_text *text, cJSON **settings, cJSON **refusal) {
     *settings = NULL;
     if (text->bytes == NULL) {
         return 1;
     }
-    spisor_json_file_state state;
-    size_t mark = settings_mark_length(text);
-    *settings = spisor_parse_json_text((const uint8_t *)text->bytes + mark, text->length - mark, &state);
-    if (cJSON_IsObject(*settings) || state == SPISOR_JSON_FILE_OUT_OF_MEMORY) {
-        return *settings != NULL;
+    settings_file_state state;
+    *settings = parse_settings_bytes((const uint8_t *)text->bytes, text->length, &state);
+    if (state == SETTINGS_FILE_OUT_OF_MEMORY) {
+        return 0;
+    }
+    if (state == SETTINGS_FILE_READ && (*settings == NULL || cJSON_IsObject(*settings))) {
+        return 1;
     }
     cJSON_Delete(*settings);
     *settings = NULL;
