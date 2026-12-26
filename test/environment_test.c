@@ -245,6 +245,43 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
     cJSON_Delete(listed);
 }
 
+/** Expects a map the front door answers every tier from, with a model of 64000 tokens, to limit the session to that. */
+static void expect_limited_by(const char *slot) {
+    char text[1024];
+    snprintf(text, sizeof text,
+             "{\"listing\": [{\"id\": \"small-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
+             "\"tiers\": {\"opus\": \"small-model\", \"sonnet\": \"small-model\", \"haiku\": \"small-model\", \"fable\": \"small-model\"}, "
+             "\"settings\": {}, \"hasProvider\": true, \"authorization\": \"Bearer placeholder\", "
+             "\"modelMap\": {\"%s\": [{\"provider\": \"p\", \"model\": \"small-model\"}]}}", slot);
+    cJSON *recorded = cJSON_Parse(text);
+    cJSON *users = cJSON_CreateObject();
+    cJSON *none = cJSON_CreateObject();
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    keep_sizes(session.cache, LAUNCHED, none);
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    const char *window = environment_value(environment, CLAUDE_WINDOW_VARIABLE);
+    const char *shown = environment_value(environment, CLAUDE_TIERS[0].name_variable);
+    CHECK(refusal == NULL);
+    check_text(window == NULL ? "none" : window, "64000", slot);
+    check_text(shown == NULL ? "none" : shown, "small-model", slot);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(none);
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
+/** The front door takes the first slot with a model for every tier nobody mapped, and a slot's name in any case. */
+static void a_slot_only_the_front_door_knows_limits_the_session(void) {
+    expect_limited_by("mythos");
+    expect_limited_by("Default");
+}
+
 int main(void) {
     spisor_json_file_state state = SPISOR_JSON_FILE_UNREADABLE;
     cJSON *launches = spisor_read_json_file(RECORDED_PATH, &state);
@@ -253,6 +290,7 @@ int main(void) {
     on_a_mac_an_account_stays_a_login_whatever_the_file_says(launches);
     nothing_is_started_without_the_front_doors_address(launches);
     what_a_late_provider_offers_is_learned_for_the_next_start();
+    a_slot_only_the_front_door_knows_limits_the_session();
     cJSON_Delete(launches);
     return check_summary("environment_test");
 }
