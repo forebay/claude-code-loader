@@ -1,0 +1,36 @@
+#include "login.h"
+
+#include "cli/refusal.h"
+#include "said.h"
+#include "text.h"
+
+#define LOGIN_MILLISECONDS 30000
+
+static const char *const WORDS[] = {"auth", "status", NULL};
+
+static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    static const char *const SIGN_IN[2] = {"auth", "login"};
+    cJSON *status = said_json(said, "auth status", refusal);
+    (void)place;
+    if (status == NULL) {
+        return NULL;
+    }
+    const cJSON *is_there = member(status, "loggedIn");
+    cJSON *login = NULL;
+    if (!cJSON_IsBool(is_there)) {
+        const char *message = "claude auth status does not say whether you are signed in";
+        *refusal = cli_refusal(&message, 1, "update Claude Code, or this loader when Claude Code is newer");
+    } else {
+        login = cJSON_CreateObject();
+        login = whole_or_nothing(login, cJSON_AddBoolToObject(login, "isThere", cJSON_IsTrue(is_there)) != NULL &&
+                                            add_text_or_null(login, "method", status, "authMethod") &&
+                                            add_text_or_null(login, "provider", status, "apiProvider") &&
+                                            add_text_or_null(login, "endsAt", status, "loginExpiresAt") &&
+                                            add_text_or_null(login, "folder", status, "configDirectory") &&
+                                            add_new_item(login, "signIn", cJSON_CreateStringArray(SIGN_IN, 2)));
+    }
+    cJSON_Delete(status);
+    return login;
+}
+
+const claude_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login};
