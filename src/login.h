@@ -17,4 +17,10 @@
  */
 extern const claude_question CLAUDE_LOGIN_QUESTION;
 
+/**
+ * claude_ask of an asker of CLAUDE_LOGIN_QUESTION, but 0 with nothing asked unless application, what application_state
+ * answers, is `usable`: an older version may know no `auth status`, or another one.
+ */
+int ask_login_of(claude_asker *asker, const cJSON *application);
+
 #endif
