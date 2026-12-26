@@ -184,14 +184,28 @@ static int is_anything_in(const forebay_model_map_answer *mapped) {
     return 0;
 }
 
+/**
+ * The settings the map is asked for by, which borrow routing; NULL when memory runs out.
+ *
+ * @implNote cJSON_AddItemReferenceToObject loses its reference when memory runs out for the name.
+ */
+static cJSON *settings_with(const cJSON *routing) {
+    cJSON *settings = cJSON_CreateObject();
+    cJSON *borrowed = cJSON_CreateObjectReference(routing->child);
+    if (borrowed != NULL && cJSON_AddItemToObject(settings, "routing", borrowed)) {
+        return settings;
+    }
+    cJSON_Delete(borrowed);
+    cJSON_Delete(settings);
+    return NULL;
+}
+
 /** Asks for the slots of the map, released by the caller whatever comes back. */
 static spisor_status ask_map(const model_question *question, const flow_facts *facts, forebay_model_map_answer *mapped,
                              spisor_refusal *refusal) {
     spisor_value_tree settings = SPISOR_INIT(spisor_value_tree);
-    cJSON *record = cJSON_CreateObject();
-    int is_whole = record != NULL &&
-                   cJSON_AddItemReferenceToObject(record, "routing", (cJSON *)question->routing);
-    spisor_status status = is_whole ? spisor_value_of_json(record, &settings) : SPISOR_OUT_OF_MEMORY;
+    cJSON *record = settings_with(question->routing);
+    spisor_status status = record == NULL ? SPISOR_OUT_OF_MEMORY : spisor_value_of_json(record, &settings);
     if (status == SPISOR_OK) {
         forebay_model_map_argument argument = {.size = sizeof argument,
                                                .profile = &facts->profile,

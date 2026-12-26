@@ -31,6 +31,9 @@
 #define PLACEHOLDER "sk-placeholder"
 #define GATEWAY "{\"env\": {\"ANTHROPIC_BASE_URL\": \"https://gateway.example/hidden\"}}"
 #define TOKEN(token) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"" token "\"}}"
+#define HELPER(helper) "{\"apiKeyHelper\": " helper "}"
+#define EMPTIED_BESIDE(variable) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"\", \"" variable "\": \"mine\"}}"
+#define ACCOUNT "{\"oauthAccount\": {\"accountUuid\": \"invented\"}}"
 #define MOST_ARGUMENTS 6
 
 typedef struct settings_place {
@@ -69,8 +72,11 @@ static size_t count_arguments(const launch *given) {
     return count;
 }
 
-/** What Claude Code is started with, freed; NULL with *refusal set when nothing is started. */
-static cJSON *start(const launch *given, cJSON **refusal) {
+/**
+ * What Claude Code is started with, freed; NULL with *refusal set when nothing is started. *lines, freed as well, is what
+ * the user is told either way.
+ */
+static cJSON *start_telling(const launch *given, cJSON **lines, cJSON **refusal) {
     cJSON *variables = variables_of(given);
     claude_models models;
     claude_session session = {.environment = variables,
@@ -91,8 +97,16 @@ static cJSON *start(const launch *given, cJSON **refusal) {
     for (size_t index = 0; index < 4 && given->files[index].path != NULL; index++) {
         CHECK(remove(given->files[index].path) == 0);
     }
+    *lines = cJSON_Duplicate(models.lines, 1);
     claude_models_end(&models);
     cJSON_Delete(variables);
+    return started;
+}
+
+static cJSON *start(const launch *given, cJSON **refusal) {
+    cJSON *lines;
+    cJSON *started = start_telling(given, &lines, refusal);
+    cJSON_Delete(lines);
     return started;
 }
 
@@ -223,6 +237,71 @@ static void a_login_in_any_settings_keeps_the_placeholder_out(void) {
     expect_placeholder(&(launch){.files = {{FILES[0], "{\"env\": {\"ANTHROPIC_API_KEY\": {}}}"}}}, 1, "no text");
 }
 
+/** Expects the launch to be refused, as what is called name empties the token and Claude Code has no other login. */
+static void expect_emptied(const launch *given, const char *name, const char *label) {
+    char message[1024];
+    char fix[1024];
+    snprintf(message, sizeof message, "%s empties ANTHROPIC_AUTH_TOKEN, and with no login of its own Claude Code then says that "
+             "it is not logged in, so nothing was started", name);
+    snprintf(fix, sizeof fix, "take ANTHROPIC_AUTH_TOKEN out of the env in %s, or sign in to Claude Code itself", name);
+    expect(given, message, fix, label);
+}
+
+/** Expects the launch to start on the other login there is, the user being told that name empties the token. */
+static void expect_told_of_emptied(const launch *given, const char *name, const char *label) {
+    char line[1024];
+    cJSON *refusal = NULL;
+    cJSON *lines = NULL;
+    cJSON *started = start_telling(given, &lines, &refusal);
+    snprintf(line, sizeof line, "%s empties ANTHROPIC_AUTH_TOKEN, so Claude Code goes by another login it has", name);
+    CHECK(refusal == NULL && spisor_program_variable(started, "ANTHROPIC_AUTH_TOKEN") == NULL);
+    check_text(cJSON_GetStringValue(cJSON_GetArrayItem(lines, 0)), line, label);
+    CHECK(cJSON_GetArraySize(lines) == 1);
+    cJSON_Delete(refusal);
+    cJSON_Delete(lines);
+    cJSON_Delete(started);
+}
+
+static void a_token_the_settings_empty_is_told_or_refused(void) {
+    const char *user = USER "/.claude/settings.json";
+    const char *shared = PROJECT "/.claude/settings.json";
+    const char *argument = "the --settings argument";
+    char name[1024];
+    snprintf(name, sizeof name, "%s", native(user));
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}}}, name, "empty");
+    expect_emptied(&(launch){.files = {{user, TOKEN("  ")}}}, name, "blank");
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}}, .variables = "{\"ANTHROPIC_AUTH_TOKEN\": \"mine\"}"}, name, "a token");
+    expect_emptied(&(launch){.arguments = {"--settings", TOKEN("")}}, argument, "the argument");
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"\"")}}}, name, "an emptied helper");
+    expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("ANTHROPIC_API_KEY")}}}, name, "a key in the settings");
+    expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("CLAUDE_CODE_OAUTH_TOKEN")}}}, name, "a login token");
+    expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"none\"")}}}, name, "a helper");
+    expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {USER "/.claude.json", ACCOUNT}}}, name, "an account");
+    expect_told_of_emptied(&(launch){.arguments = {"--settings", TOKEN("")}, .variables = "{\"ANTHROPIC_API_KEY\": \"mine\"}"},
+                           argument, "a key in the environment");
+}
+
+/** The helper named is no program, and one that was run would leave its mark. */
+static void a_key_helper_is_a_login_and_is_not_run(void) {
+    static const char *const RISING[] = {USER "/.claude/settings.json", PROJECT "/.claude/settings.json",
+                                         PROJECT "/.claude/settings.local.json", MANAGED "/managed-settings.json",
+                                         MANAGED "/managed-settings.d/10.json"};
+    const char *helper = HELPER("\"echo ran > \\\"" ROOT "/ran\\\"\"");
+    for (size_t index = 0; index < sizeof RISING / sizeof *RISING; index++) {
+        expect_placeholder(&(launch){.files = {{RISING[index], helper}}}, 0, RISING[index]);
+        expect_placeholder(&(launch){.files = {{RISING[index], HELPER("\"\"")}}}, 1, "an empty helper");
+        expect_placeholder(&(launch){.files = {{RISING[index], HELPER("5")}}}, 1, "a helper that is no text");
+        if (index > 0) {
+            expect_placeholder(&(launch){.files = {{RISING[index - 1], helper}, {RISING[index], HELPER("\"\"")}}}, 1, "taken away");
+            expect_placeholder(&(launch){.files = {{RISING[index - 1], helper}, {RISING[index], HELPER("null")}}}, 0, "left alone");
+            expect_placeholder(&(launch){.files = {{RISING[index - 1], HELPER("\"\"")}, {RISING[index], helper}}}, 0, "given back");
+        }
+    }
+    expect_placeholder(&(launch){.arguments = {"--settings", helper}}, 0, "the argument");
+    expect_placeholder(&(launch){.arguments = {"--settings", helper, "--settings", "{}"}}, 1, "the last argument alone");
+    CHECK(remove(ROOT "/ran") != 0);
+}
+
 /** Each line has what counts first empty the token, so the one below it is none, and then the other way round. */
 static void the_settings_that_win_in_claude_code_say_whether_there_is_a_login(void) {
     static const char *const RISING[] = {USER "/.claude/settings.json", PROJECT "/.claude/settings.json",
@@ -231,11 +310,13 @@ static void the_settings_that_win_in_claude_code_say_whether_there_is_a_login(vo
     for (size_t index = 0; index + 1 < sizeof RISING / sizeof *RISING; index++) {
         launch emptied = {.files = {{RISING[index], TOKEN("mine")}, {RISING[index + 1], TOKEN("")}}};
         launch filled = {.files = {{RISING[index], TOKEN("")}, {RISING[index + 1], TOKEN("mine")}}};
-        expect_placeholder(&emptied, 1, RISING[index + 1]);
+        expect_emptied(&emptied, native(RISING[index + 1]), RISING[index + 1]);
         expect_placeholder(&filled, 0, RISING[index + 1]);
     }
-    expect_placeholder(&(launch){.files = {{RISING[2], TOKEN("mine")}}, .arguments = {"--settings", TOKEN("")}}, 1, "argument, local");
-    expect_placeholder(&(launch){.files = {{RISING[3], TOKEN("")}}, .arguments = {"--settings", TOKEN("mine")}}, 1, "managed, argument");
+    expect_emptied(&(launch){.files = {{RISING[2], TOKEN("mine")}}, .arguments = {"--settings", TOKEN("")}},
+                   "the --settings argument", "argument, local");
+    expect_emptied(&(launch){.files = {{RISING[3], TOKEN("")}}, .arguments = {"--settings", TOKEN("mine")}}, native(RISING[3]),
+                   "managed, argument");
     expect_placeholder(&(launch){.arguments = {"--settings", TOKEN("mine"), "--settings", "{}"}}, 1, "the last argument alone");
     expect_placeholder(&(launch){.arguments = {"--settings", "{}", "--settings", TOKEN("mine")}}, 0, "the last argument");
 }
@@ -313,6 +394,8 @@ int main(void) {
     a_login_in_any_settings_keeps_the_placeholder_out();
     the_settings_that_win_in_claude_code_say_whether_there_is_a_login();
     a_login_variable_the_settings_empty_is_none();
+    a_token_the_settings_empty_is_told_or_refused();
+    a_key_helper_is_a_login_and_is_not_run();
     the_folder_an_organization_uses_is_that_of_the_system();
     a_policy_in_the_registry_counts_as_a_managed_file();
     return check_summary("settings_layers_test");

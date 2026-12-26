@@ -14,23 +14,14 @@ static int is_space(char character) {
     return character == ' ' || (character >= '\t' && character <= '\r');
 }
 
-static int has_text(const char *value) {
-    for (; value != NULL && *value != '\0'; value++) {
-        if (!is_space(*value)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int is_named_by_a_variable(const cJSON *environment) {
-    return has_text(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
-           has_text(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE));
+    return !is_blank(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
+           !is_blank(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE));
 }
 
 /** Whether value, trimmed of space, holds text other than placeholder. */
 static int is_other_token(const char *value, const char *placeholder) {
-    if (!has_text(value)) {
+    if (is_blank(value)) {
         return 0;
     }
     while (is_space(*value)) {
@@ -67,7 +58,7 @@ static cJSON *read_joined(const char *const *segments, size_t count, int *is_out
 /** @implNote A folder the user set replaces their home rather than adding a second place to look, as in Claude Code. */
 static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
     const char *configured = spisor_program_variable(environment, CLAUDE_HOME_VARIABLE);
-    const char *segments[2] = {has_text(configured) ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
+    const char *segments[2] = {!is_blank(configured) ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
     return segments[0] == NULL ? NULL : read_joined(segments, 2, is_out_of_memory);
 }
 
@@ -75,7 +66,7 @@ static cJSON *read_token_file(const cJSON *environment, int *is_out_of_memory) {
     static const char *const FOLDERS[2] = {CLAUDE_TOKEN_HOME_VARIABLE, CLAUDE_HOME_VARIABLE};
     for (size_t index = 0; index < 2; index++) {
         const char *segments[2] = {spisor_program_variable(environment, FOLDERS[index]), CLAUDE_TOKEN_FILE};
-        if (has_text(segments[0])) {
+        if (!is_blank(segments[0])) {
             return read_joined(segments, 2, is_out_of_memory);
         }
     }
