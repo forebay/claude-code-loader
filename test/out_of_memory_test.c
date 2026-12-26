@@ -13,12 +13,10 @@
 
 /** @file Memory running out at each allocation of what reads for the pages: no answer, no refusal and nothing kept. */
 
-/** Something that answers; `prepare`, NULL for none, sets its files up before each try. */
 typedef struct reading {
     const char *label;
     cJSON *(*read)(const claude_place *place, char *said, cJSON **refusal);
     char *said;
-    void (*prepare)(const claude_place *place);
 } reading;
 
 static cJSON *read_with(const claude_question *question, const claude_place *place, char *said, cJSON **refusal) {
@@ -76,12 +74,11 @@ static cJSON *read_application(const claude_place *place, char *said, cJSON **re
 #define SETTINGS_BEFORE "{\"model\":\"opus\",\"kept\":[1]}"
 #define SETTINGS_AFTER "{\"model\":\"haiku\",\"kept\":[1]}"
 
-static void write_settings(const claude_place *place) {
-    write_text(place->directory, "settings.json", SETTINGS_BEFORE);
-}
-
 static cJSON *change_model(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
+    spisor_memory_suspend_failures(1);
+    write_text(place->directory, "settings.json", SETTINGS_BEFORE);
+    spisor_memory_suspend_failures(0);
     cJSON *answer = change_start_setting(place->environment, START_MODEL, "opus", "haiku", refusal);
     spisor_memory_suspend_failures(1);
     char *text = read_text(place->directory, "settings.json");
@@ -93,9 +90,6 @@ static cJSON *change_model(const claude_place *place, char *said, cJSON **refusa
 
 /** Reads a copy of what was said, since a reader may cut it, with the given allocation failing; 0 once none failed. */
 static int read_failing(const reading *reading, const claude_place *place, allocation_failure_mode mode, uint64_t attempt) {
-    if (reading->prepare != NULL) {
-        reading->prepare(place);
-    }
     char *said = spisor_memory_duplicate_text(reading->said);
     int64_t blocks = spisor_memory_live_blocks();
     cJSON *refusal = NULL;
@@ -140,7 +134,7 @@ static void every_reader_answers_whole_or_not(allocation_failure_mode mode) {
                           {"servers", read_servers, spisor_memory_duplicate_text("")},
                           {"start", read_start, spisor_memory_duplicate_text("")},
                           {"seen", read_seen, spisor_memory_duplicate_text("")},
-                          {"change of a setting", change_model, spisor_memory_duplicate_text(""), write_settings},
+                          {"change of a setting", change_model, spisor_memory_duplicate_text("")},
                           {"application", read_application, spisor_memory_duplicate_text("")}};
     for (size_t index = 0; index < sizeof readings / sizeof *readings; index++) {
         int failures = check_failures;
