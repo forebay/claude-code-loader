@@ -10,6 +10,8 @@
 #include "text.h"
 
 #define AUTO_MODE_MILLISECONDS 30000
+#define ADDITION "[named+specifics"
+#define BOLD_MARK "**"
 
 /** Where the title of rule ends, a colon that is in no brackets; the end of rule when it has none. */
 static const char *title_end(const char *rule) {
@@ -24,30 +26,56 @@ static const char *title_end(const char *rule) {
     return rule + strlen(rule);
 }
 
-/** The title in the length bytes at rule, without what it adds in brackets and the marks around it; freed. */
+/** How much of the length bytes at text is what Claude Code adds to a title of its own for the check; 0 for none. */
+static size_t addition_length(const char *text, size_t length) {
+    const char *end = memchr(text, ']', length);
+    size_t name_length = strlen(ADDITION);
+    int is_one = end != NULL && strncmp(text, ADDITION, name_length) == 0 &&
+                 (text[name_length] == ']' || text[name_length] == ' ');
+    return is_one ? (size_t)(end + 1 - text) : 0;
+}
+
+/** Removes both marks of every pair of `**` in title. */
+static void remove_pairs(char *title) {
+    char *first = strstr(title, BOLD_MARK);
+    char *second = first == NULL ? NULL : strstr(first + strlen(BOLD_MARK), BOLD_MARK);
+    while (second != NULL) {
+        memmove(second, second + strlen(BOLD_MARK), strlen(second + strlen(BOLD_MARK)) + 1);
+        memmove(first, first + strlen(BOLD_MARK), strlen(first + strlen(BOLD_MARK)) + 1);
+        first = strstr(second - strlen(BOLD_MARK), BOLD_MARK);
+        second = first == NULL ? NULL : strstr(first + strlen(BOLD_MARK), BOLD_MARK);
+    }
+}
+
+/** The title in the length bytes at rule, without Claude Code's addition and the marks of bold text; freed. */
 static char *title_of(const char *rule, size_t length) {
     char *title = spisor_memory_allocate(length + 1);
     size_t written = 0;
-    for (size_t index = 0; title != NULL && index < length && !(rule[index] == '[' && written > 0); index++) {
-        if (rule[index] != '*') {
+    for (size_t index = 0; title != NULL && index < length;) {
+        size_t added = addition_length(rule + index, length - index);
+        while (added > 0 && written > 0 && title[written - 1] == ' ') {
+            written--;
+        }
+        if (added == 0) {
             title[written++] = rule[index];
         }
-    }
-    while (written > 0 && title[written - 1] == ' ') {
-        written--;
+        index += added > 0 ? added : 1;
     }
     if (title != NULL) {
         title[written] = '\0';
+        remove_pairs(title);
     }
     return title;
 }
 
+/** @implNote A rule without a title is the user's own, in whatever words and marks they chose. */
 static cJSON *read_rule(const char *said) {
     const char *end = title_end(said);
-    char *title = title_of(said, (size_t)(end - said));
+    int has_title = *end != '\0';
+    char *title = has_title ? title_of(said, (size_t)(end - said)) : spisor_memory_duplicate_text(said);
     cJSON *rule = cJSON_CreateObject();
     int is_whole = title != NULL && rule != NULL && cJSON_AddStringToObject(rule, "title", title) != NULL &&
-                   add_optional_text(rule, "text", *end == '\0' ? NULL : end + 2);
+                   add_optional_text(rule, "text", has_title ? end + 2 : NULL);
     spisor_memory_release(title);
     return whole_or_nothing(rule, is_whole);
 }
