@@ -6,14 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <time.h>
-#endif
-
 #include "ask.h"
 #include "check.h"
+#include "now.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
@@ -75,14 +70,6 @@ static inline void remove_text(const char *folder, const char *name) {
     spisor_memory_release(path);
 }
 
-static inline void pause_briefly(void) {
-#if defined(_WIN32)
-    Sleep(10);
-#else
-    nanosleep(&(struct timespec){0, 10000000L}, NULL);
-#endif
-}
-
 static inline void open_page(asking_page *page, const char *label) {
     memset(page, 0, sizeof *page);
     page->folder = new_folder(label);
@@ -116,7 +103,7 @@ static inline claude_answer settled(claude_asker *asker) {
             return answer;
         }
         claude_free_answer(&answer);
-        pause_briefly();
+        wait_milliseconds(10);
     }
     CHECK(!"the question was answered in time");
     return answer;
