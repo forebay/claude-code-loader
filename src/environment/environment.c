@@ -1,10 +1,10 @@
 #include "environment/environment.h"
 
 #include "claude.h"
-#include "cli/refusal.h"
 #include "environment/awaited.h"
 #include "environment/emptied_token.h"
 #include "environment/listing.h"
+#include "environment/no_front_door.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
 #include "environment/settings_layers.h"
@@ -97,11 +97,6 @@ static int add_session(const claude_session *session, claude_models *models, cJS
             warn_of_missing_login(models->mapped.own_login, models->is_bare, models->lines));
 }
 
-static cJSON *no_front_door_refusal(const claude_session *session) {
-    const char *parts[3] = {"the front door of ", session->loader_id, " is not running, so nothing was started"};
-    return cli_refusal(parts, 3, "close every window and start again");
-}
-
 /** The user's environment with the front door and the map's models handed over it; NULL as claude_environment. */
 static cJSON *with_front_door(const claude_session *session, const cJSON *layers, claude_models *models, cJSON **refusal) {
     cJSON *variables = environment_with_logins_of(session->environment, layers);
@@ -127,7 +122,7 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
     if (!is_ready) {
         return NULL;
     }
-    if (session->address == NULL || session->door.asked_address == NULL) {
+    if (!has_front_door(session)) {
         *refusal = no_front_door_refusal(session);
         return NULL;
     }
