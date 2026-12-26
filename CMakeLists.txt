@@ -36,14 +36,12 @@ add_library(claude_objects OBJECT
     src/environment/variables.c
     src/environment/warnings.c
     src/environment/window.c
-    src/folder.c
-    src/home.c
+    src/find_claude.c
     src/own_login.c
     src/register.c
     src/settings_file.c
     src/settled_changes.c
-    src/text.c
-    src/user_environment.c)
+    src/text.c)
 target_include_directories(claude_objects PUBLIC src)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
