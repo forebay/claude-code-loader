@@ -59,7 +59,7 @@ cJSON *parse_settings_json(const uint8_t *text, size_t length, settings_file_sta
     naula_status status = naula_json_parse_keeping_last_value(text, length, &held, &reason);
     *state = held != NULL                    ? SETTINGS_FILE_READ
              : status == NAULA_OUT_OF_MEMORY ? SETTINGS_FILE_OUT_OF_MEMORY
-                                             : SETTINGS_FILE_UNREADABLE;
+                                             : SETTINGS_FILE_INVALID;
     return held;
 }
 

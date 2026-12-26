@@ -200,13 +200,14 @@ static void a_choice_that_was_lost_is_said_to_be_and_can_be_made_again(void) {
     cJSON *refusal = NULL;
     cJSON *entry = cJSON_Parse(BIG);
     cJSON *seen = cJSON_CreateArray();
-    model_change change = {"opus", seen, 0, entry};
+    model_change change = {"opus", seen, 0, entry, NULL};
     open_scene(&opened, NULL, PROVIDERS, 1);
     cJSON_Delete(change_models(&opened.place, &change, &refusal));
     set_settings(NULL);
     cJSON *choices = choices_of(&opened);
     CHECK(filled_text(json_text(choices, "doubt")) != NULL && cJSON_IsFalse(member(choices, "isAnyChosen")));
     expect_answer(choices, "opus", "nobody answers");
+    change.doubt = json_text(choices, "doubt");
     cJSON *changed = change_models(&opened.place, &change, &refusal);
     CHECK(refusal == NULL && cJSON_IsNull(member(member(changed, "choices"), "doubt")));
     expect_answer(member(changed, "choices"), "opus", "Big One answers");
@@ -214,6 +215,29 @@ static void a_choice_that_was_lost_is_said_to_be_and_can_be_made_again(void) {
     cJSON_Delete(seen);
     cJSON_Delete(entry);
     close_scene(&opened, choices);
+}
+
+/** What else was lost stands on the page still, so whoever changes one slot there means to keep it. */
+static void a_change_on_a_page_from_before_a_loss_writes_nothing(void) {
+    scene opened;
+    cJSON *refusal = NULL;
+    cJSON *entry = cJSON_Parse(BIG);
+    cJSON *none = cJSON_CreateArray();
+    model_change first = {"sonnet", none, 0, entry, NULL};
+    model_change change = {"opus", none, 0, entry, NULL};
+    open_scene(&opened, NULL, PROVIDERS, 1);
+    cJSON_Delete(change_models(&opened.place, &first, &refusal));
+    set_settings(NULL);
+    cJSON *changed = change_models(&opened.place, &change, &refusal);
+    CHECK(refusal == NULL && cJSON_IsFalse(member(changed, "isChanged")));
+    CHECK(filled_text(json_text(member(changed, "choices"), "doubt")) != NULL);
+    change.doubt = "another doubt";
+    cJSON *again = change_models(&opened.place, &change, &refusal);
+    CHECK(refusal == NULL && cJSON_IsFalse(member(again, "isChanged")));
+    cJSON_Delete(again);
+    cJSON_Delete(changed);
+    cJSON_Delete(none);
+    close_scene(&opened, entry);
 }
 
 static void one_that_is_gone_behind_the_one_that_answers_is_told_too(void) {
@@ -249,7 +273,7 @@ static void expect_change(const char *stored, const char *slot, size_t at, const
     open_scene(&opened, stored, PROVIDERS, 1);
     cJSON *choices = choices_of(&opened);
     cJSON *chosen = entry == NULL ? NULL : cJSON_Parse(entry);
-    model_change change = {slot, member(slot_of(choices, slot), "stored"), at, chosen};
+    model_change change = {slot, member(slot_of(choices, slot), "stored"), at, chosen, NULL};
     cJSON *changed = change_models(&opened.place, &change, &refusal);
     CHECK(changed != NULL && refusal == NULL && cJSON_IsTrue(member(changed, "isChanged")));
     CHECK(cJSON_GetArraySize(member(member(changed, "choices"), "slots")) == 4);
@@ -284,7 +308,7 @@ static void a_change_over_what_the_page_did_not_show_is_not_made(void) {
     cJSON *entry = cJSON_Parse(SMALL);
     open_scene(&opened, MAP("\"opus\": [" BIG "]"), PROVIDERS, 1);
     cJSON *choices = choices_of(&opened);
-    model_change change = {"opus", member(slot_of(choices, "opus"), "stored"), 0, entry};
+    model_change change = {"opus", member(slot_of(choices, "opus"), "stored"), 0, entry, NULL};
     set_settings(MAP("\"opus\": [" LOGIN "], \"haiku\": [" BIG "]"));
     cJSON *changed = change_models(&opened.place, &change, &refusal);
     CHECK(changed != NULL && cJSON_IsFalse(member(changed, "isChanged")));
@@ -306,13 +330,16 @@ static void a_change_is_refused_while_the_settings_cannot_be_read(void) {
     cJSON *refusal = NULL;
     cJSON *entry = cJSON_Parse(BIG);
     cJSON *seen = cJSON_CreateArray();
-    model_change change = {"opus", seen, 0, entry};
+    model_change change = {"opus", seen, 0, entry, NULL};
     open_scene(&opened, "{ broken", PROVIDERS, 1);
+    cJSON *shown = choices_of(&opened);
+    change.doubt = json_text(shown, "doubt");
     cJSON *changed = change_models(&opened.place, &change, &refusal);
     CHECK(changed == NULL && refusal != NULL && filled_text(json_text(refusal, "message")) != NULL);
     cJSON_Delete(refusal);
     cJSON_Delete(entry);
     cJSON_Delete(seen);
+    cJSON_Delete(shown);
     close_scene(&opened, changed);
 }
 
@@ -325,7 +352,7 @@ static void expect_told_before(const char *stored, int has_own_login, const char
     open_scene(&opened, stored, PROVIDERS, has_own_login);
     cJSON *choices = choices_of(&opened);
     cJSON *chosen = entry == NULL ? NULL : cJSON_Parse(entry);
-    model_change change = {slot, member(slot_of(choices, slot), "stored"), at, chosen};
+    model_change change = {slot, member(slot_of(choices, slot), "stored"), at, chosen, NULL};
     cJSON *after = model_choices_after(&opened.place, &change, &refusal);
     CHECK(after != NULL && refusal == NULL);
     expect_said(model_change_said(choices, after, &is_out_of_memory), expected, stored == NULL ? "nothing" : stored);
@@ -387,6 +414,7 @@ int main(void) {
     the_chain_of_a_slot_names_what_is_gone();
     settings_that_cannot_be_read_are_said_to_be();
     a_choice_that_was_lost_is_said_to_be_and_can_be_made_again();
+    a_change_on_a_page_from_before_a_loss_writes_nothing();
     one_that_is_gone_behind_the_one_that_answers_is_told_too();
     a_choice_is_written_where_the_user_put_it();
     a_change_over_what_the_page_did_not_show_is_not_made();

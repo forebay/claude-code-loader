@@ -11,6 +11,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <sys/stat.h>
 #endif
 
 /** Adds name before the first one that sorts after it; 0 when memory runs out. */
@@ -30,15 +31,24 @@ static int add_name(cJSON *names, const char *name) {
 
 #if defined(_WIN32)
 
-/** path with `\\*` behind it for the system, freed; NULL when memory runs out. */
-static wchar_t *pattern_of(const char *path) {
+/** path with ending behind it for the system, freed; NULL when memory runs out. */
+static wchar_t *wide_path(const char *path, const wchar_t *ending) {
     int size = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
-    wchar_t *pattern = size <= 0 ? NULL : spisor_memory_allocate(((size_t)size + 2) * sizeof *pattern);
-    if (pattern != NULL) {
-        (void)MultiByteToWideChar(CP_UTF8, 0, path, -1, pattern, size);
-        memcpy(pattern + size - 1, L"\\*", 3 * sizeof *pattern);
+    size_t ending_size = wcslen(ending) + 1;
+    wchar_t *wide = size <= 0 ? NULL : spisor_memory_allocate(((size_t)size + ending_size) * sizeof *wide);
+    if (wide != NULL) {
+        (void)MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, size);
+        memcpy(wide + size - 1, ending, ending_size * sizeof *wide);
     }
-    return pattern;
+    return wide;
+}
+
+int is_folder(const char *path, int *is_out_of_memory) {
+    wchar_t *wide = wide_path(path, L"");
+    DWORD attributes = wide == NULL ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(wide);
+    *is_out_of_memory = wide == NULL;
+    spisor_memory_release(wide);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
 static int add_wide_name(cJSON *names, const wchar_t *wide) {
@@ -48,7 +58,7 @@ static int add_wide_name(cJSON *names, const wchar_t *wide) {
 
 static folder_names_state read_names(const char *path, cJSON *names) {
     WIN32_FIND_DATAW found;
-    wchar_t *pattern = pattern_of(path);
+    wchar_t *pattern = wide_path(path, L"\\*");
     HANDLE search = pattern == NULL ? INVALID_HANDLE_VALUE : FindFirstFileW(pattern, &found);
     DWORD error = GetLastError();
     int is_added = 1;
@@ -68,6 +78,12 @@ static folder_names_state read_names(const char *path, cJSON *names) {
 }
 
 #else
+
+int is_folder(const char *path, int *is_out_of_memory) {
+    struct stat found;
+    *is_out_of_memory = 0;
+    return stat(path, &found) == 0 && S_ISDIR(found.st_mode);
+}
 
 static folder_names_state read_names(const char *path, cJSON *names) {
     DIR *folder = opendir(path);

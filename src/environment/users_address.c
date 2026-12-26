@@ -5,6 +5,7 @@
 #include "address_text.h"
 #include "claude.h"
 #include "cli/refusal.h"
+#include "environment/settings_layers.h"
 #include "front_door.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
@@ -105,12 +106,36 @@ static cJSON *address_refusal(const claude_session *session, const char *name, c
     return layer_refusal(name, described, may_be_passed_on_to);
 }
 
+static cJSON *managed_refusal(void) {
+    const char *message = "Your organization sets the address " CLAUDE_LABEL " uses, so " MANAGED_END;
+    return cli_refusal(&message, 1, MANAGED_WAY_OUT);
+}
+
+/** The refusal of address in a `--settings` that may be a word of the prompt; NULL when memory runs out. */
+static cJSON *doubtful_refusal(const char *address) {
+    const char *message[MOST_DESCRIPTION_PARTS + 2] = {"a " CLAUDE_SETTINGS_ARGUMENT
+                                                       " behind -- sets " CLAUDE_ADDRESS_VARIABLE " to "};
+    read_address read;
+    if (!address_read(address, &read)) {
+        return NULL;
+    }
+    describe(&read, message + 1);
+    message[MOST_DESCRIPTION_PARTS + 1] =
+        ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told" NOT_STARTED;
+    return cli_refusal(message, MOST_DESCRIPTION_PARTS + 2,
+                       "put " CLAUDE_SETTINGS_ARGUMENT " before -- and take " CLAUDE_ADDRESS_VARIABLE
+                       " out of it, or leave it out of the prompt");
+}
+
 static int is_layer_left_to_us(const claude_session *session, const cJSON *layer, cJSON **refusal) {
     const char *address = spisor_program_variable(member(layer, "env"), CLAUDE_ADDRESS_VARIABLE);
-    if (address != NULL) {
-        *refusal = address_refusal(session, json_text(layer, "name"), address);
+    if (address == NULL || (is_passed_over(layer) && !is_doubtful_layer(layer))) {
+        return 1;
     }
-    return address == NULL;
+    *refusal = is_managed_layer(layer)    ? managed_refusal()
+               : is_doubtful_layer(layer) ? doubtful_refusal(address)
+                                          : address_refusal(session, json_text(layer, "name"), address);
+    return 0;
 }
 
 int is_address_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal) {

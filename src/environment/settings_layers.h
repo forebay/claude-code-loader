@@ -2,32 +2,51 @@
 #define ENVIRONMENT_SETTINGS_LAYERS_H
 
 #include "cJSON.h"
+#include "claude.h"
 #include "environment/session.h"
 
+/** How a refusal over what an organization manages ends: whoever reads it can change none of it, so it names no change. */
+#define MANAGED_END "cc cannot be used here"
+#define MANAGED_ASK "ask whoever manages this computer"
+#define MANAGED_WAY_OUT "start " CLAUDE_LABEL " with `" CLAUDE_BINARY "`, or " MANAGED_ASK
+
 /**
- * The logins and the `env` of every settings Claude Code started for session reads, the one that wins last: the user's file,
- * the project's two (settings_files.h), each `--settings` argument, a file or JSON itself, and what an organization manages
- * (managed_settings.h). An array of {name, isThere, isPassedOver, hasKeyHelper, env}: `name` is what the user is told
- * it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before it, `env` its
- * variables as the texts Claude Code makes of them, and `isPassedOver` says that Claude Code does not read it, since
- * a later `--settings`, or for the user's part of the registry anything else an organization manages, stands in its place.
- * NULL with *refusal set, naming it, when one that is there cannot be read, since Claude Code reads some that this program
- * does not, and with it NULL when memory runs out.
+ * What every settings Claude Code started for session reads sets, the one that wins last: the user's file, the project's
+ * two (settings_files.h), those of them `--setting-sources` leaves, the last `--settings`, a file or JSON itself, and what
+ * an organization manages (managed_settings.h), its user's part of the registry first and its machine's last. An array of
+ * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, env}, asked with the functions below: `name` is what the
+ * user is told it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before
+ * it, and `env` its variables as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
+ * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out.
  *
- * @implNote Measured with Claude Code 2.1.358 on Linux. A `--settings` is read wherever it stands among the arguments:
- * what a word behind `--` is depends on the arguments before it, and a start refused over one is mended by the user, a
- * token at another address is not. Not read here are the settings an organization hands out from a server or in a
- * configuration profile of macOS.
+ * @implNote Measured with Claude Code 2.1.358 on Linux; the registry, and that a helper is taken from the highest alone that
+ * manages anything, are by its documentation. Not read here are the settings an organization hands out from a server, in a
+ * configuration profile of macOS or by a `policyHelper`, and those WSL takes from Windows.
  */
 cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal);
 
-/** A copy of environment with the logins as Claude Code has them once layers are set over it; NULL when memory runs out. */
+/** Whether an organization manages layer. */
+int is_managed_layer(const cJSON *layer);
+
+/** Whether layer is a `--settings` behind `--` (settings_arguments.h), which counts for nothing but an address. */
+int is_doubtful_layer(const cJSON *layer);
+
+/** Whether Claude Code does not go by layer: a doubtful one, and the user's part of the registry below another policy. */
+int is_passed_over(const cJSON *layer);
+
+/**
+ * A copy of environment with the logins, and the variable that switches bare mode on, as Claude Code has them once layers
+ * are set over it; NULL when memory runs out.
+ */
 cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers);
 
-/** Whether Claude Code gets a key from a helper under layers. */
-int has_key_helper(const cJSON *layers);
+/** Whether Claude Code is in bare mode (own_login.h), by the arguments of session or by settled, environment_with_logins_of. */
+int is_bare_mode(const claude_session *session, const cJSON *settled);
 
-/** The name of the one of layers that has Claude Code left without a token, borrowed from it; NULL for none. */
-const char *token_emptied_by(const cJSON *layers);
+/** Whether Claude Code gets a key from a helper under layers, in bare mode from that of `--settings` alone. */
+int has_key_helper(const cJSON *layers, int is_bare);
+
+/** The one of layers that has Claude Code left without a token, borrowed; NULL for none. */
+const cJSON *token_emptying_layer(const cJSON *layers);
 
 #endif
