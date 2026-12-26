@@ -49,7 +49,7 @@ static cJSON *read_rule(const char *said) {
     char *title = title_of(said, (size_t)(end - said));
     cJSON *rule = cJSON_CreateObject();
     int is_whole = title != NULL && rule != NULL && cJSON_AddStringToObject(rule, "title", title) != NULL &&
-                   add_known_text(rule, "text", *end == '\0' ? NULL : end + 2);
+                   add_optional_text(rule, "text", *end == '\0' ? NULL : end + 2);
     spisor_memory_release(title);
     return whole_or_nothing(rule, is_whole);
 }

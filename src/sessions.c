@@ -53,8 +53,8 @@ static cJSON *read_session(const cJSON *told) {
     int is_whole = session != NULL && add_text_or_null(session, "id", told, "sessionId") &&
                    add_text_or_null(session, "name", told, "name") && add_text_or_null(session, "folder", told, "cwd") &&
                    cJSON_AddBoolToObject(session, "isBackground", is_background) != NULL &&
-                   add_known_text(session, "state", state_of(told)) &&
-                   add_known_text(session, "waitsFor", in_our_words(WAITS, sizeof WAITS / sizeof *WAITS, waits, waits)) &&
+                   add_optional_text(session, "state", state_of(told)) &&
+                   add_optional_text(session, "waitsFor", in_our_words(WAITS, sizeof WAITS / sizeof *WAITS, waits, waits)) &&
                    add_number_or_null(session, "startedAt", told, "startedAt") &&
                    add_new_item(session, "open", words_of("attach", is_background ? json_text(told, "id") : NULL));
     return whole_or_nothing(session, is_whole);
