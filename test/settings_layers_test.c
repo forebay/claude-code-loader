@@ -436,11 +436,10 @@ static void restricted_mode_leaves_the_files_out(void) {
     for (size_t file = 0; file < 3; file++) {
         settings_place address = {FILES[file], GATEWAY};
         expect_started(&(launch){.files = {address}, .arguments = {"--restricted"}}, FILES[file]);
-        expect_gateway(&(launch){.files = {address}, .arguments = {"--setting-sources", "user,project,local", "--restricted"}},
-                       native(FILES[file]));
-        expect_gateway(&(launch){.files = {address}, .arguments = {"--restricted", "--setting-sources=user,project,local"}},
-                       native(FILES[file]));
-        expect_started(&(launch){.files = {address}, .arguments = {"--restricted", "--setting-sources", ""}}, "no file asked for");
+        expect_started(&(launch){.files = {address}, .arguments = {"--setting-sources", "user,project,local", "--restricted"}},
+                       "whichever files are asked for before it");
+        expect_started(&(launch){.files = {address}, .arguments = {"--restricted", "--setting-sources=user,project,local"}},
+                       "or after it");
         expect_started(&(launch){.files = {{FILES[file], "{ broken"}}, .arguments = {"--restricted"}}, "a broken file");
         expect_placeholder(&(launch){.files = {{FILES[file], TOKEN("mine")}}, .arguments = {"--restricted"}}, 1, "a login in it");
         expect_placeholder(&(launch){.files = {{FILES[file], TOKEN("")}}, .arguments = {"--restricted"}}, 1, "an emptied token");
