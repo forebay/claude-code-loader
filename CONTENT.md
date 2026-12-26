@@ -15,7 +15,8 @@ and while no model is chosen, Claude Code runs as it does on its own.
 With `ANTHROPIC_BASE_URL` set, in your environment or in the `env` of one of Claude Code's settings files, `cc` starts
 nothing: what you sign in with there would go to another address, or Claude Code would go past your providers. To go on using
 that address, set `upstream` of `claude-code-proxy` to it, where requests no provider answers go, and take the variable out of
-the settings file. Otherwise unset it.
+the settings file. Otherwise unset it. A settings file `cc` cannot read as JSON stops it too, and the message names the file
+to repair.
 
 ## What goes to Anthropic past your provider
 
