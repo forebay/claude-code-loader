@@ -52,6 +52,7 @@ add_library(claude_objects OBJECT
     src/register.c
     src/said.c
     src/service_refusal.c
+    src/sessions.c
     src/settings_file.c
     src/settled_changes.c
     src/text.c
