@@ -20,6 +20,7 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
     src/entry.c
+    src/environment/address.c
     src/environment/awaited.c
     src/environment/compaction.c
     src/environment/lines.c
@@ -31,6 +32,7 @@ add_library(claude_objects OBJECT
     src/environment/window.c
     src/folder.c
     src/home.c
+    src/own_login.c
     src/register.c
     src/settled_changes.c
     src/text.c

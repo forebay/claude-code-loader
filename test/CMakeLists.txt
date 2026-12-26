@@ -15,7 +15,7 @@ claude_test(entry_test)
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
 
-foreach(environment_part awaited models variables warnings window)
+foreach(environment_part address awaited models variables warnings window)
     claude_test(${environment_part}_test)
 endforeach()
 
