@@ -5,31 +5,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "claude.h"
 #include "environment/compaction.h"
 #include "environment/lines.h"
 #include "environment/window.h"
-#include "spisor/allocation.h"
+#include "front_door.h"
 #include "text.h"
 #include "user_environment.h"
 
 #define SETTING_RECORD "variables"
 
-static const cJSON *proxy_of(const cJSON *standard) {
-    return member(member(standard, "application"), "proxy");
-}
+/** A variable that switches something of Claude Code's off, and whether a user with a login of their own keeps that. */
+typedef struct session_switch {
+    const char *variable;
+    int is_kept_with_own_login;
+} session_switch;
 
 static int add_unless_set(cJSON *environment, const char *name, const char *value) {
     return environment_holds(environment, name) || cJSON_AddStringToObject(environment, name, value) != NULL;
-}
-
-static int add_beside_models(cJSON *environment, const cJSON *variables) {
-    const cJSON *variable;
-    cJSON_ArrayForEach(variable, member(variables, "beside")) {
-        if (!add_unless_set(environment, variable->string, variable->valuestring)) {
-            return 0;
-        }
-    }
-    return 1;
 }
 
 double token_count(const cJSON *environment, const char *name) {
@@ -43,126 +36,109 @@ double token_count(const cJSON *environment, const char *name) {
     return suffix[unit > 1] == '\0' ? strtod(value, NULL) * unit : 0;
 }
 
-static double number(const cJSON *object, const char *name) {
-    const cJSON *value = member(object, name);
-    return cJSON_IsNumber(value) ? value->valuedouble : 0;
-}
-
-static int add_output(cJSON *environment, const cJSON *declared, const smallest_model *smallest) {
-    double output = floor(smallest->window * number(declared, "share"));
+/** Shortens the replies for a window under which Claude Code's own would leave no room; 0 when memory runs out. */
+static int add_output(cJSON *environment, const smallest_model *smallest) {
+    double output = floor(smallest->window * CLAUDE_REPLY_SHARE);
     char tokens[32];
-    if (output < 1 || smallest->window >= number(declared, "below")) {
+    if (output < 1 || smallest->window >= CLAUDE_REPLY_BELOW_WINDOW) {
         return 1;
     }
     if (smallest->output > 0 && smallest->output < output) {
         output = smallest->output;
     }
-    if (output > number(declared, "most")) {
-        output = number(declared, "most");
-    }
     snprintf(tokens, sizeof tokens, "%.0f", output);
-    return add_unless_set(environment, json_text(declared, "variable"), tokens);
+    return add_unless_set(environment, CLAUDE_REPLY_VARIABLE, tokens);
 }
 
-static int warn_of_unusable(cJSON *warnings, const cJSON *standard, const cJSON *declared,
-                            const smallest_model *smallest) {
+static int warn_of_unusable(cJSON *warnings, const smallest_model *smallest) {
     char window[32];
-    const char *parts[6] = {smallest->id, " has a context of ", window, " tokens, too small for ",
-                            json_text(member(standard, "application"), "label"),
+    const char *parts[4] = {smallest->id, " has a context of ", window,
+                            " tokens, too small for " CLAUDE_LABEL
                             ", which will drop most of the conversation at nearly every turn"};
-    if (smallest->window >= number(declared, "usableFrom")) {
+    if (smallest->window >= CLAUDE_SMALLEST_USABLE_WINDOW) {
         return 1;
     }
     snprintf(window, sizeof window, "%.0f", smallest->window);
-    return add_first_line(warnings, parts, 6);
+    return add_first_line(warnings, parts, 4);
 }
 
-static int is_reply_limited(const cJSON *declared, const smallest_model *smallest) {
-    return smallest->window < number(member(declared, "output"), "below");
+static int is_reply_limited(const smallest_model *smallest) {
+    return smallest->window < CLAUDE_REPLY_BELOW_WINDOW;
 }
 
 /**
- * Whether the smallest model holds back something else that answers: a larger one, or one of the application's own, which
+ * Whether the smallest model holds back something else that answers: a larger one, or one of Claude Code's own, which
  * keeps its own context and is held by the reply limit alone.
  */
-static int is_shrinking(const session_facts *facts, const cJSON *declared, const smallest_model *smallest) {
+static int is_shrinking(const session_facts *facts, const smallest_model *smallest) {
     const cJSON *id;
     cJSON_ArrayForEach(id, facts->models->ids) {
-        double window = told_size(&facts->sizes, declared, id->valuestring).window;
-        if ((window > 0 ? window : number(declared, "assumed")) > smallest->window) {
+        double window = told_size(&facts->sizes, id->valuestring).window;
+        if ((window > 0 ? window : CLAUDE_ASSUMED_WINDOW) > smallest->window) {
             return 1;
         }
     }
-    return facts->models->has_own && is_reply_limited(declared, smallest);
+    return facts->models->has_own && is_reply_limited(smallest);
 }
 
 /** Names a model the user never chose that limits what else answers, and where to choose. */
-static int warn_of_unchosen(cJSON *warnings, const session_facts *facts, const cJSON *declared,
-                            const smallest_model *smallest, const char *tokens) {
-    const char *parts[6] = {smallest->id, " sets the limits of this whole session, a context of ", tokens,
-                            is_reply_limited(declared, smallest) ? " tokens and shorter replies" : " tokens",
+static int warn_of_unchosen(cJSON *warnings, const session_facts *facts, const smallest_model *smallest,
+                            const char *tokens) {
+    const char *parts[5] = {smallest->id, " sets the limits of this whole session, a context of ", tokens,
+                            is_reply_limited(smallest) ? " tokens and shorter replies" : " tokens",
                             ", though nobody mapped it, because nothing is mapped and it is the smallest model that "
-                            "answers: to choose, map a tier in ",
-                            facts->map_setting};
-    if (facts->models->fallback != NULL || facts->models->is_open || facts->map_setting == NULL || !is_shrinking(facts, declared, smallest)) {
+                            "answers: to choose, map a tier in " FRONT_DOOR_MODEL_MAP};
+    if (facts->models->fallback != NULL || facts->models->is_open || !is_shrinking(facts, smallest)) {
         return 1;
     }
-    return add_first_line(warnings, parts, 6);
+    return add_first_line(warnings, parts, 5);
 }
 
-static int warn_of_silence(cJSON *warnings, const char *base_url, const cJSON *variables, const char *tokens) {
-    const char *parts[7] = {base_url, json_text(variables, "listing"), " did not list the models, so a context of ",
-                            tokens, " tokens counts for this session: start again, or set ",
-                            json_text(member(variables, "window"), "variable"), " yourself"};
-    return add_line(warnings, parts, 7);
+static int warn_of_silence(cJSON *warnings, const char *address, const char *tokens) {
+    const char *parts[4] = {address, CLAUDE_MODELS_PATH " did not list the models, so a context of ", tokens,
+                            " tokens counts for this session: start again, or set " CLAUDE_WINDOW_VARIABLE " yourself"};
+    return add_line(warnings, parts, 4);
 }
 
 /** Has *smallest be what an awaited provider may offer, with the assumed window, unless a smaller one answers already. */
-static void count_unknown(const session_models *models, const cJSON *declared, smallest_model *smallest) {
-    double assumed = number(declared, "assumed");
-    if (models->assumes && (smallest->id == NULL || smallest->window > assumed)) {
-        *smallest = (smallest_model){models->awaited, assumed, 0};
+static void count_unknown(const session_models *models, smallest_model *smallest) {
+    if (models->assumes && (smallest->id == NULL || smallest->window > CLAUDE_ASSUMED_WINDOW)) {
+        *smallest = (smallest_model){models->awaited, CLAUDE_ASSUMED_WINDOW, 0};
     }
 }
 
 /** Hands the window of the smallest mapped model and says when it cannot be used. */
-static int add_found_window(cJSON *environment, const cJSON *standard, const session_facts *facts,
-                            smallest_model *smallest, cJSON *warnings) {
-    const cJSON *variables = member(proxy_of(standard), "modelVariables");
-    const cJSON *declared = member(variables, "window");
+static int add_found_window(cJSON *environment, const session_facts *facts, smallest_model *smallest, cJSON *warnings) {
     char tokens[32];
-    if (!smallest_window(&facts->sizes, declared, facts->models->ids, smallest, warnings)) {
+    if (!smallest_window(&facts->sizes, facts->models->ids, smallest, warnings)) {
         return 0;
     }
-    count_unknown(facts->models, declared, smallest);
+    count_unknown(facts->models, smallest);
     if (smallest->id == NULL) {
         return 1;
     }
     snprintf(tokens, sizeof tokens, "%.0f", smallest->window);
-    return (facts->sizes.listing != NULL || warn_of_silence(warnings, facts->base_url, variables, tokens)) &&
-           add_unless_set(environment, json_text(declared, "variable"), tokens) &&
-           warn_of_unchosen(warnings, facts, declared, smallest, tokens) &&
-           warn_of_unusable(warnings, standard, declared, smallest);
+    return (facts->sizes.listing != NULL || warn_of_silence(warnings, facts->address, tokens)) &&
+           add_unless_set(environment, CLAUDE_WINDOW_VARIABLE, tokens) &&
+           warn_of_unchosen(warnings, facts, smallest, tokens) && warn_of_unusable(warnings, smallest);
 }
 
 /**
- * @implNote The variable for the reply holds for every model the application asks for, its own on the user's login too, so it
+ * @implNote The variable for the reply holds for every model Claude Code asks for, its own on the user's login too, so it
  * is not handed where that login answers: the front door lowers the reply for whoever has a small model there.
  */
-static int add_limits(cJSON *environment, const cJSON *standard, const session_facts *facts, cJSON *warnings) {
-    const cJSON *declared = member(member(proxy_of(standard), "modelVariables"), "window");
-    const char *name = json_text(declared, "variable");
+static int add_limits(cJSON *environment, const session_facts *facts, cJSON *warnings) {
     smallest_model smallest = {NULL, 0, 0};
-    if (name == NULL || facts->base_url == NULL) {
+    if (facts->address == NULL) {
         return 1;
     }
-    if (environment_holds(environment, name)) {
-        smallest.window = token_count(environment, name);
-    } else if (!add_found_window(environment, standard, facts, &smallest, warnings)) {
+    if (environment_holds(environment, CLAUDE_WINDOW_VARIABLE)) {
+        smallest.window = token_count(environment, CLAUDE_WINDOW_VARIABLE);
+    } else if (!add_found_window(environment, facts, &smallest, warnings)) {
         return 0;
     }
-    return (cJSON_GetArraySize(facts->models->own_login) > 0 || add_output(environment, member(declared, "output"), &smallest)) &&
-           add_compaction(environment, standard, facts, warnings);
+    return (cJSON_GetArraySize(facts->models->own_login) > 0 || add_output(environment, &smallest)) &&
+           add_compaction(environment, facts, warnings);
 }
 
 static int warn_of_setting(cJSON *warnings, const char *name) {
@@ -170,46 +146,35 @@ static int warn_of_setting(cJSON *warnings, const char *name) {
     return add_line(warnings, parts, 3);
 }
 
-static int is_named_in(const cJSON *names, const char *name) {
-    const cJSON *each;
-    cJSON_ArrayForEach(each, names) {
-        if (cJSON_IsString(each) && strcmp(each->valuestring, name) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/** Whether the variable is set for a user whose settings do not name it. */
-static int is_set_by_default(const cJSON *declared, const char *name, const session_facts *facts) {
-    return cJSON_IsTrue(member(declared, "default")) &&
-           (facts->is_handed_placeholder || !is_named_in(member(declared, "onlyWithPlaceholder"), name));
-}
-
-static int add_switched(cJSON *environment, const cJSON *declared, const session_facts *facts, cJSON *warnings) {
-    const cJSON *variable;
-    cJSON_ArrayForEach(variable, member(declared, "variables")) {
-        const cJSON *chosen = member(member(facts->settings, SETTING_RECORD), variable->string);
-        if (chosen != NULL && !cJSON_IsBool(chosen) && !warn_of_setting(warnings, variable->string)) {
+/**
+ * Adds the variables that switch something of Claude Code's off, each unless its setting says otherwise.
+ *
+ * @implNote Any value switches it off, "0" too, so a switch the user turned back is left out.
+ */
+static int add_switches(cJSON *environment, const session_facts *facts, cJSON *warnings) {
+    static const session_switch SWITCHES[] = {CLAUDE_SESSION_SWITCHES};
+    for (size_t index = 0; index < sizeof SWITCHES / sizeof *SWITCHES; index++) {
+        const char *name = SWITCHES[index].variable;
+        const cJSON *chosen = member(member(facts->settings, SETTING_RECORD), name);
+        if (chosen != NULL && !cJSON_IsBool(chosen) && !warn_of_setting(warnings, name)) {
             return 0;
         }
-        int is_on = cJSON_IsBool(chosen) ? cJSON_IsTrue(chosen) : is_set_by_default(declared, variable->string, facts);
-        if (is_on && !add_unless_set(environment, variable->string, variable->valuestring)) {
+        int is_on = cJSON_IsBool(chosen) ? cJSON_IsTrue(chosen)
+                                         : facts->is_handed_placeholder || !SWITCHES[index].is_kept_with_own_login;
+        if (is_on && !add_unless_set(environment, name, "1")) {
             return 0;
         }
     }
     return 1;
 }
 
-int add_session_variables(cJSON *environment, const cJSON *standard, const session_facts *facts, cJSON *warnings) {
-    const cJSON *proxy = proxy_of(standard);
+int add_session_variables(cJSON *environment, const session_facts *facts, cJSON *warnings) {
     int is_mapped = cJSON_GetArraySize(facts->models->ids) > 0 || facts->models->is_open;
-    if (is_mapped && !add_beside_models(environment, member(proxy, "modelVariables"))) {
+    if (is_mapped && !add_unless_set(environment, CLAUDE_START_TIER_VARIABLE, CLAUDE_START_TIER)) {
         return 0;
     }
     if (!facts->has_provider) {
         return 1;
     }
-    return (!is_mapped || add_limits(environment, standard, facts, warnings)) &&
-           add_switched(environment, member(proxy, "sessionVariables"), facts, warnings);
+    return (!is_mapped || add_limits(environment, facts, warnings)) && add_switches(environment, facts, warnings);
 }
