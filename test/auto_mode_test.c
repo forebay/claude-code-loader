@@ -1,13 +1,19 @@
 #include "asking.h"
 #include "auto_mode.h"
 
+#define MODEL_SCENE_FOLDER "auto-mode-check"
+#include "model_scene.h"
+
 /** @file The rules of auto mode as Claude Code 2.1.358 told them, two of each kind, and who answers its check. */
 
-#define OWN "[{\"ownLogin\":true}]"
-#define PEAR "[{\"provider\":\"orchard\",\"model\":\"pear-1\",\"name\":\"Pear\"}]"
-#define PLUM "[{\"provider\":\"orchard\",\"model\":\"plum-1\"}]"
-#define LOGIN "{\"answeredBy\":\"login\",\"model\":null,\"name\":null,\"offersLogin\":false}"
-#define BY_PEAR(offers) "{\"answeredBy\":\"model\",\"model\":\"pear-1\",\"name\":\"Pear\",\"offersLogin\":" offers "}"
+#define NOT_NAMED "\"model\":null,\"name\":null,\"offer\":null}"
+#define BY_LOGIN "{\"answeredBy\":\"login\"," NOT_NAMED
+#define BY_NOBODY "{\"answeredBy\":\"nobody\"," NOT_NAMED
+#define BY_BIG(offer) "{\"answeredBy\":\"model\",\"model\":\"big\",\"name\":\"Big One\",\"offer\":" offer "}"
+#define OFFER                                                                                                         \
+    "\"In auto mode Claude Code has Sonnet check what it is about to do, and Big One answers for Sonnet now. You can give "  \
+    "Sonnet to your Claude login: parts of the conversation then go to Anthropic. If you do not, Claude Code may ask you "   \
+    "each time instead.\""
 
 static void expect_title(const cJSON *rules, const char *kind, int index, const char *title, const char *text_start) {
     const cJSON *rule = cJSON_GetArrayItem(member(rules, kind), index);
@@ -43,32 +49,31 @@ static void the_rules_have_a_title_each(void) {
     close_page(&page);
 }
 
-static void expect_check(const char *map, const char *expected) {
-    cJSON *json = map == NULL ? NULL : cJSON_Parse(map);
-    CHECK(map == NULL || json != NULL);
-    cJSON *check = auto_mode_check(json);
-    expect_json(check, expected, map == NULL ? "no map" : map);
+static void expect_check(const char *stored, int has_own_login, const char *expected) {
+    scene opened;
+    open_scene(&opened, stored, PROVIDERS, has_own_login);
+    cJSON *choices = choices_of(&opened);
+    cJSON *check = auto_mode_check(choices, has_own_login);
+    expect_json(check, expected, stored == NULL ? "nothing chosen" : stored);
     cJSON_Delete(check);
-    cJSON_Delete(json);
+    close_scene(&opened, choices);
 }
 
-static void who_answers_the_check_follows_the_map(void) {
-    expect_check(NULL, LOGIN);
-    expect_check("{}", LOGIN);
-    expect_check("[]", LOGIN);
-    expect_check("{\"opus\":" PEAR "}", BY_PEAR("true"));
-    expect_check("{\"opus\":" PEAR ",\"sonnet\":[]}", BY_PEAR("true"));
-    expect_check("{\"opus\":" PEAR ",\"sonnet\":" OWN "}", LOGIN);
-    expect_check("{\"opus\":" PLUM ",\"Sonnet\":" PEAR "}", BY_PEAR("false"));
-    expect_check("{\"opus\":" PLUM ",\"default\":" PEAR "}", BY_PEAR("true"));
-    expect_check("{\"opus\":" PLUM ",\"default\":" OWN "}", LOGIN);
-    expect_check("{\"opus\":" OWN "}", LOGIN);
-    expect_check("{\"opus\":" OWN ",\"haiku\":" PEAR "}", BY_PEAR("true"));
-    expect_check("{\"opus\":\"pear-1\"}", LOGIN);
+static void who_answers_the_check_is_who_answers_sonnet(void) {
+    expect_check(NULL, 1, BY_LOGIN);
+    expect_check(NULL, 0, BY_NOBODY);
+    expect_check(MAP("\"opus\": [" LOGIN "], \"haiku\": [" BIG "]"), 1, BY_LOGIN);
+    expect_check(MAP("\"opus\": [" BIG "]"), 1, BY_BIG(OFFER));
+    expect_check(MAP("\"opus\": [" BIG "]"), 0, BY_BIG("null"));
+    expect_check(MAP("\"opus\": [" SMALL "], \"sonnet\": [" BIG "]"), 1, BY_BIG("null"));
+    expect_check(MAP("\"opus\": [" BIG "], \"sonnet\": [" LOGIN "]"), 1, BY_LOGIN);
 }
 
 int main(void) {
+    cJSON *declared = declare_defaults();
     the_rules_have_a_title_each();
-    who_answers_the_check_follows_the_map();
+    who_answers_the_check_is_who_answers_sonnet();
+    spisor_value_release(&defaults);
+    cJSON_Delete(declared);
     return check_summary("auto_mode_test");
 }
