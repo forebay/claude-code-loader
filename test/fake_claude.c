@@ -1,0 +1,109 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#else
+#include <time.h>
+#include <unistd.h>
+#endif
+
+/**
+ * @file A stand-in for Claude Code that answers a command as the files in the folder FAKE_CLAUDE_FOLDER say, called
+ * after its words with a dash between, such as `auth-status`: `<name>.out` and `<name>.err` are what it says, `<name>.code` its exit
+ * code and `<name>.hang` has it write `<name>.started` and stay. Each call is a line of `calls`.
+ */
+
+#define LONGEST_STAY_SECONDS 60
+#define LONGEST_PATH 4096
+
+static void path_of(char *path, const char *name, const char *ending) {
+    const char *folder = getenv("FAKE_CLAUDE_FOLDER");
+    snprintf(path, LONGEST_PATH, "%s/%s%s", folder == NULL ? "." : folder, name, ending);
+}
+
+static FILE *open_answer(const char *name, const char *ending, const char *mode) {
+    char path[LONGEST_PATH];
+    path_of(path, name, ending);
+    return fopen(path, mode);
+}
+
+static void copy_to(const char *name, const char *ending, FILE *to) {
+    char bytes[4096];
+    size_t read;
+    FILE *from = open_answer(name, ending, "rb");
+    while (from != NULL && (read = fread(bytes, 1, sizeof bytes, from)) > 0) {
+        fwrite(bytes, 1, read, to);
+    }
+    if (from != NULL) {
+        fclose(from);
+    }
+}
+
+static void stay_when_told(const char *name) {
+    FILE *told = open_answer(name, ".hang", "rb");
+    if (told == NULL) {
+        return;
+    }
+    fclose(told);
+    FILE *started = open_answer(name, ".started", "wb");
+    if (started != NULL) {
+        fclose(started);
+    }
+#if defined(_WIN32)
+    Sleep(LONGEST_STAY_SECONDS * 1000);
+#else
+    sleep(LONGEST_STAY_SECONDS);
+#endif
+}
+
+static int exit_code_of(const char *name) {
+    int code = 0;
+    FILE *file = open_answer(name, ".code", "rb");
+    if (file != NULL) {
+        code = fscanf(file, "%d", &code) == 1 ? code : 0;
+        fclose(file);
+    }
+    return code;
+}
+
+static void record_call(int count, char **arguments) {
+    FILE *calls = open_answer("calls", "", "ab");
+    for (int index = 1; calls != NULL && index < count; index++) {
+        fprintf(calls, "%s%s", index == 1 ? "" : " ", arguments[index]);
+    }
+    if (calls != NULL) {
+        fputc('\n', calls);
+        fclose(calls);
+    }
+}
+
+/** The words before the first option, or the first option alone without its dashes. */
+static void name_call(char *name, size_t size, int count, char **arguments) {
+    size_t length = 0;
+    name[0] = '\0';
+    for (int index = 1; index < count && length < size; index++) {
+        if (arguments[index][0] == '-' && index > 1) {
+            return;
+        }
+        const char *word = arguments[index] + strspn(arguments[index], "-");
+        length += (size_t)snprintf(name + length, size - length, "%s%s", length == 0 ? "" : "-", word);
+    }
+}
+
+int main(int count, char **arguments) {
+    char name[256];
+#if defined(_WIN32)
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
+    name_call(name, sizeof name, count, arguments);
+    record_call(count, arguments);
+    stay_when_told(name);
+    copy_to(name, ".out", stdout);
+    copy_to(name, ".err", stderr);
+    return exit_code_of(name);
+}
