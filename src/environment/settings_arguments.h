@@ -13,23 +13,28 @@ typedef enum settings_source {
 
 /** What the arguments of a launch say of its settings, borrowed from them. */
 typedef struct settings_arguments {
-    /** What the last `--settings` before `--` gives, NULL for none. */
+    /** What the last `--settings` gives, NULL for none. */
     const char *settings;
-    /** The same behind `--`, which is a word of the prompt, or an option after one whose value is `--`. */
-    const char *settings_behind;
     /** The files `--setting-sources` leaves, as settings_source has them. */
     int sources;
-    /** Whether `--bare` is among them. */
     int is_bare;
+    /** Where the options end, at a `--` or behind the last argument. */
+    size_t end;
+    /** Whether an option this program does not know stands before another, which may be its value. */
+    int is_unsure;
 } settings_arguments;
 
 /**
  * Reads the count arguments that follow `cc`.
  *
- * @implNote Measured with Claude Code 2.1.358: the last of either option counts alone, its value may stand in the same word
- * behind a `=` and is the next word whatever that is, and a name `--setting-sources` does not know ends Claude Code. What
- * options besides these two take a value is not known here, so one of theirs that reads as an option is taken for it.
+ * @implNote Measured with Claude Code 2.1.358: the last of either option counts alone, the value of one stands in the same
+ * word behind a `=` or is the next word whatever that is, `--` included, and a name `--setting-sources` does not know ends
+ * Claude Code. `--bare` alone counts wherever it stands before the end, also as the value of another option. When it is
+ * unsure what is an option, every source is left, so that no address goes unseen.
  */
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count);
+
+/** What the argument at `at` gives to `--settings` if it is an option, NULL for another. */
+const char *settings_given_at(const char *const *arguments, size_t count, size_t at);
 
 #endif
