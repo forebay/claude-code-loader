@@ -18,6 +18,9 @@ cJSON *said_last_json(const cli_quiet_answer *answer, const char *words, cJSON *
 /** Why the command called `words` failed: the last line it wrote on standard error, else its exit code. */
 cJSON *said_failure(const cli_quiet_answer *answer, const char *words);
 
+/** value when it is an array, so its items can be gone through, else NULL. */
+const cJSON *items_of(const cJSON *value);
+
 /** `value`, freed when it is not whole; then NULL, as after memory ran out. */
 cJSON *whole_or_nothing(cJSON *value, int is_whole);
 

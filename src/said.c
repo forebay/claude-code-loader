@@ -80,6 +80,10 @@ cJSON *said_last_json(const cli_quiet_answer *answer, const char *words, cJSON *
     return value;
 }
 
+const cJSON *items_of(const cJSON *value) {
+    return cJSON_IsArray(value) ? value : NULL;
+}
+
 cJSON *whole_or_nothing(cJSON *value, int is_whole) {
     if (is_whole) {
         return value;
