@@ -15,7 +15,7 @@ typedef enum settings_source {
 typedef struct settings_arguments {
     /** What the last `--settings` gives, NULL for none. */
     const char *settings;
-    /** The files `--setting-sources` leaves, as settings_source has them. */
+    /** The files `--setting-sources` and `--restricted` leave, as settings_source has them. */
     int sources;
     int is_bare;
     /** Where the options end, at a `--` or behind the last argument. */
@@ -29,8 +29,9 @@ typedef struct settings_arguments {
  *
  * @implNote Measured with Claude Code 2.1.358: the last of either option counts alone, the value of one stands in the same
  * word behind a `=` or is the next word whatever that is, `--` included, and a name `--setting-sources` does not know ends
- * Claude Code. `--bare` alone counts wherever it stands before the end, also as the value of another option. When it is
- * unsure what is an option, every source is left, so that no address goes unseen.
+ * Claude Code. `--bare` alone counts wherever it stands before the end, also as the value of another option. `--restricted`
+ * leaves none of the files. Whether it does so beside a `--setting-sources` that names some was not measured, so those stay.
+ * When it is unsure what is an option, every source is left. Either way no address goes unseen.
  */
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count);
 

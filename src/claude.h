@@ -77,6 +77,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_SOURCES_ARGUMENT "--setting-sources"
 /** Started so, or with the variable switched on, Claude Code goes by no account and no login but a key and a token. */
 #define CLAUDE_BARE_ARGUMENT "--bare"
+/** Has Claude Code go by none of the user's and the project's settings files. */
+#define CLAUDE_RESTRICTED_ARGUMENT "--restricted"
 #define CLAUDE_BARE_VARIABLE "CLAUDE_CODE_SIMPLE"
 
 /**
