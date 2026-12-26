@@ -5,6 +5,7 @@
 #include "claude.h"
 #include "download/fetch.h"
 #include "spisor/allocation.h"
+#include "stoppable_fetch.h"
 #include "text.h"
 
 #define ANSWER_BYTE_LIMIT (8u * 1024u * 1024u)
@@ -26,7 +27,7 @@ static cJSON *answered_json(const char *const *parts, size_t count, unsigned dea
     request.deadline_milliseconds = deadline_milliseconds;
     request.limited = 1;
     request.byte_limit = ANSWER_BYTE_LIMIT;
-    download_fetch_into_memory(&request, &answer);
+    fetch_until_stopped(&request, &answer);
     if (answer.outcome == DOWNLOAD_RECEIVED && answer.body != NULL) {
         json = cJSON_ParseWithLength((const char *)answer.body, (size_t)answer.bytes);
     }
