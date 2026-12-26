@@ -1,4 +1,5 @@
 #include "allocation_failure.h"
+#include "application.h"
 #include "asking.h"
 #include "auto_mode.h"
 #include "login.h"
@@ -12,10 +13,12 @@
 
 /** @file Memory running out at each allocation of what reads for the pages: no answer, no refusal and nothing kept. */
 
+/** Something that answers; `prepare`, NULL for none, sets its files up before each try. */
 typedef struct reading {
     const char *label;
     cJSON *(*read)(const claude_place *place, char *said, cJSON **refusal);
     char *said;
+    void (*prepare)(const claude_place *place);
 } reading;
 
 static cJSON *read_with(const claude_question *question, const claude_place *place, char *said, cJSON **refusal) {
@@ -52,8 +55,35 @@ static cJSON *read_seen(const claude_place *place, char *said, cJSON **refusal) 
     return sessions_seen(place->directory);
 }
 
+static cJSON *read_application(const claude_place *place, char *said, cJSON **refusal) {
+    (void)said;
+    (void)refusal;
+    return application_state(NULL, NULL, place->environment);
+}
+
+#define SETTINGS_BEFORE "{\"model\":\"opus\",\"kept\":[1]}"
+#define SETTINGS_AFTER "{\"model\":\"haiku\",\"kept\":[1]}"
+
+static void write_settings(const claude_place *place) {
+    write_text(place->directory, "settings.json", SETTINGS_BEFORE);
+}
+
+static cJSON *change_model(const claude_place *place, char *said, cJSON **refusal) {
+    (void)said;
+    cJSON *answer = change_start_setting(place->environment, START_MODEL, "opus", "haiku", refusal);
+    spisor_memory_suspend_failures(1);
+    char *text = read_text(place->directory, "settings.json");
+    CHECK(text != NULL && strcmp(text, answer == NULL && strcmp(text, SETTINGS_BEFORE) == 0 ? SETTINGS_BEFORE : SETTINGS_AFTER) == 0);
+    spisor_memory_release(text);
+    spisor_memory_suspend_failures(0);
+    return answer;
+}
+
 /** Reads a copy of what was said, since a reader may cut it, with the given allocation failing; 0 once none failed. */
 static int read_failing(const reading *reading, const claude_place *place, allocation_failure_mode mode, uint64_t attempt) {
+    if (reading->prepare != NULL) {
+        reading->prepare(place);
+    }
     char *said = spisor_memory_duplicate_text(reading->said);
     int64_t blocks = spisor_memory_live_blocks();
     cJSON *refusal = NULL;
@@ -94,7 +124,9 @@ static void every_reader_answers_whole_or_not(allocation_failure_mode mode) {
                           {"auto mode", read_auto_mode, read_text(RECORDED_FOLDER, "auto-mode-config-two-of-each.json")},
                           {"servers", read_servers, spisor_memory_duplicate_text("")},
                           {"start", read_start, spisor_memory_duplicate_text("")},
-                          {"seen", read_seen, spisor_memory_duplicate_text("")}};
+                          {"seen", read_seen, spisor_memory_duplicate_text("")},
+                          {"change of a setting", change_model, spisor_memory_duplicate_text(""), write_settings},
+                          {"application", read_application, spisor_memory_duplicate_text("")}};
     for (size_t index = 0; index < sizeof readings / sizeof *readings; index++) {
         int failures = check_failures;
         uint64_t attempt = 1;
@@ -108,8 +140,172 @@ static void every_reader_answers_whole_or_not(allocation_failure_mode mode) {
     close_page(&page);
 }
 
+#define RECORD_BEFORE "[{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]"
+#define RECORD_AFTER                                                                                                   \
+    "[{\"id\":\"b\",\"folder\":\"/two\",\"seenAt\":2,\"model\":null,\"title\":null},"                                        \
+    "{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]"
+
+/** Expects the record of folder to be whole, as before a session or with it, and with it once no allocation failed. */
+static void expect_record(const char *folder, int has_failed, uint64_t attempt) {
+    char *record = read_text(folder, "sessions.json");
+    if (record == NULL || (strcmp(record, RECORD_AFTER) != 0 && (!has_failed || strcmp(record, RECORD_BEFORE) != 0))) {
+        fprintf(stderr, "a session, failing allocation %llu: the record is %s\n", (unsigned long long)attempt,
+                record == NULL ? "gone" : record);
+        check_failures++;
+    }
+    spisor_memory_release(record);
+}
+
+static void a_record_is_written_whole_or_left(allocation_failure_mode mode) {
+    char *folder = new_folder("memory-record");
+    cJSON *told = cJSON_Parse("{\"session_id\":\"b\",\"cwd\":\"/two\"}");
+    int has_failed = 1;
+    for (uint64_t attempt = 1; has_failed && check_failures < 5; attempt++) {
+        write_text(folder, "sessions.json", RECORD_BEFORE);
+        int64_t blocks = spisor_memory_live_blocks();
+        fail_allocation(mode, attempt);
+        see_session(folder, told, 2);
+        has_failed = spisor_memory_failed();
+        spisor_memory_fail_at(0);
+        CHECK(spisor_memory_live_blocks() == blocks);
+        expect_record(folder, has_failed, attempt);
+    }
+    cJSON_Delete(told);
+    spisor_memory_release(folder);
+}
+
+/** Runs the vendor's command with the given allocation failing, and expects it to say truly whether it ran; 0 once none failed. */
+static int run_failing(const asking_page *page, const cJSON *command, allocation_failure_mode mode, uint64_t attempt) {
+    int64_t blocks = spisor_memory_live_blocks();
+    int exit_code = -1;
+    cJSON *refusal = NULL;
+    fail_allocation(mode, attempt);
+    int is_run = run_application_command(command, "claude update", page->environment, &exit_code, &refusal);
+    int has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    CHECK(is_run || has_failed);
+    CHECK(has_file(page->folder, "calls") == is_run);
+    CHECK(is_run ? exit_code == 0 && refusal == NULL : exit_code == -1);
+    if (is_run) {
+        remove_text(page->folder, "calls");
+    }
+    cJSON_Delete(refusal);
+    CHECK(spisor_memory_live_blocks() == blocks);
+    return has_failed;
+}
+
+static void a_command_says_truly_whether_it_ran(allocation_failure_mode mode) {
+    asking_page page;
+    open_page(&page, "memory-command");
+    cJSON *version = cJSON_Parse("{\"version\":\"2.1.99\",\"isSupported\":false}");
+    cJSON *state = application_state(FAKE_CLAUDE_PATH, version, page.environment);
+    uint64_t attempt = 1;
+    while (check_failures < 5 && run_failing(&page, member(state, "command"), mode, attempt)) {
+        attempt++;
+    }
+    CHECK(attempt > 1);
+    cJSON_Delete(state);
+    cJSON_Delete(version);
+    close_page(&page);
+}
+
+/** How the asker's own thread fails, which cannot be armed from another. */
+typedef struct thread_failure {
+    allocation_failure_mode mode;
+    uint64_t attempt;
+    int has_failed;
+} thread_failure;
+
+static cJSON *read_failing_on_its_thread(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    thread_failure *failure = place->context;
+    fail_allocation(failure->mode, failure->attempt);
+    cJSON *value = CLAUDE_VERSION_QUESTION.read(place, said, refusal);
+    failure->has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    return value;
+}
+
+/** Asks with the given allocation failing on the thread that asks; 0 once none failed. */
+static int ask_failing(const claude_place *place, allocation_failure_mode mode, uint64_t attempt) {
+    int64_t blocks = spisor_memory_live_blocks();
+    claude_answer answer = {.state = CLAUDE_NOT_ASKED};
+    fail_allocation(mode, attempt);
+    claude_asker *asker = claude_open_asker(place, &CLAUDE_VERSION_QUESTION);
+    CHECK(asker == NULL || claude_ask(asker, NULL));
+    int has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    if (asker != NULL) {
+        answer = settled(asker);
+        CHECK(has_failed ? answer.state == CLAUDE_FAILED && answer.refusal == NULL : answer.state == CLAUDE_ANSWERED);
+    }
+    CHECK(has_failed || asker != NULL);
+    claude_free_answer(&answer);
+    claude_close_asker(asker);
+    CHECK(spisor_memory_live_blocks() == blocks);
+    return has_failed;
+}
+
+/** Looks at an answer that is there with the given allocation failing; 0 once none failed. */
+static int look_failing(claude_asker *asker, allocation_failure_mode mode, uint64_t attempt) {
+    claude_answer answer;
+    int64_t blocks = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    int is_whole = claude_look(asker, &answer);
+    int has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    CHECK(is_whole != has_failed);
+    if (is_whole) {
+        claude_free_answer(&answer);
+    }
+    CHECK(spisor_memory_live_blocks() == blocks);
+    return has_failed;
+}
+
+static void a_question_ends_without_memory(allocation_failure_mode mode) {
+    asking_page page;
+    open_page(&page, "memory-ask");
+    write_text(page.folder, "version.out", "2.1.358 (Claude Code)\n");
+    uint64_t attempt = 1;
+    while (check_failures < 5 && ask_failing(&page.place, mode, attempt)) {
+        attempt++;
+    }
+    CHECK(attempt > 1);
+    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    CHECK(claude_ask(asker, NULL));
+    claude_answer answer = settled(asker);
+    claude_free_answer(&answer);
+    for (attempt = 1; check_failures < 5 && look_failing(asker, mode, attempt); attempt++) {
+    }
+    CHECK(attempt > 1);
+    claude_close_asker(asker);
+    close_page(&page);
+}
+
+static void an_answer_read_without_memory_is_a_failure(allocation_failure_mode mode) {
+    asking_page page;
+    claude_question question = CLAUDE_VERSION_QUESTION;
+    thread_failure failure = {mode, 1, 1};
+    question.read = read_failing_on_its_thread;
+    open_page(&page, "memory-read");
+    write_text(page.folder, "version.out", "2.1.358 (Claude Code)\n");
+    page.place.context = &failure;
+    for (; failure.has_failed && check_failures < 5; failure.attempt++) {
+        int64_t blocks = spisor_memory_live_blocks();
+        claude_answer answer = answer_to(&page, &question, NULL);
+        CHECK(failure.has_failed ? answer.state == CLAUDE_FAILED && answer.refusal == NULL : answer.state == CLAUDE_ANSWERED);
+        claude_free_answer(&answer);
+        CHECK(spisor_memory_live_blocks() == blocks);
+    }
+    CHECK(failure.attempt > 2);
+    close_page(&page);
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
     in_every_failure_mode(every_reader_answers_whole_or_not);
+    in_every_failure_mode(a_record_is_written_whole_or_left);
+    in_every_failure_mode(a_command_says_truly_whether_it_ran);
+    in_every_failure_mode(a_question_ends_without_memory);
+    in_every_failure_mode(an_answer_read_without_memory_is_a_failure);
     return check_summary("out_of_memory_test");
 }
