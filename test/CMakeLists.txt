@@ -27,6 +27,9 @@ function(claude_front_door_test name)
 endfunction()
 
 claude_front_door_test(tiers_test)
+claude_front_door_test(environment_test)
+target_compile_definitions(environment_test PRIVATE
+    RECORDED_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/environments.json")
 
 spisor_add_host_proof(NAME register_test SOURCES register_test.c)
 target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
