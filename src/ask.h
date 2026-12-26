@@ -13,7 +13,8 @@
  */
 
 /**
- * Where every command runs: Claude Code's absolute path, the user's environment and the folder the user is in. `changed`
+ * Where every command runs: Claude Code's absolute path, the user's environment as users_own_environment answers it
+ * (environment/own_environment.h), which a `cc` around this one has not changed, and the folder the user is in. `changed`
  * is told, with `context` and always on another thread than the one that asks, that an asker has something new; it must not
  * wait for that thread, and may be told until the asker is closed.
  */
