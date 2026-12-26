@@ -4,6 +4,7 @@
 #include "cli/words.h"
 #include "hook.h"
 #include "hook_events.h"
+#include "loader_id.h"
 #include "program/program.h"
 #include "register.h"
 #include "spisor/json_allocation.h"
@@ -24,7 +25,7 @@ static int answer_install(spisor_program *program) {
 }
 
 static int run(int count, char **arguments) {
-    static const cli_program SPEAKER = {"claude-code-loader", NULL, NULL};
+    static const cli_program SPEAKER = {LOADER_ID, NULL, NULL};
     spisor_program *program = NULL;
     cJSON *refusal = NULL;
     cli_speak_for(&SPEAKER);
@@ -36,7 +37,7 @@ static int run(int count, char **arguments) {
         return cli_refuse(refusal);
     }
     int code = spisor_program_is_registering(program) ? answer_install(program)
-                                                      : cli_misuse("claude-code-loader has no such word");
+                                                      : cli_misuse(LOADER_ID " has no such word");
     spisor_program_close(program);
     return code;
 }

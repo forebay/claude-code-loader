@@ -13,6 +13,9 @@ endfunction()
 claude_test(find_claude_test)
 claude_test(entry_test)
 claude_test(hook_input_test)
+claude_test(hook_limit_test)
+target_compile_definitions(hook_limit_test PRIVATE SELF_PATH="$<TARGET_FILE:hook_limit_test>" FAKE_CLAUDE_PATH=""
+    RECORDED_FOLDER="")
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
 
