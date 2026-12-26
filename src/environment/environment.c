@@ -6,6 +6,7 @@
 #include "environment/listing.h"
 #include "environment/no_front_door.h"
 #include "environment/other_service.h"
+#include "environment/own_proxy.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
 #include "environment/settings_layers.h"
@@ -129,10 +130,10 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
     }
     cJSON *layers = claude_settings_layers(session, refusal);
     int may_start = layers != NULL && is_address_left_to_us(session, layers, refusal) &&
-                    is_service_left_to_us(session, layers, refusal);
+                    is_service_left_to_us(session, layers, refusal) && is_proxy_passed_by(session, layers, refusal);
     cJSON *environment = may_start ? with_front_door(session, layers, models, refusal) : NULL;
     cJSON_Delete(layers);
-    if (environment != NULL && !add_session(session, models, environment)) {
+    if (environment != NULL && !(pass_proxy_by(environment) && add_session(session, models, environment))) {
         cJSON_Delete(environment);
         return NULL;
     }

@@ -5,6 +5,7 @@
 #include "claude.h"
 #include "environment/environment.h"
 #include "environment/sizes.h"
+#include "front_door.h"
 #include "http_fixture.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
@@ -139,6 +140,8 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     write_home(home, member(recorded, "files"));
     CHECK(spisor_program_set_variable(users, CLAUDE_HOME_VARIABLE, home) && spisor_program_set_variable(expected, CLAUDE_HOME_VARIABLE, home));
     CHECK(spisor_program_set_variable(expected, CLAUDE_ADDRESS_VARIABLE, door.asked_address));
+    CHECK(spisor_program_set_variable(expected, "NO_PROXY", FRONT_DOOR_HOST) &&
+          spisor_program_set_variable(expected, "no_proxy", FRONT_DOOR_HOST));
     cJSON_ArrayForEach(change, changes) {
         cJSON_DeleteItemFromObjectCaseSensitive(expected, change->string);
     }
