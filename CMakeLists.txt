@@ -67,6 +67,7 @@ add_library(claude_objects OBJECT
     src/settings_edit.c
     src/settings_file.c
     src/settled_changes.c
+    src/settled_login.c
     src/start_settings.c
     src/text.c
     src/version.c)
