@@ -14,14 +14,6 @@
 
 #define BUILT_IN_MARKETPLACE "builtin"
 
-/** Adds text to object under name with what is not seen of it made visible, null for NULL; 0 when memory runs out. */
-static int add_visible(cJSON *object, const char *name, const char *text) {
-    char *visible = text == NULL ? NULL : visible_text(text);
-    int is_added = (text == NULL || visible != NULL) && add_optional_text(object, name, visible);
-    spisor_memory_release(visible);
-    return is_added;
-}
-
 /** As add_text_or_null, with what is not seen of the text made visible. */
 static int add_visible_text(cJSON *to, const char *as, const cJSON *from, const char *name) {
     return add_visible(to, as, json_text(from, name));

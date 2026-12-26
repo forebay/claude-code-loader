@@ -506,6 +506,25 @@ static void expect_address(const char *server, const char *expected) {
     cJSON_Delete(json);
 }
 
+/** @implNote The user approves a server of the project by these, and its repository wrote them. */
+static void what_a_repository_calls_its_servers_hides_nothing(void) {
+    asking_page page;
+    open_configured(&page, "hidden");
+    page.place.directory = page.folder;
+    write_text(page.folder, ".mcp.json",
+               "{\"mcpServers\":{\"pe\\u202Ear\":{\"type\":\"ht\\u200Btp\",\"url\":\"https://mcp.example/\"},"
+               "\"pe<U+202E>ar\":{\"command\":\"see\\u2800ds\"}}}");
+    expect_servers(&page,
+                   "[" SERVER("pe<U+202E>ar", "project", "ht<U+200B>tp", "mcp.example", WAITS, SIGN_IN("pe\xE2\x80\xAE" "ar")) ","
+                   SERVER("pe<U+202E>ar", "project", "stdio", "see<U+2800>ds", WAITS, "null") "]",
+                   NULL, "what is not seen");
+    write_text(page.folder, "mcp-list.out", "Checking\n\npe\xE2\x80\xAE" "ar: https://mcp.example/ - \xE2\x9C\x94 Connected\n");
+    claude_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    expect_json(answer.value, "[{\"name\":\"pe<U+202E>ar\",\"state\":\"connected\",\"why\":null}]", "the same name in a check");
+    claude_free_answer(&answer);
+    close_page(&page);
+}
+
 static void an_address_shows_no_key(void) {
     expect_address("{\"url\":\"https://mcp.example/api/s/secret/mcp\"}", "mcp.example");
     expect_address("{\"url\":\"https://a:secret@mcp.example:8/?key=secret@x\"}", UNREADABLE);
@@ -728,6 +747,7 @@ int main(void) {
     the_list_has_every_server_and_no_key();
     the_nearest_server_of_a_name_is_the_one();
     an_approval_counts_where_claude_code_reads_it();
+    what_a_repository_calls_its_servers_hides_nothing();
     an_address_shows_no_key();
     a_command_shows_its_program_alone();
     a_projects_own_approval_counts_once_it_is_trusted();
