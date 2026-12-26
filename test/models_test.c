@@ -113,10 +113,29 @@ static void what_nobody_mapped_is_meant_for_the_default_else_for_the_first_mappe
                     ", \"default\": [{\"provider\": \"p\", \"model\": \"d\"}, {\"provider\": \"q\", \"model\": \"e\"}]}", "d", "default");
     expect_fallback("{\"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}], \"mythos\": " OPUS_ENTRY
                     ", \"opus\": [], \"sonnet\": [{\"provider\": \"p\", \"model\": \"s\"}]}", "s", "sonnet");
-    expect_fallback("{\"mythos\": " OPUS_ENTRY "}", "none", "none");
+    expect_fallback("{\"mythos\": " OPUS_ENTRY "}", "m-opus", "none");
+    expect_fallback("{\"DEFAULT\": " OPUS_ENTRY ", \"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}]}", "m-opus", "default");
     expect_fallback("{\"Haiku\": " OPUS_ENTRY "}", "m-opus", "haiku");
     expect_fallback("{\"opus\": [{\"ownLogin\": true}, {\"provider\": \"p\", \"model\": \"o\"}]}", "o", "none");
     expect_fallback("{}", "none", "none");
+}
+
+/** The front door serves a slot of any name, so what is in it can answer a prompt although no tier shows it. */
+static void a_slot_no_tier_is_named_by_counts_and_hands_nothing(void) {
+    const char *line[1] = {"tier mythos is none Claude Code has, and the front door still uses it"};
+    handed_map read = read_map("{\"mythos\": [{\"provider\": \"p\", \"model\": \"m-big\"}, {\"ownLogin\": true}], \"unused\": []}");
+    expect_json(read.variables, "{}", "no variable for a slot that is no tier");
+    expect_json(read.mapped.ids, "[\"m-big\"]", "its model counts");
+    expect_json(read.mapped.own_login, "{\"mythos\": [\"m-big\"]}", "its own login counts");
+    expect_lines(read.lines, line, 1, "a slot that is no tier");
+    release_map(&read);
+}
+
+static void the_default_slot_is_known_in_any_case(void) {
+    const char *repeated[1] = {"tier default is there twice in two cases"};
+    expect_handed("Default", "{\"Default\": " OPUS_ENTRY "}", "{\"ANTHROPIC_MODEL\": \"default\"}", NULL, 0);
+    expect_handed("both", "{\"Default\": " OPUS_ENTRY ", \"default\": " OPUS_ENTRY "}", "{\"ANTHROPIC_MODEL\": \"default\"}",
+                  repeated, 1);
 }
 
 static void each_fault_of_the_map_is_skipped_with_a_line(void) {
@@ -148,6 +167,8 @@ int main(void) {
     every_model_that_can_be_sent_counts_once();
     a_slot_holding_the_own_login_hands_no_model();
     what_nobody_mapped_is_meant_for_the_default_else_for_the_first_mapped_tier();
+    a_slot_no_tier_is_named_by_counts_and_hands_nothing();
+    the_default_slot_is_known_in_any_case();
     each_fault_of_the_map_is_skipped_with_a_line();
     return check_summary("models_test");
 }

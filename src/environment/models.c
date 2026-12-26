@@ -26,15 +26,23 @@ static int warn(const map_reading *reading, const char *slot, const char *proble
     return add_line(reading->warnings, parts, 4);
 }
 
+/** Whether slot is the one called name, in any case, as the front door takes it. */
+static int is_slot(const char *slot, const char *name) {
+    while (*name != '\0' && tolower((unsigned char)*slot) == *name) {
+        slot++;
+        name++;
+    }
+    return *name == '\0' && *slot == '\0';
+}
+
+static int is_default_slot(const cJSON *chain) {
+    return is_slot(chain->string, DEFAULT_SLOT);
+}
+
 /** The tier slot names, whatever its case; NULL for none of Claude Code's. */
 static const claude_tier *tier_of(const char *slot) {
     for (size_t index = 0; index < CLAUDE_TIER_COUNT; index++) {
-        size_t length = strlen(CLAUDE_TIERS[index].name);
-        size_t same = 0;
-        while (same < length && tolower((unsigned char)slot[same]) == CLAUDE_TIERS[index].name[same]) {
-            same++;
-        }
-        if (same == length && slot[length] == '\0') {
+        if (is_slot(slot, CLAUDE_TIERS[index].name)) {
             return &CLAUDE_TIERS[index];
         }
     }
@@ -91,49 +99,57 @@ static int note_own_login(const map_reading *reading, const char *slot, const cJ
     return beside != NULL;
 }
 
+/** Counts what the chain of the slot called name holds; 0 when memory runs out. */
+static int note_chain(const map_reading *reading, const char *name, const cJSON *chain) {
+    return note_mapped(reading, chain) &&
+           (!forebay_model_map_holds_own_login(chain) || note_own_login(reading, name, chain));
+}
+
 static int hand_chain(const map_reading *reading, const claude_tier *tier, const cJSON *chain) {
     const cJSON *primary = forebay_model_map_primary(chain);
-    if (!note_mapped(reading, chain)) {
-        return 0;
-    }
-    if (forebay_model_map_holds_own_login(chain)) {
-        return note_own_login(reading, tier == NULL ? DEFAULT_SLOT : tier->name, chain);
-    }
-    return primary == NULL || hand_primary(reading, tier, primary);
+    return primary == NULL || forebay_model_map_holds_own_login(chain) || hand_primary(reading, tier, primary);
+}
+
+static int warn_of_no_tier(const map_reading *reading, const cJSON *chain) {
+    return forebay_model_map_primary(chain) == NULL ||
+           warn(reading, chain->string, " is none " CLAUDE_LABEL " has, and the front door still uses it");
 }
 
 /** Hands one slot of the map, or warns why it was skipped; 0 when memory runs out. */
 static int hand_slot(const map_reading *reading, const cJSON *chain) {
     const claude_tier *tier = tier_of(chain->string);
-    const char *name = tier == NULL ? DEFAULT_SLOT : tier->name;
-    if (tier == NULL && strcmp(chain->string, DEFAULT_SLOT) != 0) {
-        return warn(reading, chain->string, " is none " CLAUDE_LABEL " has, so it was skipped");
-    }
-    if (member(reading->seen, name) != NULL) {
+    int is_handed = tier != NULL || is_default_slot(chain);
+    const char *name = tier != NULL ? tier->name : is_handed ? DEFAULT_SLOT : chain->string;
+    if (cJSON_GetObjectItem(reading->seen, name) != NULL) {
         return warn(reading, chain->string, " is there twice in two cases, so this one was skipped");
     }
     if (!forebay_model_map_is_chain(chain)) {
         return warn(reading, chain->string, " holds no list of {provider, model, name}, so it was skipped");
     }
-    return cJSON_AddTrueToObject(reading->seen, name) != NULL && hand_chain(reading, tier, chain);
+    return cJSON_AddTrueToObject(reading->seen, name) != NULL && note_chain(reading, name, chain) &&
+           (is_handed ? hand_chain(reading, tier, chain) : warn_of_no_tier(reading, chain));
+}
+
+/** Hands the slots of map that are the default one, or all the others; 0 when memory runs out. */
+static int hand_slots(const map_reading *reading, const cJSON *map, int are_default) {
+    const cJSON *chain;
+    cJSON_ArrayForEach(chain, map) {
+        if (is_default_slot(chain) == are_default && !hand_slot(reading, chain)) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /** Hands every slot of the stored map, the default last; 0 when memory runs out. */
 static int hand_map(const map_reading *reading, const cJSON *map) {
-    const cJSON *chain;
     if (map == NULL) {
         return 1;
     }
     if (!cJSON_IsObject(map)) {
         return warn(reading, NULL, " holds no object of tiers to lists of models, so no models were handed");
     }
-    cJSON_ArrayForEach(chain, map) {
-        if (strcmp(chain->string, DEFAULT_SLOT) != 0 && !hand_slot(reading, chain)) {
-            return 0;
-        }
-    }
-    chain = member(map, DEFAULT_SLOT);
-    return chain == NULL || hand_slot(reading, chain);
+    return hand_slots(reading, map, 0) && hand_slots(reading, map, 1);
 }
 
 int mapped_models_init(mapped_models *mapped) {
