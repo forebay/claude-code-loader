@@ -2,8 +2,13 @@
 
 #include <string.h>
 
+#include "download/origin.h"
 #include "spisor/allocation.h"
 #include "text.h"
+
+#define UNREADABLE_ADDRESS "an address that cannot be read"
+#define SPACE " \t\r\n"
+#define SEPARATORS "/\\"
 
 static char *copy_of(const char *text, size_t length) {
     char *copy = spisor_memory_allocate(length + 1);
@@ -14,87 +19,69 @@ static char *copy_of(const char *text, size_t length) {
     return copy;
 }
 
-/** The host and port of url; a user and password before them, and all behind them, may be keys. */
+static int ends_with(const char *text, size_t length, const char *end) {
+    size_t count = strlen(end);
+    return length >= count && memcmp(text + length - count, end, count) == 0;
+}
+
+/** The host of url and its port where that is not the usual one; a key may stand in all the rest. */
 static char *host_of(const char *url) {
-    const char *scheme = strstr(url, "://");
-    const char *host = scheme == NULL ? url : scheme + 3;
-    size_t length = strcspn(host, "/\\?#");
-    for (size_t index = length; index > 0; index--) {
-        if (host[index - 1] == '@') {
-            return copy_of(host + index, length - index);
+    char origin[DOWNLOAD_ORIGIN_TEXT_SIZE];
+    if (!download_origin_text(url, origin, sizeof origin)) {
+        return spisor_memory_duplicate_text(UNREADABLE_ADDRESS);
+    }
+    const char *host = strstr(origin, "://") + 3;
+    const char *usual_port = strncmp(origin, "https", 5) == 0 ? ":443" : ":80";
+    size_t length = strlen(host);
+    return copy_of(host, ends_with(host, length, usual_port) ? length - strlen(usual_port) : length);
+}
+
+/** command behind the folder of Windows that has a space in its name and holds most programs. */
+static const char *behind_program_files(const char *command) {
+    static const char *const FOLDERS[] = {":\\Program Files\\", ":\\Program Files (x86)\\"};
+    for (size_t index = 0; index < 2; index++) {
+        if (command[0] != '\0' && strncmp(command + 1, FOLDERS[index], strlen(FOLDERS[index])) == 0) {
+            return command + 1 + strlen(FOLDERS[index]);
         }
     }
-    return copy_of(host, length);
+    return command;
 }
 
-/** @implNote A command may hold its arguments in the same text, so it ends at the first space after its folders. */
-static char *name_of_command(const char *command) {
-    const char *name = command;
-    for (const char *at = command; *at != '\0'; at++) {
-        if ((*at == '/' || *at == '\\') && at[1] != '\0') {
-            name = at + 1;
-        }
+/** Whether rest, what follows the first space of a command, may be the rest of a folder's name and not an argument. */
+static int may_go_on_with_path(const char *rest) {
+    const char *word = rest + strspn(rest, SPACE);
+    return word[0] != '-' && word[0] != '"' && strchr(SEPARATORS, word[0]) == NULL && strpbrk(word, SEPARATORS) != NULL;
+}
+
+/** The length of the path at the start of command, which quotes may hold together; 0 when it is not sure where it ends. */
+static size_t path_length(const char **command) {
+    if (**command == '"') {
+        const char *end = strchr(++*command, '"');
+        return end == NULL ? 0 : (size_t)(end - *command);
     }
-    return copy_of(name, strcspn(name, " \t="));
-}
-
-static int is_one_of(const char *text, const char *const *words) {
-    for (; *words != NULL; words++) {
-        if (strcmp(text, *words) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int is_runner(const char *name) {
-    static const char *const RUNNERS[] = {"npx", "npx.cmd", "bunx", "bunx.exe", "pnpx", "pnpx.cmd", "uvx", "uvx.exe", NULL};
-    return is_one_of(name, RUNNERS);
-}
-
-/** Whether an argument is behind words that let another program run, so that it names that one: `cmd /c`. */
-static int is_shell(const char *name) {
-    static const char *const SHELLS[] = {"cmd", "cmd.exe", NULL};
-    return is_one_of(name, SHELLS);
+    *command = behind_program_files(*command);
+    size_t length = strcspn(*command, SPACE);
+    int is_folder_cut = memchr(*command, '/', length) != NULL || memchr(*command, '\\', length) != NULL;
+    return is_folder_cut && may_go_on_with_path(*command + length) ? 0 : length;
 }
 
 /**
- * The package a runner's arguments from first on name, NULL when that is not sure.
+ * The name of the program command starts, empty when that is not sure.
  *
- * @implNote Behind an option this does not know may stand its value, which may be a key.
+ * @implNote Some write the arguments into the same text, and a key among them may hold a slash.
  */
-static const char *package_among(const cJSON *first) {
-    static const char *const ALONE[] = {"-y", "--yes", "-q", "--quiet", NULL};
-    const cJSON *argument = first;
-    while (cJSON_IsString(argument) && is_one_of(argument->valuestring, ALONE)) {
-        argument = argument->next;
+static char *name_of_command(const char *command) {
+    size_t length = path_length(&command);
+    size_t start = length;
+    while (start > 0 && strchr(SEPARATORS, command[start - 1]) == NULL) {
+        start--;
     }
-    const char *package = cJSON_GetStringValue(argument);
-    return package == NULL || package[0] == '-' || strstr(package, "://") != NULL || strpbrk(package, "= \t") != NULL
-               ? NULL
-               : package;
-}
-
-static char *command_of(const char *command, const cJSON *arguments) {
-    const cJSON *next = cJSON_IsArray(arguments) ? arguments->child : NULL;
-    char *name = name_of_command(command);
-    if (name != NULL && is_shell(name) && cJSON_IsString(next) && cJSON_IsString(next->next)) {
-        spisor_memory_release(name);
-        name = name_of_command(next->next->valuestring);
-        next = next->next->next;
-    }
-    const char *package = name != NULL && is_runner(name) ? package_among(next) : NULL;
-    if (package == NULL) {
-        return name;
-    }
-    const char *parts[3] = {name, " ", package};
-    char *whole = joined_text(parts, 3);
-    spisor_memory_release(name);
-    return whole;
+    int is_program = memchr(command, '=', length) == NULL && memchr(command, '@', length) == NULL;
+    return copy_of(command + start, is_program ? length - start : 0);
 }
 
 char *server_address(const cJSON *server) {
     const char *url = json_text(server, "url");
     const char *command = json_text(server, "command");
-    return url != NULL ? host_of(url) : command_of(command == NULL ? "" : command, member(server, "args"));
+    return url != NULL ? host_of(url) : name_of_command(command == NULL ? "" : command);
 }
