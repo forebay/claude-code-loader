@@ -9,6 +9,7 @@
 #include "own_login.h"
 #include "path_in.h"
 #include "program/environment.h"
+#include "real_folder.h"
 #include "said.h"
 #include "server_address.h"
 #include "settings_file.h"
@@ -49,15 +50,13 @@ static cJSON *read_file(server_reading *reading, char *path) {
     return held;
 }
 
-static char folded(char character) {
-    if (IS_WINDOWS && character == '\\') {
-        return '/';
-    }
-    return IS_WINDOWS && character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a') : character;
+static char with_slash(char character) {
+    return IS_WINDOWS && character == '\\' ? '/' : character;
 }
 
+/** @implNote Claude Code writes a `/` on Windows too, and keeps two spellings of one folder apart by their letters. */
 static int is_same_path(const char *left, const char *right) {
-    while (*left != '\0' && folded(*left) == folded(*right)) {
+    while (*left != '\0' && with_slash(*left) == with_slash(*right)) {
         left++;
         right++;
     }
@@ -258,6 +257,19 @@ static void read_all(server_reading *reading, const claude_place *place) {
     spisor_memory_release(root);
 }
 
+/** read_all for the folder place's leads to, which Claude Code goes by. */
+static void read_all_behind_links(server_reading *reading, const claude_place *place) {
+    char *folder = real_folder(place->directory);
+    claude_place real = *place;
+    real.directory = folder;
+    if (folder == NULL) {
+        reading->is_whole = 0;
+    } else {
+        read_all(reading, &real);
+    }
+    spisor_memory_release(folder);
+}
+
 cJSON *claude_servers(const claude_place *place, cJSON **refusal) {
     char *home = spisor_program_home(place->environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, refusal);
     if (home == NULL) {
@@ -269,7 +281,7 @@ cJSON *claude_servers(const claude_place *place, cJSON **refusal) {
                               .unreadable = cJSON_CreateArray()};
     reading.is_whole = reading.settings != NULL && reading.servers != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
-        read_all(&reading, place);
+        read_all_behind_links(&reading, place);
     }
     cJSON *answer = cJSON_CreateObject();
     int is_whole = add_new_item(answer, "servers", reading.servers) & add_new_item(answer, "unreadable", reading.unreadable);
