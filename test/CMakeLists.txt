@@ -19,6 +19,10 @@ foreach(environment_part address awaited models settings_layers users_address va
     claude_test(${environment_part}_test)
 endforeach()
 
+claude_test(model_choices_test)
+target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects runtime_secret_store
+    runtime_path_entry)
+
 function(claude_front_door_test name)
     claude_test(${name})
     target_sources(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test/http_fixture.c)

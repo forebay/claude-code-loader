@@ -37,6 +37,10 @@ int add_text_to(cJSON *list, const char *text) {
     return 0;
 }
 
+int add_optional_text(cJSON *object, const char *name, const char *text) {
+    return (text == NULL ? cJSON_AddNullToObject(object, name) : cJSON_AddStringToObject(object, name, text)) != NULL;
+}
+
 char *joined_text(const char *const *parts, size_t count) {
     size_t length = 0;
     for (size_t index = 0; index < count; index++) {
