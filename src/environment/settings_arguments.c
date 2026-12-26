@@ -4,8 +4,6 @@
 
 #include "claude.h"
 
-#define SOURCES_NOT_GIVEN (-1)
-
 /** What the argument at `at` gives to option, in its own word or in the next; NULL when it is another or gives nothing. */
 static const char *value_of(const char *const *arguments, size_t count, const char *option, size_t at) {
     const char *argument = arguments[at];
@@ -77,13 +75,8 @@ static void read_option(const char *const *arguments, size_t count, size_t at, s
     read->sources = sources != NULL ? sources_in(sources) : read->sources;
 }
 
-static int sources_left(int given, int is_restricted) {
-    int unasked = is_restricted ? 0 : EVERY_SETTINGS;
-    return given == SOURCES_NOT_GIVEN ? unasked : given;
-}
-
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count) {
-    settings_arguments read = {NULL, SOURCES_NOT_GIVEN, 0, 0, 0};
+    settings_arguments read = {NULL, EVERY_SETTINGS, 0, 0, 0};
     int is_restricted = 0;
     int is_value = 0;
     for (; read.end < count && (is_value || strcmp(arguments[read.end], "--") != 0); read.end++) {
@@ -98,7 +91,7 @@ settings_arguments read_settings_arguments(const char *const *arguments, size_t 
         }
         is_value = takes_next;
     }
-    read.sources = read.is_unsure ? EVERY_SETTINGS : sources_left(read.sources, is_restricted);
+    read.sources = read.is_unsure ? EVERY_SETTINGS : is_restricted ? 0 : read.sources;
     return read;
 }
 
