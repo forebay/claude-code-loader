@@ -25,7 +25,8 @@ typedef settings_edit_outcome (*settings_edit)(const void *context, const settin
 
 /**
  * Writes what edit makes of the file at path. A file another program changed while edit was at work is read again and
- * edit asked anew, so no change of theirs is lost; REFUSED when that does not end or the file cannot be written.
+ * edit asked anew; REFUSED when that does not end or the file cannot be written. A change of theirs between the last look
+ * at the file and its replacement, a moment later, is lost, since nothing here keeps another program from writing.
  */
 settings_edit_outcome edit_settings(const char *path, settings_edit edit, const void *context, cJSON **refusal);
 
