@@ -101,3 +101,15 @@ endfunction()
 
 claude_installed_test(register_test)
 claude_installed_test(hook_test)
+
+add_library(loader_main OBJECT ${PROJECT_SOURCE_DIR}/src/main.c)
+target_link_libraries(loader_main PRIVATE claude_objects)
+target_compile_definitions(loader_main PRIVATE main=loader_main wmain=loader_main)
+set_target_properties(loader_main PROPERTIES SPISOR_TEST_ONLY TRUE)
+
+add_executable(main_test main_test.c $<TARGET_OBJECTS:loader_main>)
+target_link_libraries(main_test PRIVATE claude_objects spisor_allocator_counting)
+target_include_directories(main_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)
+set_target_properties(main_test PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(main_test)
+add_test(NAME main_test COMMAND main_test)
