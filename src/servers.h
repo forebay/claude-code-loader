@@ -17,6 +17,9 @@
  * command the name of its program and nothing of an argument, empty when it is not sure where that ends. The servers of
  * plugins and of the user's account are in no file, so only a check names them.
  *
+ * What cannot be seen in `name`, `kind` and `address` stands there as its number (visible_text.h), so only `signIn` names a
+ * server to Claude Code.
+ *
  * An approval in the user's settings, in `--settings` or in what an organization manages counts for every project, one in the
  * project's `settings.json` once the user trusts the folder the project is filed under (checkout.h), and one in its
  * `settings.local.json` or in what Claude Code keeps of the project also once a folder between is trusted. A rejection
@@ -33,7 +36,8 @@ cJSON *claude_servers(const claude_session *session, cJSON **refusal);
  * Has Claude Code start and reach each server, for an array of {name, state, why}, its plugins' and account's too.
  * `state` is `connected`, `needs-sign-in`, `failed`, `disabled`, `rejected`, `blocked`, `waits-for-approval` or
  * `not-checked`, null for one this loader does not know. `why` says in words what a failed one failed at, null when this
- * loader does not know it. What Claude Code says of a server holds its keys, so none of its words is handed on.
+ * loader does not know it. `name` is as in claude_servers. What Claude Code says of a server holds its keys, so none of its
+ * words is handed on.
  */
 extern const claude_question CLAUDE_SERVER_CHECK;
 
