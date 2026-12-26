@@ -9,14 +9,15 @@
  * word secret in it, so an answer without that word tells none.
  */
 
+#define UNREADABLE "an address that cannot be read"
 #define SERVER(name, scope, kind, address, state, sign_in)                                                             \
     "{\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
     "\",\"state\":\"" state "\",\"signIn\":" sign_in "}"
 #define SIGN_IN(name) "[\"mcp\",\"login\",\"" name "\"]"
 #define RECORDED                                                                                                       \
-    "[" SERVER("loc", "local", "stdio", "npx some-package", "on", "null") ","                                          \
+    "[" SERVER("loc", "local", "stdio", "npx", "on", "null") ","                                          \
         SERVER("proj", "project", "stdio", "program", "waits-for-approval", "null") ","                                \
-        SERVER("remote", "user", "http", "127.0.0.1:9", "on", SIGN_IN("remote")) ","                                   \
+        SERVER("remote", "user", "http", UNREADABLE, "on", SIGN_IN("remote")) ","                                      \
         SERVER("old", "user", "sse", "127.0.0.1:9", "on", SIGN_IN("old")) ","                                          \
         SERVER("off", "user", "stdio", "true", "disabled", "null") "]"
 #define CHECKED                                                                                                        \
@@ -177,20 +178,33 @@ static void expect_address(const char *server, const char *expected) {
 
 static void an_address_shows_no_key(void) {
     expect_address("{\"url\":\"https://mcp.example/api/s/secret/mcp\"}", "mcp.example");
-    expect_address("{\"url\":\"https://a:secret@b@mcp.example:8/?key=secret@x\"}", "mcp.example:8");
+    expect_address("{\"url\":\"https://a:secret@mcp.example:8/?key=secret@x\"}", UNREADABLE);
+    expect_address("{\"url\":\"https://user:sec/secret@mcp.example/\"}", UNREADABLE);
+    expect_address("{\"url\":\"https://mcp.example:8/?key=secret@x\"}", "mcp.example:8");
     expect_address("{\"url\":\"https://mcp.example?key=secret\"}", "mcp.example");
-    expect_address("{\"url\":\"mcp.example#secret\"}", "mcp.example");
+    expect_address("{\"url\":\"http://127.0.0.1:9/mcp\"}", "127.0.0.1:9");
+    expect_address("{\"url\":\"mcp.example#secret\"}", UNREADABLE);
+    expect_address("{\"url\":\"\"}", UNREADABLE);
+    expect_address("{}", "");
+}
+
+static void a_command_shows_its_program_alone(void) {
     expect_address("{\"command\":\"/opt/tools/seeds\",\"args\":[\"secret\"]}", "seeds");
     expect_address("{\"command\":\"C:\\\\Tools\\\\seeds.exe --key secret\"}", "seeds.exe");
-    expect_address("{\"command\":\"KEY=secret seeds\"}", "KEY");
-    expect_address("{\"command\":\"uvx\",\"args\":[\"--index\",\"secret\",\"seeds\"]}", "uvx");
-    expect_address("{\"command\":\"npx\",\"args\":[\"-y\",\"@orchard/seeds@latest\",\"secret\"]}",
-                   "npx @orchard/seeds@latest");
-    expect_address("{\"command\":\"npx\",\"args\":[\"git+https://secret@host/x\"]}", "npx");
-    expect_address("{\"command\":\"npx\",\"args\":[7]}", "npx");
-    expect_address("{\"command\":\"cmd\",\"args\":[\"/c\",\"npx\",\"-y\",\"seeds\",\"--key\",\"secret\"]}", "npx seeds");
-    expect_address("{\"command\":\"node\",\"args\":[\"secret\"]}", "node");
-    expect_address("{}", "");
+    expect_address("{\"command\":\"C:\\\\Program Files\\\\nodejs\\\\node.exe\"}", "node.exe");
+    expect_address("{\"command\":\"C:\\\\Program Files (x86)\\\\pear\\\\pear.exe --key=a/secret\"}", "pear.exe");
+    expect_address("{\"command\":\"\\\"C:\\\\Some Folder\\\\pear.exe\\\" --key=a/secret\"}", "pear.exe");
+    expect_address("{\"command\":\"\\\"C:\\\\Some secret\"}", "");
+    expect_address("{\"command\":\"C:\\\\Some Folder\\\\secret.exe\"}", "");
+    expect_address("{\"command\":\"npx -y seeds --api-key=abc/secret\"}", "npx");
+    expect_address("{\"command\":\"npx -y seeds --token abc/secret\"}", "npx");
+    expect_address("{\"command\":\"/usr/bin/node /srv/secret.js\"}", "node");
+    expect_address("{\"command\":\"KEY=secret seeds\"}", "");
+    expect_address("{\"command\":\"https://secret@mcp.example/a\"}", "");
+    expect_address("{\"command\":\"npx\",\"args\":[\"-y\",\"secret\"]}", "npx");
+    expect_address("{\"command\":\"cmd\",\"args\":[\"/c\",\"npx -y seeds --api-key=abc/secret\"]}", "cmd");
+    expect_address("{\"command\":\"/opt/tools/\"}", "");
+    expect_address("{\"command\":\"\"}", "");
 }
 
 static void a_project_is_filed_under_its_main_checkout(void) {
@@ -280,6 +294,7 @@ int main(void) {
     the_nearest_server_of_a_name_is_the_one();
     an_approval_counts_where_claude_code_reads_it();
     an_address_shows_no_key();
+    a_command_shows_its_program_alone();
     a_project_is_filed_under_its_main_checkout();
     a_worktree_without_a_main_checkout_is_filed_under_its_repository();
     a_check_says_how_each_is_and_no_key();
