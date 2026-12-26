@@ -60,14 +60,27 @@ static cJSON *update_command(const char *binary) {
     return command_of(UPDATE_COMMAND, binary, ARGUMENTS, 1);
 }
 
+static const char *state_of(const char *binary, const cJSON *version) {
+    if (binary == NULL) {
+        return "missing";
+    }
+    if (json_text(version, "version") == NULL) {
+        return "unknown";
+    }
+    return cJSON_IsTrue(member(version, "isSupported")) ? "usable" : "too-old";
+}
+
+/** The vendor's command for a state that has one, else null. */
+static cJSON *command_for(const char *state, const char *binary, const cJSON *environment) {
+    return strcmp(state, "missing") == 0   ? install_command(environment)
+           : strcmp(state, "too-old") == 0 ? update_command(binary)
+                                           : cJSON_CreateNull();
+}
+
 cJSON *application_state(const char *binary, const cJSON *version, const cJSON *environment) {
-    int is_usable = binary != NULL && cJSON_IsTrue(member(version, "isSupported"));
-    const char *state = binary == NULL ? "missing" : is_usable ? "usable" : "too-old";
-    cJSON *command = is_usable        ? cJSON_CreateNull()
-                     : binary == NULL ? install_command(environment)
-                                      : update_command(binary);
+    const char *state = state_of(binary, version);
     cJSON *answer = cJSON_CreateObject();
-    int is_added = add_new_item(answer, "command", command);
+    int is_added = add_new_item(answer, "command", command_for(state, binary, environment));
     return whole_or_nothing(answer, is_added && cJSON_AddStringToObject(answer, "state", state) != NULL &&
                                         add_text_or_null(answer, "version", binary == NULL ? NULL : version, "version") &&
                                         cJSON_AddStringToObject(answer, "lowest", CLAUDE_LOWEST_VERSION) != NULL);

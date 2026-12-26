@@ -29,6 +29,7 @@ static void what_is_wrong_comes_with_the_vendors_command(void) {
     expect_state(NULL, NULL, "missing", INSTALL);
     expect_state("/bin/claude", "{\"version\":\"2.1.99\",\"isSupported\":false}", "too-old", "claude update");
     expect_state("/bin/claude", "{\"version\":\"2.1.358\",\"isSupported\":true}", "usable", NULL);
+    expect_state("/bin/claude", NULL, "unknown", NULL);
 }
 
 static void the_vendors_command_goes_to_a_shell_whole(void) {
