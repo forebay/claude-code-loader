@@ -55,6 +55,18 @@ static cJSON *read_seen(const claude_place *place, char *said, cJSON **refusal) 
     return sessions_seen(place->directory);
 }
 
+/** Reads the choices of models that said holds. */
+static cJSON *read_auto_mode_check(const claude_place *place, char *said, cJSON **refusal) {
+    (void)place;
+    (void)refusal;
+    spisor_memory_suspend_failures(1);
+    cJSON *choices = cJSON_Parse(said);
+    spisor_memory_suspend_failures(0);
+    cJSON *check = auto_mode_check(choices, 1);
+    cJSON_Delete(choices);
+    return check;
+}
+
 static cJSON *read_application(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
     (void)refusal;
@@ -122,6 +134,9 @@ static void every_reader_answers_whole_or_not(allocation_failure_mode mode) {
                           {"plugin", read_change, read_text(RECORDED_FOLDER, "plugin-install-command.txt")},
                           {"check", read_check, read_text(RECORDED_FOLDER, "servers.txt")},
                           {"auto mode", read_auto_mode, read_text(RECORDED_FOLDER, "auto-mode-config-two-of-each.json")},
+                          {"check of auto mode", read_auto_mode_check,
+                           spisor_memory_duplicate_text("{\"slots\":[{\"name\":\"sonnet\",\"stored\":[],\"answeredBy\":\"model\","
+                                                        "\"model\":\"big\",\"answer\":\"Big One\"}]}")},
                           {"servers", read_servers, spisor_memory_duplicate_text("")},
                           {"start", read_start, spisor_memory_duplicate_text("")},
                           {"seen", read_seen, spisor_memory_duplicate_text("")},
