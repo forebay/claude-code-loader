@@ -1,5 +1,7 @@
 #include "login.h"
 
+#include <string.h>
+
 #include "cli/refusal.h"
 #include "said.h"
 #include "text.h"
@@ -34,3 +36,8 @@ static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said
 }
 
 const claude_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0};
+
+int ask_login_of(claude_asker *asker, const cJSON *application) {
+    const char *state = json_text(application, "state");
+    return state != NULL && strcmp(state, "usable") == 0 && claude_ask(asker, NULL);
+}
