@@ -12,7 +12,8 @@ char *keeping_checkout(const char *root, int *is_out_of_memory);
 
 /**
  * The folder Claude Code files a project under when it is started in folder, freed by the caller: keeping_checkout of the
- * checkout around it, and folder itself outside of git. NULL when memory runs out.
+ * checkout around it, the repository's own folder for a worktree without one, and folder itself outside of git. NULL when
+ * memory runs out.
  */
 char *claude_project_folder(const char *folder);
 
