@@ -3,6 +3,7 @@
 
 #define MODEL_SCENE_FOLDER "auto-mode-check"
 #include "model_scene.h"
+#include "settled_login.h"
 
 /** @file The rules of auto mode as Claude Code 2.1.358 told them, two of each kind, and who answers its check. */
 
@@ -69,10 +70,30 @@ static void who_answers_the_check_is_who_answers_sonnet(void) {
     expect_check(MAP("\"opus\": [" BIG "], \"sonnet\": [" LOGIN "]"), 1, BY_LOGIN);
 }
 
+static void expect_settled(const char *variables, const char *told_layers, int expected, const char *what) {
+    cJSON *environment = cJSON_Parse(variables);
+    cJSON *layers = cJSON_Parse(told_layers);
+    int is_out_of_memory = 0;
+    int is_there = is_own_login_settled(environment, layers, "placeholder", 0, &is_out_of_memory);
+    check_text(is_there ? "a login" : "none", expected ? "a login" : "none", what);
+    CHECK(!is_out_of_memory);
+    cJSON_Delete(layers);
+    cJSON_Delete(environment);
+}
+
+static void a_login_the_settings_name_counts(void) {
+    expect_settled("{}", "[{\"hasKeyHelper\":null,\"env\":{}}]", 0, "no login");
+    expect_settled("{}", "[{\"hasKeyHelper\":true,\"env\":{}}]", 1, "a helper that gives a key");
+    expect_settled("{}", "[{\"hasKeyHelper\":true},{\"hasKeyHelper\":false}]", 0, "a helper taken back");
+    expect_settled("{}", "[{\"env\":{\"ANTHROPIC_API_KEY\":\"invented\"}}]", 1, "a key in the settings");
+    expect_settled("{\"ANTHROPIC_API_KEY\":\"invented\"}", "[{\"env\":{\"ANTHROPIC_API_KEY\":\"\"}}]", 0, "a key they empty");
+}
+
 int main(void) {
     cJSON *declared = declare_defaults();
     the_rules_have_a_title_each();
     who_answers_the_check_is_who_answers_sonnet();
+    a_login_the_settings_name_counts();
     spisor_value_release(&defaults);
     cJSON_Delete(declared);
     return check_summary("auto_mode_test");
