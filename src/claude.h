@@ -73,9 +73,17 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 
 #define CLAUDE_SETTINGS_FILE "settings.json"
 #define CLAUDE_LOCAL_SETTINGS_FILE "settings.local.json"
+#define CLAUDE_SETTINGS_ARGUMENT "--settings"
+#define CLAUDE_SOURCES_ARGUMENT "--setting-sources"
+/** Started so, or with the variable switched on, Claude Code goes by no account and no login but a key and a token. */
+#define CLAUDE_BARE_ARGUMENT "--bare"
+#define CLAUDE_BARE_VARIABLE "CLAUDE_CODE_SIMPLE"
+
 #define CLAUDE_ENVIRONMENT_SETTING "env"
 /** A command Claude Code runs for a key to sign in with. */
 #define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"
+/** What an organization sets of these says how its settings are read, and is none of them. */
+#define CLAUDE_MANAGING_SETTINGS {"managedSourcesBehavior", "wslInheritsWindowsSettings"}
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
 

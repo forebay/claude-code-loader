@@ -10,11 +10,12 @@ typedef struct front_door {
     const char *authorization;
 } front_door;
 
-/** What Claude Code signs in with once its settings are read (settings_layers.h): its variables, and whether a helper gives
- * it a key, which it then sends beside any token. */
+/** What Claude Code signs in with once its settings are read (settings_layers.h): its variables, whether a helper gives it
+ * a key, which it then sends beside any token, and whether it is in bare mode (own_login.h). */
 typedef struct settled_logins {
     const cJSON *variables;
     int has_key_helper;
+    int is_bare;
 } settled_logins;
 
 /** A copy of base with every variable of over set in place of one of the same name; NULL when memory runs out. */

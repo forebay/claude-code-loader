@@ -12,8 +12,8 @@
 
 const char MODEL_CHANGE_ON_OPEN_WINDOWS[] =
     "An open window follows with its next prompt. The new name and the new model's size show only in a new window, and a window "
-    "that was opened without " MODEL_LOGIN_NAME " needs a new one to use it. Shorten a long conversation before you choose a "
-    "smaller model.";
+    "that was opened without " MODEL_LOGIN_NAME " needs a new one to use it. Shorten a long conversation with "
+    "/compact before you choose a smaller model.";
 
 static char *said(const char *const *parts, size_t count, int *is_out_of_memory) {
     char *text = joined_text(parts, count);

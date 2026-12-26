@@ -34,7 +34,7 @@ static int warn_of_installed_since(cJSON *warnings, const char *names, const cha
     return add_first_line(warnings, parts, 4);
 }
 
-int warn_of_missing_login(const cJSON *own_login, cJSON *warnings) {
+int warn_of_missing_login(const cJSON *own_login, int is_bare, cJSON *warnings) {
     char *names = NULL;
     int warned = 1;
     const cJSON *slot;
@@ -45,8 +45,10 @@ int warn_of_missing_login(const cJSON *own_login, cJSON *warnings) {
     }
     if (names != NULL) {
         const char *parts[3] = {names, cJSON_GetArraySize(own_login) == 1 ? " is" : " are",
-                                " set to your own login, but " CLAUDE_LABEL " has none: sign in to " CLAUDE_LABEL
-                                " itself, then start it again"};
+                                is_bare ? " set to your own login, but " CLAUDE_LABEL " goes by no account in bare mode: start it without "
+                                          CLAUDE_BARE_ARGUMENT " and " CLAUDE_BARE_VARIABLE ", or set " CLAUDE_KEY_VARIABLE
+                                        : " set to your own login, but " CLAUDE_LABEL " has none: sign in to " CLAUDE_LABEL
+                                          " itself, then start it again"};
         warned = add_first_line(warnings, parts, 3);
     }
     spisor_memory_release(names);

@@ -9,7 +9,7 @@
  * The models that can answer a session, made by claude_environment and ended with claude_models_end: those of `mapped`,
  * whose ids hold the ones that answer the tiers when the user mapped none, the sizes `known` of them, the `lines` the user
  * is to be told, whether the front door had listed every one of them, and whether tiers were left to it as a provider was
- * awaited, whose models are then known only once it joined (environment/tiers.h).
+ * awaited, whose models are then known only once it joined (environment/tiers.h), and whether Claude Code is in bare mode.
  */
 typedef struct claude_models {
     mapped_models mapped;
@@ -17,6 +17,7 @@ typedef struct claude_models {
     cJSON *lines;
     int is_whole;
     int is_open;
+    int is_bare;
 } claude_models;
 
 /**

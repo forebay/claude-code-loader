@@ -14,4 +14,11 @@
  */
 int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory);
 
+/**
+ * Whether Claude Code has a login of its own in bare mode, where it reads no account and no login token.
+ *
+ * @implNote Measured with Claude Code 2.1.358, with `--bare` and with CLAUDE_CODE_SIMPLE.
+ */
+int has_bare_login(const cJSON *environment, const char *placeholder);
+
 #endif
