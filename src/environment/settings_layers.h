@@ -28,8 +28,14 @@ cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal);
 /** Whether an organization manages layer. */
 int is_managed_layer(const cJSON *layer);
 
-/** Whether layer is a `--settings` behind `--` (settings_arguments.h), which counts for nothing but an address. */
+/**
+ * Whether layer is a `--settings` that may be none, behind `--` or beside an option this program does not know
+ * (settings_arguments.h). It counts for nothing but an address.
+ */
 int is_doubtful_layer(const cJSON *layer);
+
+/** Whether layer is a `--settings` behind `--`. */
+int is_behind_options(const cJSON *layer);
 
 /** Whether Claude Code does not go by layer: a doubtful one, and the user's part of the registry below another policy. */
 int is_passed_over(const cJSON *layer);
