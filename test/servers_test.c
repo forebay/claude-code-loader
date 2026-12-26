@@ -139,6 +139,24 @@ static void the_nearest_server_of_a_name_is_the_one(void) {
     close_page(&page);
 }
 
+#define APPROVED "\"enabledMcpjsonServers\":[\"twice\"]"
+#define REJECTED "\"disabledMcpjsonServers\":[\"twice\"]"
+#define DISABLED "\"disabledMcpServers\":[\"twice\"]"
+#define TRUSTED "\"hasTrustDialogAccepted\":true"
+
+/** Writes the state of a user whose project at folder holds members. */
+static void write_project(const asking_page *page, const char *folder, const char *members) {
+    cJSON *state = cJSON_CreateObject();
+    const char *parts[3] = {"{", members, "}"};
+    char *project = joined_text(parts, 3);
+    CHECK(cJSON_AddItemToObject(cJSON_AddObjectToObject(state, "projects"), folder, cJSON_Parse(project)));
+    char *text = cJSON_Print(state);
+    write_text(page->folder, ".claude.json", text);
+    cJSON_free(text);
+    spisor_memory_release(project);
+    cJSON_Delete(state);
+}
+
 #define ONE_OF_THE_PROJECT(state) "[" SERVER("twice", "project", "stdio", "here", state, "null") "]"
 
 /** @implNote Seen in Claude Code 2.1.358: it reads the approvals at the root of the repository but on Windows. */
@@ -152,6 +170,7 @@ static void an_approval_counts_where_claude_code_reads_it(void) {
     char *own = folder_in(deep, ".claude");
     page.place.directory = deep;
     write_text(project, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    write_project(&page, project, TRUSTED);
     write_text(rooted, "settings.local.json", "{\"enabledMcpjsonServers\":[\"twice\"]}");
     expect_servers(&page, IS_WINDOWS ? ONE_OF_THE_PROJECT("waits-for-approval") : ONE_OF_THE_PROJECT("on"), NULL,
                    "approved at the root");
@@ -164,6 +183,77 @@ static void an_approval_counts_where_claude_code_reads_it(void) {
     spisor_memory_release(rooted);
     spisor_memory_release(deep);
     spisor_memory_release(git);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** A project with one server of its own, below the folder of the page, freed. */
+static char *open_project(asking_page *page, const char *label) {
+    open_configured(page, label);
+    char *project = folder_in(page->folder, "orchard");
+    spisor_memory_release(folder_in(project, ".git"));
+    spisor_memory_release(folder_in(project, ".claude"));
+    spisor_memory_release(folder_in(project, "deep/er"));
+    write_text(project, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    page->place.directory = project;
+    return project;
+}
+
+/** @implNote Each seen in what `claude mcp list` of 2.1.358 answers, which leaves a rejected server out. */
+static void a_projects_own_approval_counts_once_it_is_trusted(void) {
+    asking_page page;
+    char *project = open_project(&page, "trust");
+    static const char *const OWN[] = {".claude/settings.json", ".claude/settings.local.json"};
+    for (size_t index = 0; index < 2; index++) {
+        write_text(project, OWN[index], "{" APPROVED "}");
+        write_project(&page, project, "\"allowedTools\":[]");
+        expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "approved by a project nobody trusts");
+        write_project(&page, project, TRUSTED);
+        expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved by a trusted project");
+        write_text(project, OWN[index], "{\"enableAllProjectMcpServers\":true}");
+        expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "all approved by a trusted project");
+        write_project(&page, project, "\"allowedTools\":[]");
+        expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "all approved by one nobody trusts");
+        write_text(project, OWN[index], "{" REJECTED "}");
+        expect_servers(&page, ONE_OF_THE_PROJECT("rejected"), NULL, "rejected by a project nobody trusts");
+        remove_text(project, OWN[index]);
+    }
+    write_project(&page, project, APPROVED);
+    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "approved in the state, not trusted");
+    write_project(&page, project, APPROVED "," TRUSTED);
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved in the state, trusted");
+    write_project(&page, project, REJECTED);
+    write_text(page.folder, "settings.json", "{" APPROVED "}");
+    expect_servers(&page, ONE_OF_THE_PROJECT("rejected"), NULL, "rejected in the state, approved by the user");
+    remove_text(page.folder, ".claude.json");
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved by the user for every project");
+    remove_text(page.folder, "settings.json");
+    char *deep = below(project, "deep");
+    char *deeper = below(project, "deep/er");
+    char *own = folder_in(deeper, ".claude");
+    write_text(own, "settings.json", "{" APPROVED "}");
+    page.place.directory = deeper;
+    write_project(&page, deep, TRUSTED);
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "trusted between the root and the folder");
+    write_project(&page, page.folder, TRUSTED);
+    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "trusted above the root");
+    spisor_memory_release(own);
+    spisor_memory_release(deeper);
+    spisor_memory_release(deep);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** @implNote As the approvals: a list of them in a settings file changes nothing in Claude Code 2.1.358. */
+static void a_server_is_switched_off_in_the_state_alone(void) {
+    asking_page page;
+    char *project = open_project(&page, "switched");
+    write_text(page.folder, "settings.json", "{" APPROVED "," DISABLED "}");
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "switched off in the settings");
+    write_project(&page, project, DISABLED);
+    expect_servers(&page, ONE_OF_THE_PROJECT("disabled"), NULL, "switched off in the state");
+    write_text(page.folder, "settings.json", "{}");
+    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "switched off and never approved");
     spisor_memory_release(project);
     close_page(&page);
 }
@@ -295,6 +385,8 @@ int main(void) {
     an_approval_counts_where_claude_code_reads_it();
     an_address_shows_no_key();
     a_command_shows_its_program_alone();
+    a_projects_own_approval_counts_once_it_is_trusted();
+    a_server_is_switched_off_in_the_state_alone();
     a_project_is_filed_under_its_main_checkout();
     a_worktree_without_a_main_checkout_is_filed_under_its_repository();
     a_check_says_how_each_is_and_no_key();
