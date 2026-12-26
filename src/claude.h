@@ -79,6 +79,13 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_BARE_ARGUMENT "--bare"
 #define CLAUDE_BARE_VARIABLE "CLAUDE_CODE_SIMPLE"
 
+/**
+ * The options of Claude Code 2.1.358, its hidden ones included, each list ending with NULL: those whose next word is their
+ * value whatever it looks like, and those that take none, or one only when it does not begin with a dash.
+ */
+extern const char *const CLAUDE_VALUED_OPTIONS[];
+extern const char *const CLAUDE_OTHER_OPTIONS[];
+
 #define CLAUDE_ENVIRONMENT_SETTING "env"
 /** A command Claude Code runs for a key to sign in with. */
 #define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"

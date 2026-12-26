@@ -231,12 +231,57 @@ static void only_the_last_settings_argument_before_the_words_of_a_prompt_counts(
     expect_started(&(launch){.arguments = {"--", "--settings", "{\"env\": {},}"}}, "a broken one behind --");
 }
 
+/** The word behind an option that takes a value is that value, whatever it looks like. */
+static void a_value_of_another_option_is_no_option(void) {
+    static const char *const VALUED[] = {"--append-system-prompt", "--system-prompt", "--model", "--add-dir", "-n",
+                                         "--max-turns", "--append-system-prompt-file"};
+    const char *argument = "the --settings argument";
+    settings_place users = {USER "/.claude/settings.json", GATEWAY};
+    for (size_t index = 0; index < sizeof VALUED / sizeof *VALUED; index++) {
+        const char *option = VALUED[index];
+        expect_gateway(&(launch){.arguments = {"--settings", GATEWAY, option, "--settings", "hello"}}, argument);
+        expect_started(&(launch){.arguments = {option, "--settings", GATEWAY}}, option);
+        expect_started(&(launch){.arguments = {option, "--settings=" GATEWAY}}, option);
+        expect_gateway(&(launch){.files = {users}, .arguments = {option, "--setting-sources=project"}}, native(users.path));
+        expect_gateway(&(launch){.arguments = {option, "--", "--settings", GATEWAY}}, argument);
+        expect_gateway(&(launch){.arguments = {option, "x", "--settings", GATEWAY}}, argument);
+    }
+}
+
+/** `-d` and `--resume` take a word only when it is no option, `-pn` and `-nname` none, and neither does one with a `=`. */
+static void an_option_that_takes_no_other_leaves_it_one(void) {
+    static const char *const OTHERS[] = {"-p", "--verbose", "--continue", "-d", "--resume", "--model=opus", "-pn", "-nname", "-"};
+    settings_place users = {USER "/.claude/settings.json", GATEWAY};
+    for (size_t index = 0; index < sizeof OTHERS / sizeof *OTHERS; index++) {
+        const char *option = OTHERS[index];
+        expect_gateway(&(launch){.arguments = {option, "--settings", GATEWAY}}, "the --settings argument");
+        expect_started(&(launch){.arguments = {"--settings", GATEWAY, option, "--settings", "{}"}}, option);
+        expect_started(&(launch){.files = {users}, .arguments = {option, "--setting-sources", "project"}}, option);
+    }
+}
+
+/** An option of another version may take the next word or not, so an address either way is refused. */
+static void behind_an_option_nobody_knows_an_address_is_refused_either_way(void) {
+    const char *message = "a --settings beside an option cc does not know sets ANTHROPIC_BASE_URL to https://gateway.example:443 "
+                          "and a path, and whether Claude Code goes by it cannot be told, so nothing was started";
+    const char *fix = "take ANTHROPIC_BASE_URL out of every --settings, or leave the option cc does not know out";
+    settings_place users = {USER "/.claude/settings.json", GATEWAY};
+    expect_gateway(&(launch){.arguments = {"--of-tomorrow", "--settings", GATEWAY}}, "the --settings argument");
+    expect(&(launch){.arguments = {"--settings", GATEWAY, "--of-tomorrow", "--settings", "hello"}}, message, fix, "one before");
+    expect(&(launch){.arguments = {"--of-tomorrow", "--settings", "--settings", GATEWAY}}, message, fix, "one after");
+    expect(&(launch){.arguments = {"--of-tomorrow", "--model", "--settings", GATEWAY}}, message, fix, "one that takes a value between");
+    expect_gateway(&(launch){.files = {users}, .arguments = {"--of-tomorrow", "--setting-sources", "project"}}, native(users.path));
+    expect_started(&(launch){.arguments = {"--settings", GATEWAY, "--of-tomorrow", "word", "--settings", "{}"}}, "a word between");
+    expect_started(&(launch){.arguments = {"--settings", GATEWAY, "--of-tomorrow=x", "--settings", "{}"}}, "its value in it");
+    expect_started(&(launch){.arguments = {"--of-tomorrow", "--settings", "{\"env\": {}}"}}, "no address");
+}
+
 /** Whether `--` ends the options or is the value of the one before it depends on every option Claude Code has. */
 static void an_address_behind_the_end_of_the_options_is_refused_as_what_it_may_be(void) {
     const char *message = "a --settings behind -- sets ANTHROPIC_BASE_URL to https://gateway.example:443 and a path, and whether "
                           "Claude Code goes by it or takes it for a word of the prompt cannot be told, so nothing was started";
     const char *fix = "put --settings before -- and take ANTHROPIC_BASE_URL out of it, or leave it out of the prompt";
-    expect(&(launch){.arguments = {"--append-system-prompt", "--", "--settings", GATEWAY}}, message, fix, "a value");
+    expect(&(launch){.arguments = {"--of-tomorrow", "--", "--settings", GATEWAY}}, message, fix, "a value");
     expect(&(launch){.arguments = {"--settings", "{}", "--", "--settings=" GATEWAY}}, message, fix, "a word");
 }
 
@@ -392,8 +437,9 @@ static void bare_mode_goes_by_fewer_logins(void) {
     expect_placeholder(&(launch){.files = {account}}, 0, "an account");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--bare"}}, 1, "an account, bare");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--", "--bare"}}, 0, "an account, bare a word");
-    expect_placeholder(&(launch){.files = {account}, .arguments = {"--settings", "--bare"}}, 0, "bare the value of another");
-    expect_placeholder(&(launch){.files = {account}, .arguments = {"--settings", "--", "--bare"}}, 1, "-- the value of another");
+    expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "--bare"}}, 1, "bare the value of another");
+    expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "--", "--bare"}}, 1, "-- the value of another");
+    expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "x", "--", "--bare"}}, 0, "bare a word of the prompt");
     expect_placeholder(&(launch){.files = {{account.path, "{\"primaryApiKey\": \"k\"}"}}, .arguments = {"--bare"}}, 1, "a stored key");
     expect_placeholder(&(launch){.variables = "{\"CLAUDE_CODE_OAUTH_TOKEN\": \"o\"}", .arguments = {"--bare"}}, 1, "a login token");
     expect_placeholder(&(launch){.variables = "{\"ANTHROPIC_API_KEY\": \"k\"}", .arguments = {"--bare"}}, 0, "a key");
@@ -579,6 +625,9 @@ int main(void) {
     a_key_helper_is_a_login_and_is_not_run();
     what_an_organization_empties_is_told_as_its_doing();
     only_the_last_settings_argument_before_the_words_of_a_prompt_counts();
+    a_value_of_another_option_is_no_option();
+    an_option_that_takes_no_other_leaves_it_one();
+    behind_an_option_nobody_knows_an_address_is_refused_either_way();
     an_address_behind_the_end_of_the_options_is_refused_as_what_it_may_be();
     a_settings_argument_that_is_no_file_is_never_shown();
     setting_sources_decides_which_files_count();
