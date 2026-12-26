@@ -12,6 +12,7 @@ endfunction()
 
 claude_test(find_claude_test)
 claude_test(entry_test)
+claude_test(hook_input_test)
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
 
@@ -66,14 +67,23 @@ claude_asking_test(ask_test)
 claude_asking_test(login_test)
 claude_asking_test(sessions_test)
 claude_asking_test(plugins_test)
+claude_asking_test(sessions_seen_test)
 
-spisor_add_host_proof(NAME register_test SOURCES register_test.c)
-target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
-    LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
-    LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
-    WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
-    RUNTIME_PATH="$<TARGET_FILE:runtime>"
-    RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
-    FOREBAY_LIBRARY_PATH="$<TARGET_FILE:forebay_library>" FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
-    FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
-add_dependencies(register_test claude-code-loader claude-code-loader-stopped weivel_core_shared runtime forebay_library)
+target_include_directories(sessions_seen_test PRIVATE ${spisor_library_SOURCE_DIR}/runtime/src)
+
+function(claude_installed_test name)
+    spisor_add_host_proof(NAME ${name} SOURCES ${name}.c)
+    target_compile_definitions(${name} PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
+        LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
+        LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
+        WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
+        RUNTIME_PATH="$<TARGET_FILE:runtime>"
+        RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
+        FOREBAY_LIBRARY_PATH="$<TARGET_FILE:forebay_library>"
+        FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
+        FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
+    add_dependencies(${name} claude-code-loader claude-code-loader-stopped weivel_core_shared runtime forebay_library)
+endfunction()
+
+claude_installed_test(register_test)
+claude_installed_test(hook_test)
