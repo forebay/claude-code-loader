@@ -65,13 +65,41 @@ static char *folder_elsewhere(const char *root, int *is_out_of_memory) {
     return folder;
 }
 
-/** The main checkout of the worktree at root, freed; NULL when root is none, or as first_line. */
-static char *main_checkout(const char *root, int *is_out_of_memory) {
+/** Whether path, whatever its spelling, is folder's own `.git`; *is_out_of_memory as first_line. */
+static int is_git_folder_of(const char *folder, const char *path, int *is_out_of_memory) {
+    char *expected = joined_path(folder, GIT_FOLDER);
+    char *joined = joined_path(path, ".");
+    int is_its = expected != NULL && joined != NULL && strcmp(expected, joined) == 0;
+    *is_out_of_memory |= expected == NULL || joined == NULL;
+    spisor_memory_release(joined);
+    spisor_memory_release(expected);
+    return is_its;
+}
+
+/** The checkout beside the git folder common, freed; NULL when there is none, or as first_line. */
+static char *checkout_beside(const char *common, int *is_out_of_memory) {
+    char *checkout = joined_path(common, "..");
+    *is_out_of_memory |= checkout == NULL;
+    if (checkout == NULL || is_git_folder_of(checkout, common, is_out_of_memory)) {
+        return checkout;
+    }
+    spisor_memory_release(checkout);
+    return NULL;
+}
+
+/** The checkout the user's own file for the one at root lies in, freed; NULL when there is none, or as first_line. */
+static char *keeping_checkout(const char *root, int *is_out_of_memory) {
     char *own = folder_elsewhere(root, is_out_of_memory);
     char *shared = own == NULL ? NULL : first_line(own, GIT_SHARED_FOLDER_FILE, is_out_of_memory);
-    char *common = shared == NULL ? NULL : path_from(own, shared);
-    char *checkout = common == NULL ? NULL : joined_path(common, "..");
-    *is_out_of_memory |= shared != NULL && checkout == NULL;
+    if (shared == NULL) {
+        char *checkout = joined_path(root, ".");
+        *is_out_of_memory |= checkout == NULL;
+        spisor_memory_release(own);
+        return checkout;
+    }
+    char *common = path_from(own, shared);
+    char *checkout = common == NULL ? NULL : checkout_beside(common, is_out_of_memory);
+    *is_out_of_memory |= common == NULL;
     spisor_memory_release(common);
     spisor_memory_release(shared);
     spisor_memory_release(own);
@@ -117,11 +145,10 @@ static int is_users_folder(const cJSON *environment, const char *folder, int *is
 static int add_repositorys_file(cJSON *files, const cJSON *environment, const char *folder) {
     int is_out_of_memory = 0;
     char *root = checkout_root(folder, &is_out_of_memory);
-    char *checkout = root == NULL ? NULL : main_checkout(root, &is_out_of_memory);
-    const char *kept_in = checkout != NULL ? checkout : root;
-    int is_kept = kept_in != NULL && !is_users_folder(environment, kept_in, &is_out_of_memory);
+    char *checkout = root == NULL ? NULL : keeping_checkout(root, &is_out_of_memory);
+    int is_kept = checkout != NULL && !is_users_folder(environment, checkout, &is_out_of_memory);
     int is_added = !is_out_of_memory &&
-                   (!is_kept || add_file(files, kept_in, CLAUDE_HOME_FOLDER "/" CLAUDE_LOCAL_SETTINGS_FILE));
+                   (!is_kept || add_file(files, checkout, CLAUDE_HOME_FOLDER "/" CLAUDE_LOCAL_SETTINGS_FILE));
     spisor_memory_release(checkout);
     spisor_memory_release(root);
     return is_added;

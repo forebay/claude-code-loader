@@ -10,6 +10,9 @@
  *
  * With reads_repository also the last one at the root of the git repository folder is in, that of the main checkout for a
  * worktree, where Claude Code keeps it but on Windows. What an organization manages is not among them.
+ *
+ * @implNote Measured with Claude Code 2.1.358: a worktree of a repository whose own folder is not called `.git`, as a bare
+ * one or that of a submodule, has no such file, not even at its own root.
  */
 cJSON *claude_settings_files(const cJSON *environment, const char *folder, int reads_repository);
 
