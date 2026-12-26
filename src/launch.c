@@ -117,17 +117,32 @@ static int add_told_lines(launch_voice *voice, cJSON *environment) {
     return is_added;
 }
 
-/** Runs Claude Code, which has the terminal's stops to itself meanwhile; the code it ends with, or that of a refusal. */
-static int run_unstopped(claude_start *start, const cJSON *environment) {
+/**
+ * Runs Claude Code, which has the terminal's stops to itself meanwhile: 1 with the code it ended with in *code; 0 with that
+ * of a refusal, or of a stop asked for right before.
+ */
+static int run_unstopped(claude_start *start, const cJSON *environment, int *code) {
     cJSON *refusal = NULL;
     cJSON *arguments = cJSON_CreateStringArray(start->arguments, (int)start->count);
     const cli_child_watch watch = {hold_layers, NULL, 0, start};
-    int code = CLI_EXIT_REFUSED;
     cli_give_stops_back();
-    int has_run = arguments != NULL && run_claude(start->binary, arguments, environment, &watch, &code, &refusal);
+    *code = cli_stop_code();
+    int is_stopped = *code != 0;
+    int has_run = !is_stopped && arguments != NULL &&
+                  run_claude(start->binary, arguments, environment, &watch, code, &refusal);
     cli_take_stops();
     cJSON_Delete(arguments);
-    return has_run ? code : cli_refuse_printably(refusal);
+    if (!has_run && !is_stopped) {
+        *code = cli_refuse_printably(refusal);
+    }
+    return has_run;
+}
+
+/** Says once more what Claude Code drew over. */
+static void say_again(const claude_start *start) {
+    if (cli_error_is_terminal() && cli_terminal_attached()) {
+        spisor_program_say_again(start->voice.program);
+    }
 }
 
 static void learn_sizes(claude_start *start, claude_models *models) {
@@ -152,8 +167,8 @@ static int run_with(claude_start *start, const claude_session *session) {
         cJSON_Delete(refusal);
     } else if (!is_ready) {
         code = cli_refuse_printably(refusal);
-    } else {
-        code = run_unstopped(start, environment);
+    } else if (run_unstopped(start, environment, &code)) {
+        say_again(start);
         learn_sizes(start, &models);
     }
     claude_models_end(&models);
@@ -198,9 +213,6 @@ static int start_claude(spisor_program *program, const char *binary, int count, 
                           .users = users,
                           .voice = {program, cJSON_CreateArray(), SPISOR_MUTEX_INIT}};
     int code = users == NULL || start.voice.told == NULL ? cli_refuse(NULL) : run_stoppable(&start);
-    if (cli_error_is_terminal() && cli_terminal_attached()) {
-        spisor_program_say_again(program);
-    }
     launch_providers_end(&start.providers);
     launch_settings_end(&start.settings);
     spisor_memory_release(start.folder);
