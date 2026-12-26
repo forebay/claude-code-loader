@@ -64,4 +64,4 @@ static cJSON *read_said_version(const claude_place *place, const cli_quiet_answe
 
 static const char *const WORDS[] = {"--version", NULL};
 
-const claude_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version};
+const claude_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version, 0};

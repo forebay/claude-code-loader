@@ -14,8 +14,8 @@
 
 /**
  * Where every command runs: Claude Code's absolute path, the user's environment and the folder the user is in. `changed`
- * is told, with `context` and on another thread, that an asker has something new; it must not wait for the thread that
- * asks.
+ * is told, with `context` and always on another thread than the one that asks, that an asker has something new; it must not
+ * wait for that thread, and may be told until the asker is closed.
  */
 typedef struct claude_place {
     const char *binary;
@@ -34,7 +34,12 @@ typedef struct claude_question {
     const char *const *words;
     unsigned timeout_milliseconds;
     cJSON *(*read)(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal);
+    /** Whether it changes something, so that one cut short may be done, not done or done in part. */
+    int is_change;
 } claude_question;
+
+/** The way out where nobody knows what came of a change. */
+#define CLAUDE_LOOK_AGAIN "look at the list again to see how it is now"
 
 typedef enum claude_answer_state {
     CLAUDE_NOT_ASKED,
@@ -47,7 +52,7 @@ typedef enum claude_answer_state {
  * What is known now. `value` is there only when it is the answer to the last question, with the time it came,
  * `answered_at`; `refusal`, a {message, fix}, only when that failed, and NULL too when memory ran out. While it is asked
  * again and after a failure the last value there was stands in `earlier`, for a page that shows it as what it is, with
- * its time. Times are milliseconds since 1970, 0 for none.
+ * its time; of a change nothing does, since the next may be of something else. Times are milliseconds since 1970, 0 for none.
  */
 typedef struct claude_answer {
     claude_answer_state state;
@@ -65,8 +70,9 @@ typedef struct claude_asker claude_asker;
 claude_asker *claude_open_asker(const claude_place *place, const claude_question *question);
 
 /**
- * Asks, with `more`, an array of strings or NULL, after the question's words: 1 when it is asked now, which the state
- * then tells; 0 when it is still being asked and nothing changed. Asking, leaving and closing are one thread's.
+ * Asks, with `more`, an array of strings or NULL, after the question's words: 1 when it is asked now, or has failed at once,
+ * which the state then tells and `changed` does not; 0 when it is still being asked and nothing changed. Asking, waiting,
+ * leaving, stopping and closing are one thread's.
  */
 int claude_ask(claude_asker *asker, const cJSON *more);
 
@@ -75,10 +81,22 @@ int claude_look(claude_asker *asker, claude_answer *answer);
 
 void claude_free_answer(claude_answer *answer);
 
-/** Ends the command that runs, with all it started, before this returns; then it is as if it had not been asked. */
+/**
+ * For a page that is left: ends the command of a question, with all it started, before this returns; then it is as if it
+ * had not been asked. A change goes on beside it.
+ */
 void claude_leave(claude_asker *asker);
 
-/** claude_leave, and frees the asker; nothing for NULL. */
+/**
+ * Waits up to `milliseconds` for a command that runs: 1 once none does. For a `cc` that is closed while a change runs, which
+ * waits a while, says what still runs and then stops it.
+ */
+int claude_wait(claude_asker *asker, unsigned milliseconds);
+
+/** claude_leave, that also ends a change; one that had not said what came of it has then failed with CLAUDE_LOOK_AGAIN. */
+void claude_stop(claude_asker *asker);
+
+/** claude_stop, and frees the asker; nothing for NULL. */
 void claude_close_asker(claude_asker *asker);
 
 #endif
