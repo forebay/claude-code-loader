@@ -51,16 +51,28 @@ static const wchar_t *without_device_prefix(wchar_t *wide) {
     return wcsncmp(wide, DEVICE_PREFIX, wcslen(DEVICE_PREFIX)) == 0 ? wide + wcslen(DEVICE_PREFIX) : wide;
 }
 
-static char *path_of_handle(HANDLE handle) {
+/**
+ * The path of what handle, opened at path, is, freed, NULL when memory runs out; a copy of path where the system has none.
+ *
+ * @implNote It has none for a volume without a letter or a folder, nor for what some file systems hold.
+ */
+static char *path_of_handle(HANDLE handle, const char *path) {
     DWORD size = GetFinalPathNameByHandleW(handle, NULL, 0, FILE_NAME_NORMALIZED);
-    wchar_t *wide = size == 0 ? NULL : spisor_memory_allocate(((size_t)size + 1) * sizeof *wide);
-    DWORD length = wide == NULL ? 0 : GetFinalPathNameByHandleW(handle, wide, size + 1, FILE_NAME_NORMALIZED);
-    char *path = length == 0 || length > size ? NULL : narrow_of(without_device_prefix(wide));
+    if (size == 0) {
+        return spisor_memory_duplicate_text(path);
+    }
+    wchar_t *wide = spisor_memory_allocate(((size_t)size + 1) * sizeof *wide);
+    if (wide == NULL) {
+        return NULL;
+    }
+    DWORD length = GetFinalPathNameByHandleW(handle, wide, size + 1, FILE_NAME_NORMALIZED);
+    int is_told = length > 0 && length <= size;
+    char *told = is_told ? narrow_of(without_device_prefix(wide)) : spisor_memory_duplicate_text(path);
     spisor_memory_release(wide);
-    return path;
+    return told;
 }
 
-/** Where the link at path leads, freed; a copy of path where it leads nowhere, NULL when memory runs out. */
+/** Where the link at path leads, freed; a copy of path where it leads nowhere or to what has no path, NULL when memory runs out. */
 static char *target_of(const char *path) {
     wchar_t *wide = wide_of(path);
     if (wide == NULL) {
@@ -72,7 +84,7 @@ static char *target_of(const char *path) {
     if (handle == INVALID_HANDLE_VALUE) {
         return spisor_memory_duplicate_text(path);
     }
-    char *target = path_of_handle(handle);
+    char *target = path_of_handle(handle, path);
     CloseHandle(handle);
     return target;
 }

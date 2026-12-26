@@ -12,12 +12,13 @@
  * cannot be read as JSON.
  *
  * Arguments, variables and headers hold keys, and so does the address of many a server, so none of them is in it:
- * `address` is the host of an address without the path, or says that it cannot be read, and of a command the name of its
- * program and nothing of an argument, empty when it is not sure where that ends. The servers of plugins and of the
+ * `address` is the host of an address without the path, or says that it has a variable in it or cannot be read, and of a
+ * command the name of its program and nothing of an argument, empty when it is not sure where that ends. The servers of plugins and of the
  * user's account are in no file, so only a check names them.
  *
- * An approval in the project's own settings, or in what Claude Code keeps of the project, counts once the user trusts the
- * project; one in the user's settings counts for every project, and a rejection from anywhere. What an organization
+ * An approval in the user's settings counts for every project, one in the project's `settings.json` once the user trusts the
+ * folder the project is filed under (checkout.h), and one in its `settings.local.json` or in what Claude Code keeps of the
+ * project also once a folder between is trusted; a rejection counts from anywhere. What an organization
  * manages and what a `--settings` argument says of servers is not read here.
  *
  * NULL with *refusal set when Claude Code's folder is not known, and with it NULL when memory runs out.

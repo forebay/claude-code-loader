@@ -162,6 +162,30 @@ static void a_command_hides_nothing(void) {
     close_page(&page);
 }
 
+#define BLANKS "\\u00A0\\u2000\\u200A\\u202F\\u2800\\u3000\\uD834\\uDD73"
+#define SEEN_BLANKS "<U+00A0><U+2000><U+200A><U+202F><U+2800><U+3000><U+1D173>"
+
+static void a_name_hides_nothing(void) {
+    asking_page page;
+    open_page(&page, "names");
+    write_text(page.folder, "plugin-list.out",
+               "{\"installed\":[{\"id\":\"pe\\u200Bar@orch\\u202Eard\",\"enabled\":true},"
+               "{\"id\":\"a@b\",\"displayName\":\"a" BLANKS "b\",\"enabled\":true}],"
+               "\"available\":[{\"pluginId\":\"pl\\u200Bum@orch\\u3000ard\"}]}\n");
+    claude_answer answer = answer_to(&page, &CLAUDE_PLUGINS_QUESTION, NULL);
+    const cJSON *installed = member(answer.value, "installed");
+    const cJSON *first = cJSON_GetArrayItem(installed, 0);
+    check_text_or_none(json_text(first, "id"), "pe\xE2\x80\x8B" "ar@orch\xE2\x80\xAE" "ard", "what a change names it by");
+    check_text_or_none(json_text(first, "name"), "pe<U+200B>ar", "a name");
+    check_text_or_none(json_text(first, "marketplace"), "orch<U+202E>ard", "a marketplace");
+    check_text_or_none(json_text(cJSON_GetArrayItem(installed, 1), "name"), "a" SEEN_BLANKS "b", "a name to show");
+    const cJSON *offered = cJSON_GetArrayItem(member(answer.value, "offered"), 0);
+    check_text_or_none(json_text(offered, "name"), "pl<U+200B>um", "a name on offer");
+    check_text_or_none(json_text(offered, "marketplace"), "orch<U+3000>ard", "the marketplace of one on offer");
+    claude_free_answer(&answer);
+    close_page(&page);
+}
+
 static void a_change_that_says_nothing_is_a_failure(void) {
     asking_page page;
     open_page(&page, "no-change");
@@ -189,6 +213,7 @@ int main(void) {
     a_change_says_what_came_of_it();
     a_command_is_shown_and_run_only_when_agreed_to();
     a_command_hides_nothing();
+    a_name_hides_nothing();
     a_change_that_says_nothing_is_a_failure();
     return check_summary("plugins_test");
 }
