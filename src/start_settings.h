@@ -18,8 +18,8 @@ cJSON *start_settings(const cJSON *environment, cJSON **refusal);
  * Sets one of them to wanted, NULL to have Claude Code decide, where it still is seen, what the page showed for it, NULL
  * for unset: {isChanged, settings}, `settings` as start_settings answers it afterwards. Where it is something else by now
  * nothing is written and `isChanged` is false, so the page shows what is there and the user decides again. Every other
- * byte of the file stays, also what another program writes meanwhile. NULL as start_settings, and when the file is
- * written in UTF-16.
+ * byte of the file stays, also what another program writes meanwhile, but for a change in the last moment before the file is
+ * replaced, which is lost (settings_edit.h). NULL as start_settings, and when the file is written in UTF-16.
  */
 cJSON *change_start_setting(const cJSON *environment, start_setting setting, const char *seen, const char *wanted,
                             cJSON **refusal);

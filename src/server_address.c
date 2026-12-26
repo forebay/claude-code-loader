@@ -2,11 +2,13 @@
 
 #include <string.h>
 
+#include "address_text.h"
 #include "download/origin.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
 #define UNREADABLE_ADDRESS "an address that cannot be read"
+#define VARIABLE_ADDRESS "an address with a variable in it"
 #define SPACE " \t\r\n"
 #define SEPARATORS "/\\"
 
@@ -24,16 +26,41 @@ static int ends_with(const char *text, size_t length, const char *end) {
     return length >= count && memcmp(text + length - count, end, count) == 0;
 }
 
-/** The host of url and its port where that is not the usual one; a key may stand in all the rest. */
-static char *host_of(const char *url) {
+/** Whether url has a `${...}` in it, which Claude Code puts a variable in the place of. */
+static int has_variable(const char *url) {
+    const char *begin = strstr(url, "${");
+    return begin != NULL && strchr(begin, '}') != NULL;
+}
+
+/** url, freed, with the scheme of http in the place of the one of a web socket, which is reached at the same port. */
+static char *as_http(const char *url) {
+    static const char *const SOCKETS[2][2] = {{"ws://", "http://"}, {"wss://", "https://"}};
+    for (size_t index = 0; index < 2; index++) {
+        if (begins_with_scheme(url, SOCKETS[index][0])) {
+            const char *parts[2] = {SOCKETS[index][1], url + strlen(SOCKETS[index][0])};
+            return joined_text(parts, 2);
+        }
+    }
+    return spisor_memory_duplicate_text(url);
+}
+
+/** The host of url, http or https, and its port where that is not the usual one; a key may stand in all the rest. */
+static char *host_of_http(const char *url) {
     char origin[DOWNLOAD_ORIGIN_TEXT_SIZE];
     if (!download_origin_text(url, origin, sizeof origin)) {
-        return spisor_memory_duplicate_text(UNREADABLE_ADDRESS);
+        return spisor_memory_duplicate_text(has_variable(url) ? VARIABLE_ADDRESS : UNREADABLE_ADDRESS);
     }
     const char *host = strstr(origin, "://") + 3;
     const char *usual_port = strncmp(origin, "https", 5) == 0 ? ":443" : ":80";
     size_t length = strlen(host);
     return copy_of(host, ends_with(host, length, usual_port) ? length - strlen(usual_port) : length);
+}
+
+static char *host_of(const char *url) {
+    char *http = as_http(url);
+    char *host = http == NULL ? NULL : host_of_http(http);
+    spisor_memory_release(http);
+    return host;
 }
 
 /** command behind the folder of Windows that has a space in its name and holds most programs. */
