@@ -24,6 +24,15 @@ typedef enum settings_file_state {
  */
 cJSON *read_settings_file(const char *path, settings_file_state *state);
 
+/** What the bytes of a settings file, its mark included, hold, as read_settings_file answers them. */
+cJSON *parse_settings_bytes(const uint8_t *bytes, size_t length, settings_file_state *state);
+
+/** Whether the bytes of a settings file are UTF-16 behind its mark, the one form of it Claude Code reads. */
+int is_utf16_settings(const uint8_t *bytes, size_t length);
+
+/** How many bytes the UTF-8 byte order mark before the JSON takes, which Claude Code reads and JSON itself does not know. */
+size_t settings_mark_length(const uint8_t *bytes, size_t length);
+
 /** What the length bytes of text at bytes hold, as read_settings_file answers those of a file without a mark. */
 cJSON *parse_settings_json(const uint8_t *bytes, size_t length, settings_file_state *state);
 

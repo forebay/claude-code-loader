@@ -9,6 +9,7 @@
 #include "program/environment.h"
 #include "said.h"
 #include "settings_edit.h"
+#include "settings_file.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
@@ -88,14 +89,18 @@ static int is_same_value(const char *left, const char *right) {
     return left == NULL || right == NULL ? left == right : strcmp(left, right) == 0;
 }
 
-static json_edit_outcome edit_text(const setting_change *change, const settings_text *now, json_edit_text *made) {
+static size_t mark_length(const settings_text *text) {
+    return text->bytes == NULL ? 0 : settings_mark_length((const uint8_t *)text->bytes, text->length);
+}
+
+static json_edit_outcome edit_text(const setting_change *change, const settings_text *now, int is_empty, json_edit_text *made) {
     cJSON *key = key_of(change->setting);
     cJSON *value = change->wanted == NULL ? NULL : cJSON_CreateString(change->wanted);
     json_edit_outcome outcome = JSON_EDIT_OUT_OF_MEMORY;
-    size_t mark = settings_mark_length(now);
+    size_t mark = mark_length(now);
     if (key == NULL || (change->wanted != NULL && value == NULL)) {
         outcome = JSON_EDIT_OUT_OF_MEMORY;
-    } else if (now->bytes == NULL) {
+    } else if (is_empty) {
         outcome = json_edit_new_document(key, value, made) ? JSON_EDIT_DONE : JSON_EDIT_OUT_OF_MEMORY;
     } else if (value != NULL) {
         outcome = json_edit_set(now->bytes + mark, now->length - mark, key, value, made);
@@ -109,7 +114,7 @@ static json_edit_outcome edit_text(const setting_change *change, const settings_
 
 /** Fills edited with what stands before the JSON in now, then made; 0 when memory runs out. */
 static int join_mark(const settings_text *now, const json_edit_text *made, settings_text *edited) {
-    size_t mark = settings_mark_length(now);
+    size_t mark = mark_length(now);
     edited->length = mark + made->length;
     edited->bytes = spisor_memory_allocate(edited->length + 1);
     if (edited->bytes == NULL) {
@@ -123,13 +128,27 @@ static int join_mark(const settings_text *now, const json_edit_text *made, setti
     return 1;
 }
 
-static settings_edit_outcome make_change(const setting_change *change, const settings_text *now, settings_text *edited,
-                                         cJSON **refusal) {
+static void refuse_change(const setting_change *change, const char *why, const char *fix, cJSON **refusal) {
+    const char *message[2] = {change->path, why};
+    *refusal = cli_refusal(message, 2, fix);
+}
+
+/** @implNote Claude Code 2.1.358 reads UTF-16 and writes the whole file anew in UTF-8, so no change of it keeps the rest. */
+static int is_changeable(const setting_change *change, const settings_text *now, cJSON **refusal) {
+    if (now->bytes == NULL || !is_utf16_settings((const uint8_t *)now->bytes, now->length)) {
+        return 1;
+    }
+    refuse_change(change, " is written in UTF-16, which Claude Code reads but does not write", "save it as UTF-8 in an editor",
+                  refusal);
+    return 0;
+}
+
+static settings_edit_outcome make_change(const setting_change *change, const settings_text *now, int is_empty,
+                                         settings_text *edited, cJSON **refusal) {
     json_edit_text made = {NULL, 0, {0, 0, 0}};
-    json_edit_outcome outcome = edit_text(change, now, &made);
+    json_edit_outcome outcome = edit_text(change, now, is_empty, &made);
     if (outcome == JSON_EDIT_MALFORMED) {
-        const char *message[2] = {change->path, " is written in a way this loader cannot change"};
-        *refusal = cli_refusal(message, 2, "set it in an editor");
+        refuse_change(change, " is written in a way this loader cannot change", "set it in an editor", refusal);
     }
     int is_made = outcome == JSON_EDIT_DONE && join_mark(now, &made, edited);
     spisor_memory_release(made.bytes);
@@ -145,8 +164,12 @@ static settings_edit_outcome apply(const void *context, const settings_text *now
     const char *value = value_in(settings, change->setting);
     int is_as_seen = is_same_value(value, change->seen);
     int is_as_wanted = is_same_value(value, change->wanted);
+    int is_empty = settings == NULL;
     cJSON_Delete(settings);
-    return !is_as_seen || is_as_wanted ? SETTINGS_LEFT : make_change(change, now, edited, refusal);
+    if (!is_as_seen || is_as_wanted) {
+        return SETTINGS_LEFT;
+    }
+    return is_changeable(change, now, refusal) ? make_change(change, now, is_empty, edited, refusal) : SETTINGS_REFUSED;
 }
 
 static int make_folder_of(const cJSON *environment, cJSON **refusal) {

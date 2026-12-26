@@ -82,11 +82,19 @@ static int begins_with(const uint8_t *bytes, size_t length, const char *mark) {
     return length >= strlen(mark) && memcmp(bytes, mark, strlen(mark)) == 0;
 }
 
-static cJSON *parse_settings(const uint8_t *bytes, size_t length, settings_file_state *state) {
-    if (begins_with(bytes, length, "\xFF\xFE")) {
+int is_utf16_settings(const uint8_t *bytes, size_t length) {
+    return begins_with(bytes, length, "\xFF\xFE");
+}
+
+size_t settings_mark_length(const uint8_t *bytes, size_t length) {
+    return begins_with(bytes, length, "\xEF\xBB\xBF") ? 3 : 0;
+}
+
+cJSON *parse_settings_bytes(const uint8_t *bytes, size_t length, settings_file_state *state) {
+    if (is_utf16_settings(bytes, length)) {
         return parse_utf16(bytes + 2, length - 2, state);
     }
-    size_t mark = begins_with(bytes, length, "\xEF\xBB\xBF") ? 3 : 0;
+    size_t mark = settings_mark_length(bytes, length);
     return parse_settings_json(bytes + mark, length - mark, state);
 }
 
@@ -106,7 +114,7 @@ cJSON *read_settings_file(const char *path, settings_file_state *state) {
         *state = state_of_unread(path, outcome);
         return NULL;
     }
-    cJSON *held = parse_settings(bytes, length, state);
+    cJSON *held = parse_settings_bytes(bytes, length, state);
     spisor_memory_release(bytes);
     return held;
 }
