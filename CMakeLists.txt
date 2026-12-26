@@ -27,10 +27,12 @@ add_library(claude_objects OBJECT
     src/environment/compaction.c
     src/environment/environment.c
     src/environment/lines.c
+    src/environment/layer_refusal.c
     src/environment/listing.c
     src/environment/managed_settings.c
     src/environment/models.c
     src/environment/no_front_door.c
+    src/environment/other_service.c
     src/environment/settings_files.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c
