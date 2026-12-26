@@ -12,17 +12,17 @@
 
 #define BUILT_IN_MARKETPLACE "builtin"
 
-/** Adds what stands before and after the last @ of id, `name@marketplace`, the marketplace null without one. */
-static int add_name_and_marketplace(cJSON *plugin, const char *id) {
+/**
+ * Adds the name and the marketplace of id, `name@marketplace`, the marketplace null without one; `shown` is the name where
+ * the plugin has one to show, NULL for none.
+ */
+static int add_name_and_marketplace(cJSON *plugin, const char *id, const char *shown) {
     const char *at = strrchr(id, '@');
-    if (at == NULL) {
-        return cJSON_AddStringToObject(plugin, "name", id) != NULL && cJSON_AddNullToObject(plugin, "marketplace") != NULL;
-    }
-    cJSON *name = cJSON_CreateString(id);
-    if (name != NULL && name->valuestring != NULL) {
+    cJSON *name = cJSON_CreateString(shown != NULL ? shown : id);
+    if (name != NULL && shown == NULL && at != NULL) {
         name->valuestring[at - id] = '\0';
     }
-    return add_new_item(plugin, "name", name) && cJSON_AddStringToObject(plugin, "marketplace", at + 1) != NULL;
+    return add_new_item(plugin, "name", name) && add_known_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
 }
 
 /** The texts of list, any other item left out; an empty array for no list. */
@@ -45,24 +45,20 @@ static cJSON *read_installed(const cJSON *told, const char *id) {
     cJSON *plugin = cJSON_CreateObject();
     const char *at = strrchr(id, '@');
     int is_built_in = at != NULL && strcmp(at + 1, BUILT_IN_MARKETPLACE) == 0;
-    const char *shown = json_text(told, "displayName");
     int is_whole = plugin != NULL && cJSON_AddStringToObject(plugin, "id", id) != NULL &&
-                   add_name_and_marketplace(plugin, id) && add_text_or_null(plugin, "version", told, "version") &&
+                   add_name_and_marketplace(plugin, id, json_text(told, "displayName")) &&
+                   add_text_or_null(plugin, "version", told, "version") &&
                    add_text_or_null(plugin, "scope", told, "scope") &&
                    cJSON_AddBoolToObject(plugin, "isOn", cJSON_IsTrue(member(told, "enabled"))) != NULL &&
                    cJSON_AddBoolToObject(plugin, "isBuiltIn", is_built_in) != NULL && add_summary(plugin, told) &&
                    add_new_item(plugin, "errors", texts_of(member(told, "errors")));
-    if (is_whole && shown != NULL) {
-        cJSON *name = cJSON_CreateString(shown);
-        is_whole = name != NULL && cJSON_ReplaceItemInObjectCaseSensitive(plugin, "name", name);
-    }
     return whole_or_nothing(plugin, is_whole);
 }
 
 static cJSON *read_offered(const cJSON *told, const char *id) {
     cJSON *plugin = cJSON_CreateObject();
     int is_whole = plugin != NULL && cJSON_AddStringToObject(plugin, "id", id) != NULL &&
-                   add_name_and_marketplace(plugin, id) && add_summary(plugin, told);
+                   add_name_and_marketplace(plugin, id, NULL) && add_summary(plugin, told);
     return whole_or_nothing(plugin, is_whole);
 }
 

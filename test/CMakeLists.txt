@@ -73,6 +73,16 @@ claude_asking_test(auto_mode_test)
 claude_asking_test(start_settings_test)
 claude_asking_test(application_test)
 
+add_executable(out_of_memory_test out_of_memory_test.c)
+target_link_libraries(out_of_memory_test PRIVATE claude_objects spisor_allocator_counting)
+target_include_directories(out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)
+target_compile_definitions(out_of_memory_test PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}"
+    FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>"
+    RECORDED_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358")
+set_target_properties(out_of_memory_test PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(out_of_memory_test)
+add_test(NAME out_of_memory_test COMMAND out_of_memory_test)
+
 target_include_directories(sessions_seen_test PRIVATE ${spisor_library_SOURCE_DIR}/runtime/src)
 
 function(claude_installed_test name)
