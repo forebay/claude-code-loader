@@ -183,8 +183,8 @@ static void add_project_servers(server_reading *reading, const char *folder) {
 static cJSON *read_settings_of(server_reading *reading, const char *path) {
     settings_file_state state;
     cJSON *settings = read_settings_file(path, &state);
-    int is_noted = state != SETTINGS_FILE_UNREADABLE || holds_text(reading->unreadable, path) ||
-                   add_text_to(reading->unreadable, path);
+    int is_unread = state == SETTINGS_FILE_UNREADABLE || state == SETTINGS_FILE_INVALID;
+    int is_noted = !is_unread || holds_text(reading->unreadable, path) || add_text_to(reading->unreadable, path);
     reading->is_whole = reading->is_whole && is_noted && state != SETTINGS_FILE_OUT_OF_MEMORY;
     return settings;
 }
@@ -196,7 +196,7 @@ static int has_users_folder(const claude_place *place) {
 
 /** @implNote The user's file is the first of them when a folder for it is known (settings_files.h). */
 static void read_settings(server_reading *reading, const claude_place *place) {
-    cJSON *files = claude_settings_files(place->environment, place->directory, !IS_WINDOWS);
+    cJSON *files = claude_settings_files(place->environment, place->directory, EVERY_SETTINGS, !IS_WINDOWS);
     int is_users = has_users_folder(place);
     const cJSON *file;
     reading->is_whole = reading->is_whole && files != NULL;
