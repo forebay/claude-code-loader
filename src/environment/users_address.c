@@ -111,20 +111,24 @@ static cJSON *managed_refusal(void) {
     return cli_refusal(&message, 1, MANAGED_WAY_OUT);
 }
 
-/** The refusal of address in a `--settings` that may be a word of the prompt; NULL when memory runs out. */
-static cJSON *doubtful_refusal(const char *address) {
-    const char *message[MOST_DESCRIPTION_PARTS + 2] = {"a " CLAUDE_SETTINGS_ARGUMENT
-                                                       " behind -- sets " CLAUDE_ADDRESS_VARIABLE " to "};
+/** The refusal of address in a `--settings` that may be none, a word of the prompt with is_behind; NULL when memory runs out. */
+static cJSON *doubtful_refusal(const char *address, int is_behind) {
+    const char *message[MOST_DESCRIPTION_PARTS + 2] = {
+        is_behind ? "a " CLAUDE_SETTINGS_ARGUMENT " behind -- sets " CLAUDE_ADDRESS_VARIABLE " to "
+                  : "a " CLAUDE_SETTINGS_ARGUMENT " beside an option cc does not know sets " CLAUDE_ADDRESS_VARIABLE " to "};
     read_address read;
     if (!address_read(address, &read)) {
         return NULL;
     }
     describe(&read, message + 1);
     message[MOST_DESCRIPTION_PARTS + 1] =
-        ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told" NOT_STARTED;
+        is_behind ? ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told" NOT_STARTED
+                  : ", and whether " CLAUDE_LABEL " goes by it cannot be told" NOT_STARTED;
     return cli_refusal(message, MOST_DESCRIPTION_PARTS + 2,
-                       "put " CLAUDE_SETTINGS_ARGUMENT " before -- and take " CLAUDE_ADDRESS_VARIABLE
-                       " out of it, or leave it out of the prompt");
+                       is_behind ? "put " CLAUDE_SETTINGS_ARGUMENT " before -- and take " CLAUDE_ADDRESS_VARIABLE
+                                   " out of it, or leave it out of the prompt"
+                                 : "take " CLAUDE_ADDRESS_VARIABLE " out of every " CLAUDE_SETTINGS_ARGUMENT
+                                   ", or leave the option cc does not know out");
 }
 
 static int is_layer_left_to_us(const claude_session *session, const cJSON *layer, cJSON **refusal) {
@@ -133,7 +137,7 @@ static int is_layer_left_to_us(const claude_session *session, const cJSON *layer
         return 1;
     }
     *refusal = is_managed_layer(layer)    ? managed_refusal()
-               : is_doubtful_layer(layer) ? doubtful_refusal(address)
+               : is_doubtful_layer(layer) ? doubtful_refusal(address, is_behind_options(layer))
                                           : address_refusal(session, json_text(layer, "name"), address);
     return 0;
 }

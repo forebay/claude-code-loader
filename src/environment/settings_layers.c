@@ -27,11 +27,16 @@
 typedef enum layer_kind {
     FILE_LAYER,
     ARGUMENT_LAYER,
-    DOUBTFUL_LAYER,
+    UNSURE_LAYER,
+    BEHIND_LAYER,
     USER_POLICY_LAYER,
     MANAGED_FILE_LAYER,
     MACHINE_POLICY_LAYER
 } layer_kind;
+
+static int is_doubtful(layer_kind kind) {
+    return kind == UNSURE_LAYER || kind == BEHIND_LAYER;
+}
 
 /** Where settings are from: `name` is what the user is told it is. */
 typedef struct layer_origin {
@@ -137,7 +142,7 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
     if (is_kept && cJSON_AddStringToObject(layer, "name", origin->name) != NULL &&
         cJSON_AddNumberToObject(layer, "kind", origin->kind) != NULL &&
         cJSON_AddBoolToObject(layer, "isPolicy", is_policy(settings)) != NULL &&
-        cJSON_AddBoolToObject(layer, "isPassedOver", origin->kind == DOUBTFUL_LAYER) != NULL && add_key_helper(layer, settings)) {
+        cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings)) {
         return layer;
     }
     cJSON_Delete(layer);
@@ -147,7 +152,7 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
 /** @implNote What is broken in the part of the registry the user may write does not stop Claude Code, and a word nobody
  * can read is none it would go by. */
 static int is_broken_one_passed_by(layer_kind kind) {
-    return kind == USER_POLICY_LAYER || kind == DOUBTFUL_LAYER;
+    return kind == USER_POLICY_LAYER || is_doubtful(kind);
 }
 
 /** Adds what settings, which is freed, sets; 0 with *refusal set, or with it NULL when memory runs out. */
@@ -226,6 +231,16 @@ static int add_argument(cJSON *layers, const char *folder, const char *value, la
     return add_layer(layers, &origin, settings, state, refusal);
 }
 
+/** Adds each `--settings` that may count and may not. */
+static int add_doubtful(cJSON *layers, const claude_session *session, const settings_arguments *read, cJSON **refusal) {
+    int are_added = 1;
+    for (size_t at = read->is_unsure ? 0 : read->end; are_added && at < session->argument_count; at++) {
+        const char *value = settings_given_at(session->arguments, session->argument_count, at);
+        are_added = add_argument(layers, session->folder, value, at < read->end ? UNSURE_LAYER : BEHIND_LAYER, refusal);
+    }
+    return are_added;
+}
+
 static int add_registry_value(cJSON *layers, const managed_registry_key *key, layer_kind kind, cJSON **refusal) {
     const layer_origin origin = {kind, key->name == NULL ? "" : key->name};
     settings_file_state state;
@@ -258,7 +273,11 @@ int is_managed_layer(const cJSON *layer) {
 }
 
 int is_doubtful_layer(const cJSON *layer) {
-    return kind_of(layer) == DOUBTFUL_LAYER;
+    return is_doubtful(kind_of(layer));
+}
+
+int is_behind_options(const cJSON *layer) {
+    return kind_of(layer) == BEHIND_LAYER;
 }
 
 int is_passed_over(const cJSON *layer) {
@@ -300,7 +319,7 @@ cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal) {
     *refusal = NULL;
     if (layers != NULL && add_users_files(layers, session, arguments.sources, refusal) &&
         add_argument(layers, session->folder, arguments.settings, ARGUMENT_LAYER, refusal) &&
-        add_argument(layers, session->folder, arguments.settings_behind, DOUBTFUL_LAYER, refusal) &&
+        add_doubtful(layers, session, &arguments, refusal) &&
         add_managed(layers, &session->managed, refusal)) {
         return layers;
     }
