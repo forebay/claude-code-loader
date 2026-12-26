@@ -30,6 +30,7 @@ add_library(claude_objects OBJECT
     src/environment/listing.c
     src/environment/managed_settings.c
     src/environment/models.c
+    src/environment/no_front_door.c
     src/environment/settings_files.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c

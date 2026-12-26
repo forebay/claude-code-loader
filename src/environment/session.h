@@ -19,6 +19,9 @@ typedef struct claude_session {
     managed_place managed;
     const char *loader_id;
     front_door door;
+    /** Whether nothing serves as the front door, whatever its address was, and why, NULL when that is not known. */
+    int is_door_missing;
+    const char *why_door_is_missing;
     /** The front door's address as the user is told it. */
     const char *address;
     /** The front door's setting for where it passes on what no provider answers, its default included. */
