@@ -6,11 +6,12 @@
 #include "environment/environment.h"
 #include "environment/sizes.h"
 #include "http_fixture.h"
+#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/json_file.h"
+#include "system.h"
 #include "text.h"
-#include "user_environment.h"
 
 /**
  * @file
@@ -136,8 +137,8 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     const cJSON *change;
     open_door(recorded, &door);
     write_home(home, member(recorded, "files"));
-    CHECK(set_environment_value(users, CLAUDE_HOME_VARIABLE, home) && set_environment_value(expected, CLAUDE_HOME_VARIABLE, home));
-    CHECK(set_environment_value(expected, CLAUDE_ADDRESS_VARIABLE, door.asked_address));
+    CHECK(spisor_program_set_variable(users, CLAUDE_HOME_VARIABLE, home) && spisor_program_set_variable(expected, CLAUDE_HOME_VARIABLE, home));
+    CHECK(spisor_program_set_variable(expected, CLAUDE_ADDRESS_VARIABLE, door.asked_address));
     cJSON_ArrayForEach(change, changes) {
         cJSON_DeleteItemFromObjectCaseSensitive(expected, change->string);
     }
@@ -265,8 +266,8 @@ static void expect_limited_by(const char *slot) {
     claude_session session = session_of(recorded, &door, users);
     keep_sizes(session.cache, LAUNCHED, none);
     cJSON *environment = claude_environment(&session, &models, &refusal);
-    const char *window = environment_value(environment, CLAUDE_WINDOW_VARIABLE);
-    const char *shown = environment_value(environment, CLAUDE_TIERS[0].name_variable);
+    const char *window = spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE);
+    const char *shown = spisor_program_variable(environment, CLAUDE_TIERS[0].name_variable);
     CHECK(refusal == NULL);
     check_text(window == NULL ? "none" : window, "64000", slot);
     check_text(shown == NULL ? "none" : shown, "small-model", slot);
@@ -335,8 +336,8 @@ static void a_variable_the_user_named_in_another_case_is_theirs_where_the_system
     claude_session session = session_of(recorded, &door, users);
     cJSON *environment = claude_environment(&session, &models, &refusal);
     CHECK(refusal == NULL);
-    check_text(environment_value(environment, CLAUDE_WINDOW_VARIABLE), IS_WINDOWS ? "50000" : "64000", "the window");
-    check_text(environment_value(environment, CLAUDE_TOKEN_VARIABLE), IS_WINDOWS ? "invented-token" : "placeholder", "the token");
+    check_text(spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE), IS_WINDOWS ? "50000" : "64000", "the window");
+    check_text(spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE), IS_WINDOWS ? "invented-token" : "placeholder", "the token");
     CHECK((member(environment, CLAUDE_WINDOW_VARIABLE) == NULL) == IS_WINDOWS);
     CHECK((member(environment, "Anthropic_Default_Opus_Model") == NULL) == IS_WINDOWS);
     CHECK((member(environment, CLAUDE_TOKEN_VARIABLE) == NULL) == IS_WINDOWS);

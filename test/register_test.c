@@ -102,12 +102,66 @@ static void without_claude_code_the_install_says_so(void) {
     finish_world(&world);
 }
 
+/** Expects an install with variable set to a relative path to fail with the reason and the fix of the loader. */
+static void expect_home_refused(host_world *world, const char *variable, const char *reason, const char *fix) {
+    char *index = index_path_of(&world->base);
+    const char *arguments[] = {"install", "--catalog", index, "--host", CLAUDE_LOADER, NULL};
+    cJSON *environment = world_environment_with_path(world, world->bin);
+    cJSON *list = strings_of(arguments);
+    program run;
+    cJSON_DeleteItemFromObject(environment, variable);
+    cJSON_AddStringToObject(environment, variable, "claude");
+    prepare_program(&run, world->streams, variable);
+    program_start(&run, SPISOR_HOST_PATH, list, environment, world->base.root, 1);
+    CHECK(program_finish(&run, 120000) == 1);
+    expect_contains(run.out, reason, variable);
+    expect_contains(run.out, fix, variable);
+    program_free(&run);
+    cJSON_Delete(list);
+    cJSON_Delete(environment);
+    spisor_memory_release(index);
+}
+
+static void a_home_that_names_no_folder_is_the_reason_of_the_install(void) {
+    host_world world;
+    start_claude_world(&world, "relative");
+    list_loader_program(&world.base);
+    write_catalog(&world.base);
+    expect_home_refused(&world, "CLAUDE_CONFIG_DIR",
+                        "\"message\": \"CLAUDE_CONFIG_DIR is \\\"claude\\\", which is a relative path\"",
+                        "\"fix\": \"set CLAUDE_CONFIG_DIR to an absolute path, or unset it\"");
+    finish_world(&world);
+}
+
+static void an_install_cut_short_is_finished_by_the_next(void) {
+    static const char *const STEPS[] = {"recorded", "read", "registered", "settled"};
+    for (size_t index = 0; index < sizeof STEPS / sizeof *STEPS; index++) {
+        host_world world;
+        start_claude_world(&world, STEPS[index]);
+        write_in(world.base.user, ".claude/settings.json", USERS_SETTINGS);
+        list_loader_program_at(&world.base, LOADER_STOPPED_PATH);
+        write_catalog(&world.base);
+        world.stops_at = STEPS[index];
+        expect_install(&world, NULL, 1, NULL, STEPS[index]);
+        world.stops_at = NULL;
+        expect_settings(&world, strcmp(STEPS[index], "settled") == 0, STEPS[index]);
+        expect_install(&world, NULL, 0, NULL, "the next install");
+        expect_commands(&world, 1);
+        expect_settings(&world, 1, "after the next install");
+        remove_loader(&world);
+        expect_settings(&world, 0, "after the removal");
+        finish_world(&world);
+    }
+}
+
 int main(void) {
     user_path_guard guard;
     guard_user_path(&guard);
     over_the_entry_of_1_15_0_what_is_the_users_stays();
     a_cc_of_someone_else_is_left_until_the_user_says_otherwise();
     without_claude_code_the_install_says_so();
+    a_home_that_names_no_folder_is_the_reason_of_the_install();
+    an_install_cut_short_is_finished_by_the_next();
     expect_user_path_unchanged(&guard);
     return check_summary("register_test");
 }

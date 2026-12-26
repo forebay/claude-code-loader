@@ -14,6 +14,10 @@ const char *json_text(const cJSON *object, const char *name) {
     return cJSON_GetStringValue(member(object, name));
 }
 
+const char *filled_text(const char *text) {
+    return text == NULL || text[0] == '\0' ? NULL : text;
+}
+
 int holds_text(const cJSON *list, const char *text) {
     const cJSON *held;
     cJSON_ArrayForEach(held, list) {

@@ -9,8 +9,8 @@
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
+#include "system.h"
 #include "text.h"
-#include "user_environment.h"
 
 /**
  * @file

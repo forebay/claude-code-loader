@@ -3,7 +3,7 @@
 #include "claude.h"
 #include "environment/lines.h"
 #include "front_door.h"
-#include "user_environment.h"
+#include "program/environment.h"
 
 int count_awaited_models(const model_sizes *sizes, session_models *models) {
     if (models->awaited == NULL || models->fallback != NULL) {
@@ -51,7 +51,7 @@ static int warn_of_login_meanwhile(cJSON *warnings, const char *awaited) {
 }
 
 int warn_of_awaited(const cJSON *environment, const session_models *models, cJSON *warnings) {
-    const char *tokens = environment_value(environment, CLAUDE_WINDOW_VARIABLE);
+    const char *tokens = spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE);
     if (models->awaited == NULL) {
         return 1;
     }
