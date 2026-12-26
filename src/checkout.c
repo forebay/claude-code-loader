@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "path_in.h"
+#include "real_folder.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
@@ -11,6 +12,7 @@
 #define GIT_FOLDER ".git"
 #define GIT_FOLDER_LINE "gitdir: "
 #define GIT_SHARED_FOLDER_FILE "commondir"
+#define GIT_WORKTREE_FILE "gitdir"
 
 /** name in folder, or name itself where it is absolute. */
 static char *path_from(const char *folder, const char *name) {
@@ -63,10 +65,40 @@ static char *checkout_beside(const char *common, int *is_out_of_memory) {
     return NULL;
 }
 
+/** Whether both lead to one folder, in the same letters; *is_out_of_memory as first_line. */
+static int is_one_folder(const char *left, const char *right, int *is_out_of_memory) {
+    char *real_left = real_folder(left);
+    char *real_right = real_folder(right);
+    int is_one = real_left != NULL && real_right != NULL && strcmp(real_left, real_right) == 0;
+    *is_out_of_memory |= real_left == NULL || real_right == NULL;
+    spisor_memory_release(real_right);
+    spisor_memory_release(real_left);
+    return is_one;
+}
+
+/**
+ * Whether own, the folder git keeps for a worktree, is that of the one at root; *is_out_of_memory as first_line.
+ *
+ * @implNote Claude Code 2.1.358 takes a worktree that was moved or copied, whose folder names another place, for one of its
+ * own, and one entered in other letters on Windows too.
+ */
+static int is_kept_for(const char *own, const char *root, int *is_out_of_memory) {
+    char *line = first_line(own, GIT_WORKTREE_FILE, is_out_of_memory);
+    char *link = line == NULL ? NULL : path_from(own, line);
+    char *worktree = link == NULL ? NULL : path_in(link, "..");
+    int is_its = worktree != NULL && is_one_folder(worktree, root, is_out_of_memory);
+    *is_out_of_memory |= line != NULL && worktree == NULL;
+    spisor_memory_release(worktree);
+    spisor_memory_release(link);
+    spisor_memory_release(line);
+    return is_its;
+}
+
 /** The git folder the worktree at root shares with others, freed; NULL when root is no worktree, or as first_line. */
 static char *shared_git_folder(const char *root, int *is_out_of_memory) {
     char *own = folder_elsewhere(root, is_out_of_memory);
-    char *shared = own == NULL ? NULL : first_line(own, GIT_SHARED_FOLDER_FILE, is_out_of_memory);
+    int is_its = own != NULL && is_kept_for(own, root, is_out_of_memory);
+    char *shared = is_its ? first_line(own, GIT_SHARED_FOLDER_FILE, is_out_of_memory) : NULL;
     char *common = shared == NULL ? NULL : path_from(own, shared);
     *is_out_of_memory |= shared != NULL && common == NULL;
     spisor_memory_release(shared);
