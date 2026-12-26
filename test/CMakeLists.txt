@@ -88,3 +88,4 @@ endfunction()
 
 claude_install_proof(register_test)
 claude_install_proof(launch_test)
+set_tests_properties(register_test PROPERTIES TIMEOUT 1200)
