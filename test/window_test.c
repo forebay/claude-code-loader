@@ -6,33 +6,29 @@
 
 /**
  * @file
- * The window an application is told is the smallest of the mapped models: one number serves every model of a session,
+ * The window Claude Code is told is the smallest of the mapped models: one number serves every model of a session,
  * and a larger one would overflow the smallest. A size nobody told is a guess that is always said, with why.
  */
 
-#define DECLARED                                                                                                \
-    "{\"variable\": \"ACME_WINDOW\", \"member\": \"size\", \"output\": {\"member\": \"reply\"}, "              \
-    "\"assumed\": 200000, \"stateAs\": \"at its provider\"}"
 #define LISTING                                                                                                 \
-    "{\"data\": [{\"id\": \"big\", \"size\": 1000000}, {\"id\": \"small\", \"size\": 32000, \"reply\": 4096}, " \
-    "{\"id\": \"middle\", \"size\": 128000}, {\"id\": \"silent\", \"reply\": 8192}, {\"id\": \"zero\", \"size\": 0}]}"
+    "{\"data\": [{\"id\": \"big\", \"max_input_tokens\": 1000000}, {\"id\": \"small\", \"max_input_tokens\": 32000, \"max_tokens\": 4096}, " \
+    "{\"id\": \"middle\", \"max_input_tokens\": 128000}, {\"id\": \"silent\", \"max_tokens\": 8192}, {\"id\": \"zero\", \"max_input_tokens\": 0}]}"
 #define KNOWN                                                                                                   \
     "{\"slow\": {\"window\": 64000, \"output\": 5000}, \"silent\": {\"window\": 1000, \"output\": 1}, "         \
     "\"middle\": {\"window\": 7, \"output\": 0}, \"gone\": {\"window\": 3, \"output\": 0}}"
 #define UNSTATED(id)                                                                                            \
     "the provider of " id " does not say how large its context is, so 200000 tokens are assumed: state the real " \
-       "size at its provider, or set ACME_WINDOW"
+       "size in the settings of the provider that offers it, or set CLAUDE_CODE_MAX_CONTEXT_TOKENS"
 
 static void expect_smallest(const char *listing_json, const char *mapped_json, smallest_model expected,
                             const char *warned) {
     cJSON *warnings = cJSON_CreateArray();
     cJSON *mapped = cJSON_Parse(mapped_json);
-    cJSON *declared = cJSON_Parse(DECLARED);
     cJSON *listing = listing_json == NULL ? NULL : cJSON_Parse(listing_json);
     cJSON *known = cJSON_Parse(KNOWN);
     model_sizes sizes = {listing, known};
     smallest_model found;
-    CHECK(smallest_window(&sizes, declared, mapped, &found, warnings));
+    CHECK(smallest_window(&sizes, mapped, &found, warnings));
     if (found.window != expected.window || found.output != expected.output) {
         fprintf(stderr, "%s: expected %.0f and %.0f, got %.0f and %.0f\n", mapped_json, expected.window, expected.output,
                 found.window, found.output);
@@ -46,7 +42,6 @@ static void expect_smallest(const char *listing_json, const char *mapped_json, s
     }
     cJSON_Delete(known);
     cJSON_Delete(listing);
-    cJSON_Delete(declared);
     cJSON_Delete(mapped);
     cJSON_Delete(warnings);
 }
@@ -71,7 +66,7 @@ static void a_model_nobody_listed_yet_counts_as_it_did_or_with_the_assumed_windo
     expect_smallest(LISTING, "[\"gone\"]", (smallest_model){"gone", 200000, 0},
                     "no provider has listed gone so far, because one is slow or none offers it, so a "
                     "context of 200000 tokens is assumed until a start finds it listed: check the model map, start again, "
-                    "or set ACME_WINDOW");
+                    "or set CLAUDE_CODE_MAX_CONTEXT_TOKENS");
 }
 
 static void with_no_listing_every_model_counts_so_without_a_line_of_its_own(void) {
@@ -79,13 +74,12 @@ static void with_no_listing_every_model_counts_so_without_a_line_of_its_own(void
     expect_smallest(NULL, "[\"big\", \"slow\"]", (smallest_model){"slow", 64000, 5000}, NULL);
 }
 
-/** The file holding them can be damaged and still read, and no such number may reach an application. */
+/** The file holding them can be damaged and still read, and no such number may reach Claude Code. */
 static void a_known_size_no_model_can_have_is_as_good_as_none(void) {
     const char *sizes[] = {"\"window\": 1e300, \"output\": 0", "\"window\": 3, \"output\": 0",
                            "\"window\": -5, \"output\": 0", "\"window\": 64000.5, \"output\": 0",
                            "\"window\": \"64000\", \"output\": 0", "\"window\": 64000, \"output\": 1e300",
                            "\"window\": 64000, \"output\": 0.5", "\"window\": 64000, \"output\": -1", "\"window\": 64000"};
-    cJSON *declared = cJSON_Parse(DECLARED);
     for (size_t index = 0; index < sizeof sizes / sizeof sizes[0]; index++) {
         char known_json[128];
         snprintf(known_json, sizeof known_json, "{\"m\": {%s}}", sizes[index]);
@@ -94,8 +88,8 @@ static void a_known_size_no_model_can_have_is_as_good_as_none(void) {
         cJSON *mapped = cJSON_Parse("[\"m\"]");
         cJSON *warnings = cJSON_CreateArray();
         smallest_model found;
-        CHECK(told_size(&given, declared, "m").window == 0);
-        CHECK(smallest_window(&given, declared, mapped, &found, warnings));
+        CHECK(told_size(&given, "m").window == 0);
+        CHECK(smallest_window(&given, mapped, &found, warnings));
         if (found.window != 200000 || found.output != 0) {
             fprintf(stderr, "%s: got %.0f and %.0f\n", sizes[index], found.window, found.output);
             check_failures++;
@@ -104,33 +98,29 @@ static void a_known_size_no_model_can_have_is_as_good_as_none(void) {
         cJSON_Delete(mapped);
         cJSON_Delete(known);
     }
-    cJSON_Delete(declared);
 }
 
 static void a_told_size_is_the_listed_one_else_the_known_one(void) {
     cJSON *listing = cJSON_Parse(LISTING);
     cJSON *known = cJSON_Parse(KNOWN);
-    cJSON *declared = cJSON_Parse(DECLARED);
     model_sizes sizes = {listing, known};
-    smallest_model small = told_size(&sizes, declared, "small");
-    smallest_model slow = told_size(&sizes, declared, "slow");
+    smallest_model small = told_size(&sizes, "small");
+    smallest_model slow = told_size(&sizes, "slow");
     CHECK(small.window == 32000 && small.output == 4096);
     CHECK(slow.window == 64000 && slow.output == 5000);
-    CHECK(told_size(&sizes, declared, "silent").window == 0);
-    cJSON_Delete(declared);
+    CHECK(told_size(&sizes, "silent").window == 0);
     cJSON_Delete(known);
     cJSON_Delete(listing);
 }
 
 static void expect_noted(const char *mapped_json, const char *expected_json, int expected_change, int expected_whole) {
     cJSON *listing = cJSON_Parse(LISTING);
-    cJSON *declared = cJSON_Parse(DECLARED);
     cJSON *mapped = cJSON_Parse(mapped_json);
     cJSON *known = cJSON_Parse(KNOWN);
     cJSON *expected = cJSON_Parse(expected_json);
     int is_changed = -1;
     int is_whole = -1;
-    CHECK(note_sizes(listing, declared, mapped, known, &is_changed, &is_whole));
+    CHECK(note_sizes(listing, mapped, known, &is_changed, &is_whole));
     if (!cJSON_Compare(known, expected, 1) || is_changed != expected_change || is_whole != expected_whole) {
         char *noted = cJSON_PrintUnformatted(known);
         fprintf(stderr, "%s: noted %s, changed %d, whole %d\n", mapped_json, noted, is_changed, is_whole);
@@ -140,7 +130,6 @@ static void expect_noted(const char *mapped_json, const char *expected_json, int
     cJSON_Delete(expected);
     cJSON_Delete(known);
     cJSON_Delete(mapped);
-    cJSON_Delete(declared);
     cJSON_Delete(listing);
 }
 

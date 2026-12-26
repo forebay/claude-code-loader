@@ -19,6 +19,7 @@ include(${claude_forebay}/siblings/library/cmake/link_graph.cmake)
 spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
+    src/claude.c
     src/entry.c
     src/environment/address.c
     src/environment/awaited.c
