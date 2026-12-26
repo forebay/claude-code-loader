@@ -50,6 +50,28 @@ static void the_rules_have_a_title_each(void) {
     close_page(&page);
 }
 
+/** Expects rule to be told as the JSON told. */
+static void expect_rule(const asking_page *page, const char *rule, const char *told) {
+    char text[512];
+    snprintf(text, sizeof text, "{\"allow\":[\"%s\"],\"soft_deny\":[],\"hard_deny\":[],\"environment\":[]}", rule);
+    write_text(page->folder, "auto-mode-config.out", text);
+    claude_answer answer = answer_to(page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
+    expect_json(cJSON_GetArrayItem(member(answer.value, "allow"), 0), told, rule);
+    claude_free_answer(&answer);
+}
+
+static void a_title_loses_nothing_the_user_wrote(void) {
+    asking_page page;
+    open_page(&page, "titles");
+    expect_rule(&page, "Push [named+specifics]: x", "{\"title\":\"Push\",\"text\":\"x\"}");
+    expect_rule(&page, "Push [named+specifics - **must name:** a: b]: x", "{\"title\":\"Push\",\"text\":\"x\"}");
+    expect_rule(&page, "Push [main]: x", "{\"title\":\"Push [main]\",\"text\":\"x\"}");
+    expect_rule(&page, "Run make *.o: x", "{\"title\":\"Run make *.o\",\"text\":\"x\"}");
+    expect_rule(&page, "**Our** farm and 2**3: x", "{\"title\":\"Our farm and 2**3\",\"text\":\"x\"}");
+    expect_rule(&page, "Never touch **main** [ever] ", "{\"title\":\"Never touch **main** [ever] \",\"text\":null}");
+    close_page(&page);
+}
+
 static void expect_check(const char *stored, int has_own_login, const char *expected) {
     scene opened;
     open_scene(&opened, stored, PROVIDERS, has_own_login);
@@ -92,6 +114,7 @@ static void a_login_the_settings_name_counts(void) {
 int main(void) {
     cJSON *declared = declare_defaults();
     the_rules_have_a_title_each();
+    a_title_loses_nothing_the_user_wrote();
     who_answers_the_check_is_who_answers_sonnet();
     a_login_the_settings_name_counts();
     spisor_value_release(&defaults);
