@@ -14,20 +14,34 @@
 
 #define BUILT_IN_MARKETPLACE "builtin"
 
+/** Adds text to object under name with what is not seen of it made visible, null for NULL; 0 when memory runs out. */
+static int add_visible(cJSON *object, const char *name, const char *text) {
+    char *visible = text == NULL ? NULL : visible_text(text);
+    int is_added = (text == NULL || visible != NULL) && add_optional_text(object, name, visible);
+    spisor_memory_release(visible);
+    return is_added;
+}
+
+/** As add_text_or_null, with what is not seen of the text made visible. */
+static int add_visible_text(cJSON *to, const char *as, const cJSON *from, const char *name) {
+    return add_visible(to, as, json_text(from, name));
+}
+
 /**
  * Adds the name, as `as`, and the marketplace of id, `name@marketplace`, each null without one; `shown` is the name where
  * the plugin has one to show, NULL for none.
  */
 static int add_name_and_marketplace(cJSON *plugin, const char *as, const char *id, const char *shown) {
-    if (id == NULL) {
-        return add_optional_text(plugin, as, NULL) && add_optional_text(plugin, "marketplace", NULL);
+    const char *at = id == NULL ? NULL : strrchr(id, '@');
+    char *name = id == NULL ? NULL : spisor_memory_duplicate_text(id);
+    int is_whole = id == NULL || name != NULL;
+    if (name != NULL && at != NULL) {
+        name[at - id] = '\0';
     }
-    const char *at = strrchr(id, '@');
-    cJSON *name = cJSON_CreateString(shown != NULL ? shown : id);
-    if (name != NULL && shown == NULL && at != NULL) {
-        name->valuestring[at - id] = '\0';
-    }
-    return add_new_item(plugin, as, name) && add_optional_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
+    is_whole = is_whole && add_visible(plugin, as, id != NULL && shown != NULL ? shown : name) &&
+               add_visible(plugin, "marketplace", at == NULL ? NULL : at + 1);
+    spisor_memory_release(name);
+    return is_whole;
 }
 
 /** The texts of list, any other item left out; an empty array for no list. */
@@ -126,15 +140,6 @@ static cJSON *read_plugins(const claude_place *place, const cli_quiet_answer *sa
 static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--available", NULL};
 
 const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
-
-/** As add_text_or_null, with what is not seen of the text made visible. */
-static int add_visible_text(cJSON *to, const char *as, const cJSON *from, const char *name) {
-    const char *text = json_text(from, name);
-    char *visible = text == NULL ? NULL : visible_text(text);
-    int is_added = (text == NULL || visible != NULL) && add_optional_text(to, as, visible);
-    spisor_memory_release(visible);
-    return is_added;
-}
 
 /** The command a marketplace wants to run, null when it wants none. One without an agreement cannot be agreed to. */
 static cJSON *read_command(const cJSON *shown) {

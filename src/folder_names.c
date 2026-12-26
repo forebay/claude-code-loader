@@ -11,6 +11,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <unistd.h>
 #include <sys/stat.h>
 #endif
 
@@ -51,6 +52,14 @@ int is_folder(const char *path, int *is_out_of_memory) {
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
+void remove_file(const char *path) {
+    wchar_t *wide = wide_path(path, L"");
+    if (wide != NULL) {
+        (void)DeleteFileW(wide);
+    }
+    spisor_memory_release(wide);
+}
+
 static int add_wide_name(cJSON *names, const wchar_t *wide) {
     char name[MAX_PATH * 3 + 1];
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, name, sizeof name, NULL, NULL) > 0 && add_name(names, name);
@@ -78,6 +87,10 @@ static folder_names_state read_names(const char *path, cJSON *names) {
 }
 
 #else
+
+void remove_file(const char *path) {
+    (void)unlink(path);
+}
 
 int is_folder(const char *path, int *is_out_of_memory) {
     struct stat found;

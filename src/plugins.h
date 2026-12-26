@@ -7,7 +7,8 @@
  * Asks for {installed, offered}. `installed` is an array of {id, name, marketplace, version, scope, isOn, isBuiltIn,
  * summary, errors}: `id` is what a change names it by, `isBuiltIn` whether it came with Claude Code, `errors` the texts
  * of what is wrong with it. `offered` is an array of {id, name, marketplace, summary}, what the user's marketplaces have
- * and they do not. What Claude Code does not say is null. Nothing of a plugin's servers is in it, since their
+ * and they do not. What cannot be seen in `name` and `marketplace` stands there as its number (visible_text.h), so only `id`
+ * names the plugin to Claude Code. What Claude Code does not say is null. Nothing of a plugin's servers is in it, since their
  * settings may hold keys.
  */
 extern const claude_question CLAUDE_PLUGINS_QUESTION;
@@ -27,7 +28,7 @@ typedef enum plugin_change {
  * whether a session that is open keeps the plugin as it was. `command` is null but where it is not done because the
  * plugin's marketplace wants to run something on this computer: {plugin, marketplace, text, agreement}, whose plugin of
  * which marketplace it is for, the command as it would run, and what a yes to exactly that is given as. What cannot be seen
- * in `text` and `message` stands there as its number (visible_text.h).
+ * in `plugin`, `marketplace`, `text` and `message` stands there as its number (visible_text.h).
  */
 extern const claude_question CLAUDE_PLUGIN_CHANGE;
 

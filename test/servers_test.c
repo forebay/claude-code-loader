@@ -5,6 +5,7 @@
 #include "asking.h"
 #include "checkout.h"
 #include "links.h"
+#include "real_folder.h"
 #include "server_address.h"
 #include "servers.h"
 
@@ -15,6 +16,7 @@
  */
 
 #define UNREADABLE "an address that cannot be read"
+#define VARIABLE "an address with a variable in it"
 #define SERVER(name, scope, kind, address, state, sign_in)                                                             \
     "{\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
     "\",\"state\":\"" state "\",\"signIn\":" sign_in "}"
@@ -97,6 +99,15 @@ static void expect_servers(const asking_page *page, const char *expected, const 
     cJSON_Delete(servers);
 }
 
+/** Expects the first server of the folder at place to be in state. */
+static void expect_state(const asking_page *page, const char *state, const char *label) {
+    cJSON *refusal = NULL;
+    cJSON *servers = claude_servers(&page->place, &refusal);
+    CHECK(refusal == NULL);
+    check_text(json_text(cJSON_GetArrayItem(member(servers, "servers"), 0), "state"), state, label);
+    cJSON_Delete(servers);
+}
+
 static void the_list_has_every_server_and_no_key(void) {
     asking_page page;
     open_configured(&page, "servers");
@@ -147,19 +158,33 @@ static void the_nearest_server_of_a_name_is_the_one(void) {
 #define APPROVED "\"enabledMcpjsonServers\":[\"twice\"]"
 #define REJECTED "\"disabledMcpjsonServers\":[\"twice\"]"
 #define DISABLED "\"disabledMcpServers\":[\"twice\"]"
+#define WAITS "waits-for-approval"
 #define TRUSTED "\"hasTrustDialogAccepted\":true"
 
-/** Writes the state of a user whose project at folder holds members. */
-static void write_project(const asking_page *page, const char *folder, const char *members) {
-    cJSON *state = cJSON_CreateObject();
+static void add_project(cJSON *projects, const char *folder, const char *members) {
     const char *parts[3] = {"{", members, "}"};
     char *project = joined_text(parts, 3);
-    CHECK(cJSON_AddItemToObject(cJSON_AddObjectToObject(state, "projects"), folder, cJSON_Parse(project)));
+    CHECK(cJSON_AddItemToObject(projects, folder, cJSON_Parse(project)));
+    spisor_memory_release(project);
+}
+
+/** Writes the state of a user whose project at folder holds members, and the one at other, NULL for none, other_members. */
+static void write_projects(const asking_page *page, const char *folder, const char *members, const char *other,
+                           const char *other_members) {
+    cJSON *state = cJSON_CreateObject();
+    cJSON *projects = cJSON_AddObjectToObject(state, "projects");
+    add_project(projects, folder, members);
+    if (other != NULL) {
+        add_project(projects, other, other_members);
+    }
     char *text = cJSON_Print(state);
     write_text(page->folder, ".claude.json", text);
     cJSON_free(text);
-    spisor_memory_release(project);
     cJSON_Delete(state);
+}
+
+static void write_project(const asking_page *page, const char *folder, const char *members) {
+    write_projects(page, folder, members, NULL, NULL);
 }
 
 #define ONE_OF_THE_PROJECT(state) "[" SERVER("twice", "project", "stdio", "here", state, "null") "]"
@@ -190,6 +215,13 @@ static void an_approval_counts_where_claude_code_reads_it(void) {
     spisor_memory_release(git);
     spisor_memory_release(project);
     close_page(&page);
+}
+
+/** Has the folder git keeps for a worktree name the `.git` of the worktree at root, as git does. */
+static void write_way_back(const char *git, const char *root) {
+    char *link = below(root, ".git");
+    write_text(git, "gitdir", link);
+    spisor_memory_release(link);
 }
 
 /** A project with one server of its own, below the folder of the page, freed. */
@@ -233,19 +265,86 @@ static void a_projects_own_approval_counts_once_it_is_trusted(void) {
     remove_text(page.folder, ".claude.json");
     expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved by the user for every project");
     remove_text(page.folder, "settings.json");
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** Expects the state of the project's server where one of its own settings files approves it, by the folder that is trusted. */
+static void expect_trusted(const asking_page *page, const char *own, const char *state, const char *local_state, const char *label) {
+    write_text(own, "settings.json", "{" APPROVED "}");
+    expect_state(page, state, label);
+    remove_text(own, "settings.json");
+    write_text(own, "settings.local.json", "{" APPROVED "}");
+    expect_state(page, local_state, label);
+    remove_text(own, "settings.local.json");
+}
+
+/** @implNote Each seen in what `claude mcp list` of 2.1.358 answers, on Linux and on Windows alike. */
+static void the_projects_shared_settings_count_where_its_own_folder_is_trusted(void) {
+    asking_page page;
+    char *project = open_project(&page, "between");
     char *deep = below(project, "deep");
     char *deeper = below(project, "deep/er");
     char *own = folder_in(deeper, ".claude");
-    write_text(own, "settings.json", "{" APPROVED "}");
     page.place.directory = deeper;
+    write_project(&page, project, TRUSTED);
+    expect_trusted(&page, own, "on", "on", "trusted at the root");
     write_project(&page, deep, TRUSTED);
-    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "trusted between the root and the folder");
+    expect_trusted(&page, own, WAITS, "on", "trusted between the root and the folder");
+    write_project(&page, deeper, TRUSTED);
+    expect_trusted(&page, own, WAITS, "on", "the folder itself is trusted");
     write_project(&page, page.folder, TRUSTED);
-    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), NULL, "trusted above the root");
+    expect_trusted(&page, own, WAITS, WAITS, "trusted above the root");
+    write_projects(&page, project, APPROVED, deep, TRUSTED);
+    expect_state(&page, "on", "approved in the state, trusted between");
     spisor_memory_release(own);
     spisor_memory_release(deeper);
     spisor_memory_release(deep);
     spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** @implNote As above: Claude Code files a worktree under its main checkout, so that is the project's own folder. */
+static void a_worktree_is_trusted_by_its_main_checkout(void) {
+    asking_page page;
+    char *project = open_project(&page, "tree");
+    char *git = folder_in(project, ".git/worktrees/tree");
+    char *tree = folder_in(page.folder, "tree");
+    char *own = folder_in(tree, ".claude");
+    write_text(git, "commondir", "../..\n");
+    write_text(tree, ".git", "gitdir: ../orchard/.git/worktrees/tree\n");
+    write_way_back(git, tree);
+    write_text(tree, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    page.place.directory = tree;
+    write_project(&page, project, TRUSTED);
+    expect_trusted(&page, own, "on", "on", "the main checkout is trusted");
+    write_project(&page, tree, TRUSTED);
+    expect_trusted(&page, own, WAITS, "on", "the worktree is trusted");
+    write_projects(&page, project, APPROVED, tree, TRUSTED);
+    expect_state(&page, "on", "approved for the main checkout, the worktree trusted");
+    write_project(&page, tree, APPROVED "," TRUSTED);
+    expect_state(&page, WAITS, "approved for the worktree, which no project is filed under");
+    spisor_memory_release(own);
+    spisor_memory_release(tree);
+    spisor_memory_release(git);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** @implNote As above. */
+static void without_git_the_folder_itself_is_trusted(void) {
+    asking_page page;
+    open_configured(&page, "plain");
+    char *deep = folder_in(page.folder, "deep");
+    char *own = folder_in(deep, ".claude");
+    write_text(page.folder, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    page.place.directory = deep;
+    write_project(&page, page.folder, TRUSTED);
+    expect_trusted(&page, own, WAITS, WAITS, "the folder above is trusted");
+    write_project(&page, deep, TRUSTED);
+    expect_trusted(&page, own, "on", "on", "the folder is trusted");
+    spisor_memory_release(own);
+    spisor_memory_release(deep);
     close_page(&page);
 }
 
@@ -279,6 +378,16 @@ static void an_address_shows_no_key(void) {
     expect_address("{\"url\":\"https://mcp.example?key=secret\"}", "mcp.example");
     expect_address("{\"url\":\"http://127.0.0.1:9/mcp\"}", "127.0.0.1:9");
     expect_address("{\"url\":\"mcp.example#secret\"}", UNREADABLE);
+    expect_address("{\"url\":\"ws://mcp.example:8/secret?key=secret\"}", "mcp.example:8");
+    expect_address("{\"url\":\"WSS://mcp.example/secret\"}", "mcp.example");
+    expect_address("{\"url\":\"ws://a:secret@mcp.example/\"}", UNREADABLE);
+    expect_address("{\"url\":\"wsecret://mcp.example/\"}", UNREADABLE);
+    expect_address("{\"url\":\"https://mcp.example/${PEAR_KEY}\"}", "mcp.example");
+    expect_address("{\"url\":\"https://${PEAR_HOST:-secret}/mcp\"}", VARIABLE);
+    expect_address("{\"url\":\"https://${PEAR_KEY}@mcp.example/\"}", VARIABLE);
+    expect_address("{\"url\":\"${PEAR_ADDRESS}\"}", VARIABLE);
+    expect_address("{\"url\":\"wss://${PEAR_HOST}:8/secret\"}", VARIABLE);
+    expect_address("{\"url\":\"https://$secret/${\"}", UNREADABLE);
     expect_address("{\"url\":\"\"}", UNREADABLE);
     expect_address("{}", "");
 }
@@ -300,13 +409,6 @@ static void a_command_shows_its_program_alone(void) {
     expect_address("{\"command\":\"cmd\",\"args\":[\"/c\",\"npx -y seeds --api-key=abc/secret\"]}", "cmd");
     expect_address("{\"command\":\"/opt/tools/\"}", "");
     expect_address("{\"command\":\"\"}", "");
-}
-
-/** Has the folder git keeps for a worktree name the `.git` of the worktree at root, as git does. */
-static void write_way_back(const char *git, const char *root) {
-    char *link = below(root, ".git");
-    write_text(git, "gitdir", link);
-    spisor_memory_release(link);
 }
 
 static void expect_filed(const char *folder, const char *expected, const char *label) {
@@ -380,6 +482,25 @@ static void a_folder_behind_a_link_is_the_one_it_leads_to(void) {
     spisor_memory_release(project);
     close_page(&page);
 }
+
+#if defined(_WIN32)
+/**
+ * @implNote Windows opens the folder of its pipes and has no path for it, as for a volume without a letter. The link goes at
+ * once, since whoever clears the scratch folder may follow it to the pipes of the system.
+ */
+static void a_link_whose_end_has_no_path_stands_for_itself(void) {
+    char *folder = new_folder("nameless");
+    char *link = below(folder, "link");
+    if (create_folder_link_or_skip(link, "\\\\.\\pipe\\")) {
+        char *real = real_folder(link);
+        CHECK(RemoveDirectoryA(link));
+        check_text_or_none(real, link, "a link to what has no path");
+        spisor_memory_release(real);
+    }
+    spisor_memory_release(link);
+    spisor_memory_release(folder);
+}
+#endif
 
 static void a_project_is_filed_under_its_main_checkout(void) {
     char *folder = new_folder("checkout");
@@ -474,6 +595,12 @@ int main(void) {
     an_address_shows_no_key();
     a_command_shows_its_program_alone();
     a_projects_own_approval_counts_once_it_is_trusted();
+    the_projects_shared_settings_count_where_its_own_folder_is_trusted();
+    a_worktree_is_trusted_by_its_main_checkout();
+    without_git_the_folder_itself_is_trusted();
+#if defined(_WIN32)
+    a_link_whose_end_has_no_path_stands_for_itself();
+#endif
     a_server_is_switched_off_in_the_state_alone();
     a_project_is_filed_under_its_main_checkout();
     a_worktree_git_does_not_know_there_is_filed_under_itself();
