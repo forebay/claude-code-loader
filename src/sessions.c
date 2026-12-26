@@ -40,10 +40,6 @@ static const char *state_of(const cJSON *session) {
     return in_our_words(STATES, sizeof STATES / sizeof *STATES, told != NULL ? told : json_text(session, "status"), NULL);
 }
 
-static int add_known_text(cJSON *object, const char *name, const char *text) {
-    return (text == NULL ? cJSON_AddNullToObject(object, name) : cJSON_AddStringToObject(object, name, text)) != NULL;
-}
-
 static cJSON *words_of(const char *word, const char *id) {
     const char *words[2] = {word, id};
     return id == NULL ? cJSON_CreateNull() : cJSON_CreateStringArray(words, 2);

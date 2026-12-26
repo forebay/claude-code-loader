@@ -21,4 +21,7 @@ int has_own_login(const cJSON *environment, const char *placeholder, int is_on_m
  */
 int has_bare_login(const cJSON *environment, const char *placeholder);
 
+/** The file Claude Code keeps its state in, freed by the caller; NULL when no folder for it is known or memory runs out. */
+char *claude_state_file(const cJSON *environment);
+
 #endif
