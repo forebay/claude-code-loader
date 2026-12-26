@@ -2,6 +2,7 @@
 #include "application.h"
 #include "asking.h"
 #include "auto_mode.h"
+#include "environment/session.h"
 #include "login.h"
 #include "plugins.h"
 #include "servers.h"
@@ -39,7 +40,8 @@ READER(read_auto_mode, CLAUDE_AUTO_MODE_QUESTION)
 
 static cJSON *read_servers(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
-    return claude_servers(place, refusal);
+    const claude_session session = {.environment = place->environment, .folder = place->directory};
+    return claude_servers(&session, refusal);
 }
 
 static cJSON *read_start(const claude_place *place, char *said, cJSON **refusal) {
