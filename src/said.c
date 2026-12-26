@@ -108,12 +108,8 @@ int add_list_item(cJSON *list, cJSON *item) {
     return 0;
 }
 
-int add_known_text(cJSON *object, const char *name, const char *text) {
-    return (text == NULL ? cJSON_AddNullToObject(object, name) : cJSON_AddStringToObject(object, name, text)) != NULL;
-}
-
 int add_text_or_null(cJSON *to, const char *as, const cJSON *from, const char *name) {
-    return add_known_text(to, as, json_text(from, name));
+    return add_optional_text(to, as, json_text(from, name));
 }
 
 int add_number_or_null(cJSON *to, const char *as, const cJSON *from, const char *name) {
