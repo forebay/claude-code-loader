@@ -17,7 +17,8 @@
  * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, env}, asked with the functions below: `name` is what the
  * user is told it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before
  * it, and `env` its variables as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
- * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out.
+ * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out. The refusal says
+ * what is wrong and what to do, and not what that means for the caller, which may be a page.
  *
  * @implNote Measured with Claude Code 2.1.358 on Linux; the registry, and that a helper is taken from the highest alone that
  * manages anything, are by its documentation. Not read here are the settings an organization hands out from a server, in a
