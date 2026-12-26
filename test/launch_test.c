@@ -1,0 +1,557 @@
+#include "native_host_fixture.h"
+
+#include "claude_world.h"
+#include "directory_tree.h"
+#include "http_fixture.h"
+#include "system.h"
+
+#if !defined(_WIN32)
+#include <signal.h>
+#endif
+
+/**
+ * @file
+ * The loader as an install leaves it starts a stand-in for Claude Code. What forms the layers is a stand-in too
+ * (stand_in_layers.c), and the loader as it is built has none and starts nothing.
+ */
+
+#define WAIT_MILLISECONDS 60000
+#define STOPPED_CODE 130
+#define AT_ONCE_MILLISECONDS 8000
+/** Until the front door was asked, once the layers are open. */
+#define ASKED_MILLISECONDS 1500
+#define ADDRESS "http://127.0.0.1:1"
+#define ASKED_ADDRESS ADDRESS "/an-entry-nobody-is-told"
+#define FOREIGN "https://gateway.example"
+#define DOOR(rest) "{\"authorization\": \"Bearer placeholder\"" rest "}"
+#define MANIFEST                                                                                                      \
+    "{\"id\": \"" FRONT_DOOR "\", \"version\": \"1.0.0\", \"config\": {\"defaults\": {\"upstream\": "                  \
+    "\"https://api.anthropic.com\", \"routing\": {\"defaultOutput\": 64000}}}, "                                     \
+    "\"access\": [{\"kind\": \"network\", \"target\": \"setting:upstream\", \"mode\": \"connect\"}]}"
+
+typedef struct started_loader {
+    program run;
+    cJSON *claude;
+} started_loader;
+
+static char *loader_path(const host_world *world) {
+    char *key = runtime_executable_key(CLAUDE_LOADER, runtime_platform_key());
+    const char *segments[5] = {world->base.cache, "bundles", CLAUDE_LOADER, CLAUDE_LOADER_VERSION, key};
+    char *path = runtime_joined_segments(segments, 5);
+    spisor_memory_release(key);
+    return path;
+}
+
+static void put_claude_on_the_path(const host_world *world) {
+    char *claude = runtime_joined(world->bin, "claude" EXECUTABLE_ENDING);
+    copy_file(STAND_IN_CLAUDE_PATH, claude);
+    spisor_memory_release(claude);
+}
+
+static void set_door(const host_world *world, const char *door) {
+    write_in(world->signals, "door.json", door);
+}
+
+static void set_whole_door(const host_world *world) {
+    char *manifest = runtime_joined(world->signals, "plugin.json");
+    cJSON *door = json_of(DOOR(""), strlen(DOOR("")));
+    write_file(manifest, MANIFEST);
+    cJSON_AddStringToObject(door, "address", ADDRESS);
+    cJSON_AddStringToObject(door, "askedAddress", ASKED_ADDRESS);
+    cJSON_AddStringToObject(door, "manifest", manifest);
+    char *text = cJSON_PrintUnformatted(door);
+    set_door(world, text);
+    cJSON_free(text);
+    cJSON_Delete(door);
+    spisor_memory_release(manifest);
+}
+
+/** Lists the front door as a plugin with actions, which the host of its language runs. */
+static void list_acting_front_door(install_base *base) {
+    static const char *const HOST = "{\"entry\": \"program" EXECUTABLE_ENDING "\", \"runtime\": \"native\"}";
+    static const char *const MANIFEST_WITH_ACTIONS =
+        "{\"id\": \"" FRONT_DOOR "\", \"version\": \"1.0.0\", \"language\": \"fixture-one\", \"actions\": {"
+        "\"render\": {\"label\": \"Render\", \"inputs\": {\"name\": {\"label\": \"Name\", \"type\": \"text\"}}}, "
+        "\"sign-in\": {\"label\": \"Sign in\", \"inputs\": {\"key\": {\"label\": \"Key\", \"type\": \"secret\"}}}, "
+        "\"exit-5\": {\"label\": \"Fail\"}}}";
+    list_language_host(base, "fixture-one", "native", "1.0.0", HOST);
+    cJSON *files = cJSON_GetObjectItemCaseSensitive(listed_version(base, "fixture-one-host", "1.0.0"), "files");
+    cJSON_AddItemToObject(files, "program" EXECUTABLE_ENDING,
+                          served_copy(base, "fixture-one-host", "1.0.0", "program" EXECUTABLE_ENDING, LAYER_FIXTURE_PATH));
+    list_file(base, catalog_item(base, FRONT_DOOR, "plugin", "fixture-one", "1.0.0"), FRONT_DOOR, "1.0.0", "plugin.json",
+              MANIFEST_WITH_ACTIONS, 0);
+}
+
+static void start_launch_world(host_world *world, const char *label, const char *loader) {
+    start_claude_world(world, label);
+    put_claude_on_the_path(world);
+    list_acting_front_door(&world->base);
+    list_loader_program_at(&world->base, loader);
+    write_catalog(&world->base);
+    expect_install(world, NULL, 0, NULL, label);
+    set_whole_door(world);
+}
+
+static void forget_signal(const host_world *world, const char *name) {
+    char *path = runtime_joined(world->signals, name);
+    (void)runtime_remove_file_entry(path);
+    spisor_memory_release(path);
+}
+
+static void forget_launch(const host_world *world) {
+    static const char *const LEFT[] = {"claude.json", "claude.interrupted", "layers.log", "layers.opening.reached",
+                                       "layers.leaving.reached", "claude.running.reached"};
+    for (size_t index = 0; index < sizeof LEFT / sizeof *LEFT; index++) {
+        forget_signal(world, LEFT[index]);
+    }
+}
+
+static void await_signal(const host_world *world, const char *name) {
+    double since = runtime_now_milliseconds();
+    while (!exists_in(world->signals, name) && runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
+        runtime_pause_milliseconds(20);
+    }
+    if (!exists_in(world->signals, name)) {
+        fprintf(stderr, "%s never came\n", name);
+        check_failures++;
+    }
+}
+
+/** Starts the loader with the NULL-ended words and variable, NULL for none, set to value; not detached, so Ctrl+C reaches it. */
+static void begin(host_world *world, started_loader *started, const char *const *words, const char *variable,
+                  const char *value) {
+    char streams[32];
+    char *path = loader_path(world);
+    cJSON *environment = world_environment(world);
+    cJSON *list = strings_of(words);
+    forget_launch(world);
+    started->claude = NULL;
+    if (variable != NULL) {
+        cJSON_DeleteItemFromObject(environment, variable);
+        cJSON_AddStringToObject(environment, variable, value);
+    }
+    snprintf(streams, sizeof streams, "launch-%d", ++world->runs);
+    prepare_program(&started->run, world->streams, streams);
+    program_start(&started->run, path, list, environment, world->base.root, 0);
+    cJSON_Delete(list);
+    cJSON_Delete(environment);
+    spisor_memory_release(path);
+}
+
+/** Waits for the loader and expects it to end with code; what Claude Code was started with is in started then. */
+static void end(host_world *world, started_loader *started, int code, const char *label) {
+    int answered = program_finish(&started->run, WAIT_MILLISECONDS);
+    if (answered != code) {
+        fprintf(stderr, "%s: answered %d, not %d: %s\n%s\n", label, answered, code, started->run.err, started->run.out);
+        check_failures++;
+    }
+    started->claude = exists_in(world->signals, "claude.json") ? json_in(world->signals, "claude.json") : NULL;
+}
+
+static void launch_with(host_world *world, started_loader *started, const char *const *words, const char *variable,
+                        const char *value, int code) {
+    begin(world, started, words, variable, value);
+    end(world, started, code, words[1] == NULL ? words[0] : words[1]);
+}
+
+static void forget(started_loader *started) {
+    cJSON_Delete(started->claude);
+    program_free(&started->run);
+}
+
+/** Expects the lines of what the layers were asked for to be log. */
+static void expect_log(const host_world *world, const char *log, const char *label) {
+    char *told = text_in(world->signals, "layers.log");
+    check_text(told == NULL ? "" : told, log, label);
+    spisor_memory_release(told);
+}
+
+static const char *variable_of(const started_loader *started, const char *name) {
+    return cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(
+        cJSON_GetObjectItemCaseSensitive(started->claude, "environment"), name));
+}
+
+/** Expects nothing to have started and the refusal to say said and fix. */
+static void expect_refused(host_world *world, started_loader *started, const char *said, const char *fix, const char *label) {
+    if (started->claude != NULL) {
+        fprintf(stderr, "%s: Claude Code was started\n", label);
+        check_failures++;
+    }
+    expect_contains(started->run.err, said, label);
+    expect_contains(started->run.err, fix, label);
+    CHECK(strstr(started->run.err, "an-entry-nobody-is-told") == NULL);
+    (void)world;
+    forget(started);
+}
+
+static void expect_arguments(const started_loader *started, const char *const *arguments, const char *label) {
+    cJSON *expected = strings_of(arguments);
+    char *wanted = cJSON_PrintUnformatted(expected);
+    char *handed = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(started->claude, "arguments"));
+    check_text(handed == NULL ? "nothing was started" : handed, wanted, label);
+    cJSON_free(handed);
+    cJSON_free(wanted);
+    cJSON_Delete(expected);
+}
+
+static void it_starts_claude_code_with_what_was_typed(host_world *world) {
+    static const char *const CONTINUE[] = {"open", "--continue", NULL};
+    static const char *const LOADER[] = {"open", "--", "loader", "action", NULL};
+    static const char *const CODES[] = {"0", "7", "255"};
+    started_loader started;
+    char log[128];
+    launch_with(world, &started, CONTINUE, NULL, NULL, 0);
+    expect_arguments(&started, CONTINUE + 1, "one argument alone");
+    snprintf(log, sizeof log, "open\nforebay.connector looked for\nheld for %.0f\nforebay.connector looked for\nclosed\n",
+             cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(started.claude, "pid")));
+    expect_log(world, log, "the layers last as long as Claude Code");
+    check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "the front door");
+    check_text(variable_of(&started, "ANTHROPIC_AUTH_TOKEN"), "placeholder", "what it signs in with");
+    expect_contains(started.run.err, "a line of the layers", "what the layers say");
+    expect_contains(variable_of(&started, "STAND_IN_NOTE"), "a line of the layers", "what its hook is told");
+    forget(&started);
+    launch_with(world, &started, LOADER, NULL, NULL, 0);
+    expect_arguments(&started, LOADER + 2, "behind the end of the words");
+    forget(&started);
+    for (size_t index = 0; index < sizeof CODES / sizeof *CODES; index++) {
+        write_in(world->signals, "claude.exit", CODES[index]);
+        launch_with(world, &started, CONTINUE, NULL, NULL, atoi(CODES[index]));
+        forget(&started);
+    }
+    forget_signal(world, "claude.exit");
+}
+
+/** Expects Claude Code to be started with name set to value, NULL for unset, where given is set to what is given. */
+static void expect_variable(host_world *world, const char *given, const char *given_value, const char *name, const char *value,
+                            const char *label) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    launch_with(world, &started, BARE, given, given_value, 0);
+    const char *found = variable_of(&started, name);
+    CHECK(started.claude != NULL);
+    check_text(found == NULL ? "unset" : found, value == NULL ? "unset" : value, label);
+    forget(&started);
+}
+
+static void it_goes_by_the_settings_of_the_user(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    expect_variable(world, "ANTHROPIC_BASE_URL", "https://api.anthropic.com", "ANTHROPIC_BASE_URL", ASKED_ADDRESS,
+                    "the address the front door passes on to by default");
+    launch_with(world, &started, BARE, "ANTHROPIC_BASE_URL", FOREIGN, 1);
+    expect_refused(world, &started, FOREIGN, "upstream", "an address the front door does not pass on to");
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
+    expect_variable(world, "ANTHROPIC_BASE_URL", FOREIGN, "ANTHROPIC_BASE_URL", ASKED_ADDRESS, "once the user has it do so");
+    expect_variable(world, "OF_THE_OUTER_LAUNCH", "1", "OF_THE_OUTER_LAUNCH", NULL, "what a launch around it set");
+    write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json",
+             "{\"routing\": {\"modelMap\": {\"opus\": [{\"provider\": \"one\", \"model\": \"big\"}]}}}");
+    expect_variable(world, NULL, NULL, "ANTHROPIC_DEFAULT_OPUS_MODEL", "opus", "a model the user chose");
+    write_in(world->signals, "offers.json", "[{\"id\": \"one\", \"standing\": 0}]");
+    write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json", "{}");
+    expect_variable(world, NULL, NULL, "DISABLE_ERROR_REPORTING", "1", "with a provider");
+    write_in(world->base.portable, "settings.json", "{\"variables\": {\"DISABLE_ERROR_REPORTING\": false}}");
+    expect_variable(world, NULL, NULL, "DISABLE_ERROR_REPORTING", NULL, "the user's own word");
+    forget_signal(world, "offers.json");
+}
+
+static void a_lost_map_is_told(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->base.portable, "settings.json",
+             "{\"remembered\": {\"" FRONT_DOOR "\": {\"routing\": {\"modelMap\": true}}}}");
+    launch_with(world, &started, BARE, NULL, NULL, 0);
+    expect_contains(started.run.err, "the setting routing.modelMap of " FRONT_DOOR, "whose setting it is");
+    expect_contains(variable_of(&started, "STAND_IN_NOTE"), "routing.modelMap", "the hook tells it too");
+    forget(&started);
+    write_in(world->base.portable, "settings.json", "{}");
+}
+
+/** Whatever Claude Code would read an address from past the front door is looked at where it really is. */
+static void an_address_anywhere_stops_the_start(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const SETTINGS[] = {"open", "-p", "hi", "--settings",
+                                           "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" FOREIGN "\"}}", NULL};
+    static const char ADDRESSED[] = "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" FOREIGN "\"}}";
+    started_loader started;
+    launch_with(world, &started, SETTINGS, NULL, NULL, 1);
+    expect_refused(world, &started, "--settings", "ANTHROPIC_BASE_URL", "in an argument");
+    write_in(world->base.root, ".claude/settings.json", ADDRESSED);
+    launch_with(world, &started, BARE, NULL, NULL, 1);
+    expect_refused(world, &started, "settings.json", "ANTHROPIC_BASE_URL", "in the folder it is started in");
+    write_in(world->base.root, ".claude/settings.json", "{}");
+    write_in(world->signals, "managed/managed-settings.json", ADDRESSED);
+    launch_with(world, &started, BARE, NULL, NULL, 1);
+    expect_refused(world, &started, "Your organization sets the address", "manages this computer", "by an organization");
+    write_in(world->signals, "managed/managed-settings.json", "{}");
+}
+
+static void without_the_front_doors_address_nothing_starts(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const struct {
+        const char *door;
+        const char *said;
+        const char *fix;
+    } CASES[] = {
+        {DOOR(", \"isMissing\": true, \"whyMissing\": \"it ended with 3\""),
+         FRONT_DOOR ", which Claude Code is reached through, is not running: it ended with 3", "start again"},
+        {DOOR(", \"isMissing\": true"), FRONT_DOOR ", which Claude Code is reached through, is not running", "start again"},
+        {DOOR(", \"isMissing\": true, \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\""),
+         "is not running", "start again"},
+        {DOOR(""), FRONT_DOOR " runs and declares no port", "a version of " FRONT_DOOR " that declares one"},
+        {DOOR(", \"address\": \"" ADDRESS "\""), "asks for the secret of this session, which cannot be read", "start again"},
+        {DOOR(", \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\", \"manifest\": \"nowhere.json\""),
+         "nowhere.json", "install " FRONT_DOOR " again"},
+    };
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        started_loader started;
+        set_door(world, CASES[index].door);
+        launch_with(world, &started, BARE, NULL, NULL, 1);
+        expect_contains(started.run.err, "nothing was started", CASES[index].said);
+        expect_refused(world, &started, CASES[index].said, CASES[index].fix, CASES[index].said);
+        char *log = text_in(world->signals, "layers.log");
+        expect_contains(log, "closed\n", "no layer is left");
+        spisor_memory_release(log);
+    }
+    set_whole_door(world);
+    started_loader started;
+    write_in(world->signals, "layers.fail", "");
+    launch_with(world, &started, BARE, NULL, NULL, 1);
+    expect_refused(world, &started, "the layers do not form", "try again", "why the layers did not form");
+    forget_signal(world, "layers.fail");
+}
+
+/** Has the programs this one starts hear Ctrl+C, which one started in the background passes on being deaf to. */
+static void let_programs_be_interrupted(void) {
+#if defined(_WIN32)
+    SetConsoleCtrlHandler(NULL, FALSE);
+#else
+    signal(SIGINT, SIG_DFL);
+#endif
+}
+
+/** Ctrl+C as the terminal of the loader sends it, on Windows to Claude Code too. */
+static void interrupt(const started_loader *started) {
+#if defined(_WIN32)
+    FreeConsole();
+    CHECK(AttachConsole((DWORD)started->run.child.pid));
+    SetConsoleCtrlHandler(NULL, TRUE);
+    CHECK(GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0));
+    runtime_pause_milliseconds(200);
+    FreeConsole();
+    SetConsoleCtrlHandler(NULL, FALSE);
+#else
+    CHECK(kill((pid_t)started->run.child.pid, SIGINT) == 0);
+#endif
+}
+
+static void a_stop_while_the_layers_form_starts_nothing(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "layers.opening", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.opening.reached");
+    interrupt(&started);
+    end(world, &started, STOPPED_CODE, "Ctrl+C while the layers form");
+    CHECK(started.claude == NULL);
+    expect_log(world, "open\nstopped\n", "nothing is left");
+    forget_signal(world, "layers.opening");
+    forget(&started);
+}
+
+/** The front door is asked and does not answer while the user stops it. */
+static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const http_route ROUTES[] = {{"/v1/models", 200, "", "{}", 2, HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0}};
+    http_fixture *fixture = http_fixture_start_holding_head(ROUTES, 1);
+    started_loader started;
+    char address[64];
+    snprintf(address, sizeof address, "http://127.0.0.1:%u", (unsigned)http_fixture_port(fixture));
+    cJSON *door = json_in(world->signals, "door.json");
+    cJSON_ReplaceItemInObjectCaseSensitive(door, "address", cJSON_CreateString(address));
+    cJSON_ReplaceItemInObjectCaseSensitive(door, "askedAddress", cJSON_CreateString(address));
+    char *text = cJSON_PrintUnformatted(door);
+    set_door(world, text);
+    write_in(world->signals, "offers.json", "[{\"id\": \"one\", \"standing\": 0}]");
+    write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json",
+             "{\"routing\": {\"modelMap\": {\"opus\": [{\"provider\": \"one\", \"model\": \"big\"}]}}}");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.log");
+    runtime_pause_milliseconds(ASKED_MILLISECONDS);
+    interrupt(&started);
+    end(world, &started, STOPPED_CODE, "Ctrl+C while the front door is asked");
+    CHECK(started.claude == NULL);
+    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
+    forget(&started);
+    spisor_memory_release(http_fixture_stop(fixture));
+    write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json", "{}");
+    forget_signal(world, "offers.json");
+    set_whole_door(world);
+    cJSON_free(text);
+    cJSON_Delete(door);
+}
+
+static void a_stop_while_claude_code_runs_is_claude_codes(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "claude.running", "");
+    write_in(world->signals, "claude.exit", "7");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "claude.running.reached");
+    interrupt(&started);
+    if (IS_WINDOWS) {
+        await_signal(world, "claude.interrupted");
+    }
+    CHECK(!program_wait(&started.run, 500));
+    forget_signal(world, "claude.running");
+    end(world, &started, 7, "Ctrl+C while Claude Code runs");
+    char *log = text_in(world->signals, "layers.log");
+    expect_contains(log, "\nclosed\n", "the layers get their time to leave");
+    spisor_memory_release(log);
+    forget(&started);
+    forget_signal(world, "claude.exit");
+}
+
+static void a_stop_while_the_layers_leave_ends_their_time(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "layers.leaving", "");
+    write_in(world->signals, "claude.exit", "7");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.leaving.reached");
+    double since = runtime_now_milliseconds();
+    interrupt(&started);
+    end(world, &started, 7, "Ctrl+C while the layers leave");
+    CHECK(runtime_now_milliseconds() - since < AT_ONCE_MILLISECONDS);
+    char *log = text_in(world->signals, "layers.log");
+    expect_contains(log, "closed at once\n", "nobody waits for a layer then");
+    spisor_memory_release(log);
+    forget(&started);
+    forget_signal(world, "layers.leaving");
+    forget_signal(world, "claude.exit");
+}
+
+static void the_loaders_own_words_start_nothing(host_world *world) {
+    static const char *const RENDER[] = {"open", "loader", "action", FRONT_DOOR, "render", "--input", "name=value", NULL};
+    static const char *const SHOWN[] = {"open", "loader", "action", FRONT_DOOR, "sign-in", "--input", "key=not-a-real-key", NULL};
+    static const char *const FAILING[] = {"open", "loader", "action", FRONT_DOOR, "exit-5", NULL};
+    static const char *const UNKNOWN[] = {"open", "loader", "sk-not-a-real-key", NULL};
+    static const char *const NONE[] = {"open", "loader", NULL};
+    static const char *const FOREIGN_WORD[] = {"sk-not-a-real-key", NULL};
+    const struct {
+        const char *const *words;
+        int code;
+        const char *said;
+    } CASES[] = {{RENDER, 0, "{\"name\":\"value\"}"},
+                 {SHOWN, 1, "is a secret, which a command line would show"},
+                 {FAILING, 5, ""},
+                 {UNKNOWN, 2, "action with a plugin and its action"},
+                 {NONE, 2, "action with a plugin and its action"},
+                 {FOREIGN_WORD, 2, "has no such word"}};
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        started_loader started;
+        launch_with(world, &started, CASES[index].words, NULL, NULL, CASES[index].code);
+        CHECK(started.claude == NULL && !exists_in(world->signals, "layers.log"));
+        CHECK(strstr(started.run.err, "not-a-real-key") == NULL && strstr(started.run.out, "not-a-real-key") == NULL);
+        if (strstr(started.run.err, CASES[index].said) == NULL) {
+            expect_contains(started.run.out, CASES[index].said, CASES[index].said);
+        }
+        forget(&started);
+    }
+}
+
+static void without_claude_code_it_says_how_to_get_it(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    char *claude = runtime_joined(world->bin, "claude" EXECUTABLE_ENDING);
+    started_loader started;
+    (void)runtime_remove_file_entry(claude);
+    launch_with(world, &started, BARE, NULL, NULL, 1);
+    CHECK(!exists_in(world->signals, "layers.log"));
+    expect_refused(world, &started, "Claude Code was not found on your PATH", "install Claude Code", "without Claude Code");
+    put_claude_on_the_path(world);
+    spisor_memory_release(claude);
+}
+
+#if defined(_WIN32)
+#define SHIM                                                                                                          \
+    "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"    \
+    "\"%dp0%\\package\\claude.exe\"   %*\r\n"
+
+/** No shell reads the argument, which would cut it at the line break and run what stands behind the &. */
+static void an_argument_comes_whole_through_an_npm_shim(host_world *world) {
+    static const char *const WORDS[] = {"open", "-p", "say \"hi\" & echo %PATH%\nand 100% \\\"", "", NULL};
+    char *claude = runtime_joined(world->bin, "claude.exe");
+    char *packaged = runtime_joined(world->bin, "package/claude.exe");
+    started_loader started;
+    (void)runtime_remove_file_entry(claude);
+    write_file(packaged, "");
+    copy_file(STAND_IN_CLAUDE_PATH, packaged);
+    write_in(world->bin, "claude.cmd", SHIM);
+    write_in(world->signals, "claude.exit", "7");
+    launch_with(world, &started, WORDS, NULL, NULL, 7);
+    expect_arguments(&started, WORDS + 1, "through npm's batch file");
+    forget(&started);
+    forget_signal(world, "claude.exit");
+    spisor_memory_release(claude);
+    spisor_memory_release(packaged);
+}
+#endif
+
+static void the_stand_in_layers_open_for_claude_code(void) {
+    host_world world;
+    start_launch_world(&world, "launch w\xC3\xA4hrend 1", LAUNCHING_LOADER_PATH);
+    it_starts_claude_code_with_what_was_typed(&world);
+    it_goes_by_the_settings_of_the_user(&world);
+    a_lost_map_is_told(&world);
+    an_address_anywhere_stops_the_start(&world);
+    without_the_front_doors_address_nothing_starts(&world);
+    let_programs_be_interrupted();
+    a_stop_while_the_layers_form_starts_nothing(&world);
+    a_stop_while_the_front_door_is_asked_starts_nothing(&world);
+    a_stop_while_claude_code_runs_is_claude_codes(&world);
+    a_stop_while_the_layers_leave_ends_their_time(&world);
+    without_claude_code_it_says_how_to_get_it(&world);
+    the_loaders_own_words_start_nothing(&world);
+#if defined(_WIN32)
+    an_argument_comes_whole_through_an_npm_shim(&world);
+#endif
+    finish_world(&world);
+}
+
+/** What is built for the user has no layers yet, so it says so and starts nothing past them. */
+static void the_loader_as_it_is_built_starts_nothing(void) {
+    static const char *const BARE[] = {"open", NULL};
+    host_world world;
+    started_loader started;
+    start_launch_world(&world, "unprotected", LOADER_PATH);
+    launch_with(&world, &started, BARE, NULL, NULL, 1);
+    expect_refused(&world, &started, "this version cannot start Claude Code", "install a later version", "without layers");
+    finish_world(&world);
+}
+
+/** An install that was cut short leaves the entry in Claude Code to the next start, which makes it before anything else. */
+static void a_start_finishes_what_an_install_left(void) {
+    static const char *const BARE[] = {"open", NULL};
+    host_world world;
+    started_loader started;
+    start_claude_world(&world, "finishing");
+    list_loader_program_at(&world.base, LOADER_STOPPED_PATH);
+    write_catalog(&world.base);
+    world.stops_at = "read";
+    expect_install(&world, NULL, 1, NULL, "cut short");
+    world.stops_at = NULL;
+    CHECK(!exists_in(world.base.state, "entries/" CLAUDE_LOADER "/hooks/hooks.json"));
+    launch_with(&world, &started, BARE, NULL, NULL, 1);
+    expect_refused(&world, &started, "this version cannot start Claude Code", "install a later version", "after it");
+    CHECK(exists_in(world.base.state, "entries/" CLAUDE_LOADER "/hooks/hooks.json"));
+    finish_world(&world);
+}
+
+int main(void) {
+    user_path_guard guard;
+    guard_user_path(&guard);
+    the_stand_in_layers_open_for_claude_code();
+    the_loader_as_it_is_built_starts_nothing();
+    a_start_finishes_what_an_install_left();
+    expect_user_path_unchanged(&guard);
+    return check_summary("launch_test");
+}

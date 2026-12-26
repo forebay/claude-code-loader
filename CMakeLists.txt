@@ -56,8 +56,22 @@ target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DI
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
 
-add_executable(claude-code-loader src/main.c)
-target_link_libraries(claude-code-loader PRIVATE claude_objects spisor_allocator)
+# What starts Claude Code, apart from the two files a test puts a stand-in for: what forms the layers, and where an
+# organization keeps its settings.
+add_library(claude_start_objects OBJECT
+    src/current_folder.c
+    src/launch.c
+    src/launch_providers.c
+    src/launch_settings.c
+    src/main.c
+    src/open.c
+    src/run_claude.c
+    src/settings_sources.c)
+target_link_libraries(claude_start_objects PUBLIC claude_objects)
+spisor_strict_warnings(claude_start_objects)
+
+add_executable(claude-code-loader src/layers.c src/managed_here.c)
+target_link_libraries(claude-code-loader PRIVATE claude_start_objects claude_objects spisor_allocator)
 spisor_strict_warnings(claude-code-loader)
 
 if(CLAUDE_CODE_LOADER_TESTS)

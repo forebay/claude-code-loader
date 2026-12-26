@@ -1,0 +1,223 @@
+#include "launch.h"
+
+#include "claude.h"
+#include "cli/child.h"
+#include "cli/output.h"
+#include "cli/refusal.h"
+#include "cli/stops.h"
+#include "cli/terminal_question.h"
+#include "current_folder.h"
+#include "environment/environment.h"
+#include "environment/no_front_door.h"
+#include "find_claude.h"
+#include "launch_providers.h"
+#include "launch_settings.h"
+#include "layers.h"
+#include "loader_id.h"
+#include "managed_here.h"
+#include "register.h"
+#include "run_claude.h"
+#include "settings_sources.h"
+#include "spisor/allocation.h"
+#include "spisor/mutex.h"
+#include "system.h"
+#include "text.h"
+
+/** Whoever hears what the launch says: the terminal, and in `told` the hook Claude Code asks once it has drawn over that. */
+typedef struct launch_voice {
+    spisor_program *program;
+    cJSON *told;
+    spisor_mutex telling;
+} launch_voice;
+
+/** One launch: `binary` with the count `arguments`, for the user of the environment `users`. */
+typedef struct claude_start {
+    const char *binary;
+    const char *const *arguments;
+    size_t count;
+    const cJSON *users;
+    launch_voice voice;
+    session_layers *layers;
+    launch_settings settings;
+    launch_providers providers;
+    char *folder;
+} claude_start;
+
+/** @implNote A line that is not kept for want of memory was still said here. */
+static void say(void *context, const char *text) {
+    launch_voice *voice = context;
+    spisor_program_say(voice->program, text);
+    spisor_mutex_lock(&voice->telling);
+    (void)add_text_to(voice->told, text);
+    spisor_mutex_unlock(&voice->telling);
+}
+
+static int is_stop_asked(void *context, layers_moment moment) {
+    (void)context, (void)moment;
+    return cli_stop_code() != 0;
+}
+
+static void hold_layers(double pid, void *context) {
+    const claude_start *start = context;
+    layers_hold_for(start->layers, pid);
+}
+
+static claude_session session_of(const claude_start *start) {
+    const layers_front_door *door = layers_door(start->layers);
+    return (claude_session){.environment = start->users,
+                            .folder = start->folder,
+                            .arguments = start->arguments,
+                            .argument_count = start->count,
+                            .managed = managed_place_here(),
+                            .loader_id = LOADER_ID,
+                            .door = {door->asked_address, door->authorization},
+                            .is_door_missing = door->is_missing,
+                            .why_door_is_missing = door->why_missing,
+                            .address = door->address,
+                            .upstream = start->settings.upstream,
+                            .map = start->settings.map,
+                            .settings = start->settings.own,
+                            .providers = start->providers.now,
+                            .cache = spisor_program_cache(start->voice.program),
+                            .is_on_mac = IS_MAC};
+}
+
+/** Learns what the session is made of beside its front door; 0 with *refusal set, or with it NULL when memory runs out. */
+static int learn_session(claude_start *start, cJSON **refusal) {
+    settings_sources sources;
+    int is_read = settings_sources_find(start->voice.program, &sources, refusal) &&
+                  launch_settings_read(&sources, layers_door(start->layers)->manifest, &start->settings, refusal);
+    settings_sources_end(&sources);
+    if (!is_read) {
+        return 0;
+    }
+    start->folder = current_folder(refusal);
+    return start->folder != NULL && launch_providers_look(start->layers, &start->providers);
+}
+
+static void say_lines(launch_voice *voice, const char *first, const cJSON *lines) {
+    const cJSON *line;
+    if (first != NULL) {
+        say(voice, first);
+    }
+    cJSON_ArrayForEach(line, lines) {
+        say(voice, line->valuestring);
+    }
+}
+
+static int add_note(claude_start *start, cJSON *environment) {
+    spisor_mutex_lock(&start->voice.telling);
+    int is_added = layers_add_note(environment, start->users, start->voice.told);
+    spisor_mutex_unlock(&start->voice.telling);
+    return is_added;
+}
+
+/** Runs Claude Code, which has the terminal's stops to itself meanwhile; the code it ends with, or that of a refusal. */
+static int run_unstopped(claude_start *start, const cJSON *environment) {
+    cJSON *refusal = NULL;
+    cJSON *arguments = cJSON_CreateStringArray(start->arguments, (int)start->count);
+    const cli_child_watch watch = {hold_layers, NULL, 0, start};
+    int code = CLI_EXIT_REFUSED;
+    cli_give_stops_back();
+    int has_run = arguments != NULL && run_claude(start->binary, arguments, environment, &watch, &code, &refusal);
+    cli_take_stops();
+    cJSON_Delete(arguments);
+    return has_run ? code : cli_refuse_printably(refusal);
+}
+
+static void learn_sizes(claude_start *start, claude_models *models) {
+    launch_providers_end(&start->providers);
+    if (launch_providers_look(start->layers, &start->providers)) {
+        claude_session session = session_of(start);
+        claude_learn_sizes(&session, models);
+    }
+}
+
+/** @implNote Asking the front door takes seconds, so a stop asked meanwhile is looked for right before the start. */
+static int run_with(claude_start *start, const claude_session *session) {
+    claude_models models;
+    cJSON *refusal = NULL;
+    cJSON *environment = claude_environment(session, &models, &refusal);
+    say_lines(&start->voice, start->settings.doubt, models.lines);
+    int is_ready = environment != NULL && add_note(start, environment);
+    int stop_code = cli_stop_code();
+    int code = stop_code;
+    if (stop_code != 0) {
+        cJSON_Delete(refusal);
+    } else if (!is_ready) {
+        code = cli_refuse_printably(refusal);
+    } else {
+        code = run_unstopped(start, environment);
+        learn_sizes(start, &models);
+    }
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    return code;
+}
+
+static int run_in_layers(claude_start *start) {
+    cJSON *refusal = NULL;
+    claude_session session = session_of(start);
+    if (!has_front_door(&session)) {
+        return cli_refuse_printably(no_front_door_refusal(&session));
+    }
+    if (!learn_session(start, &refusal)) {
+        return cli_refuse_printably(refusal);
+    }
+    session = session_of(start);
+    return run_with(start, &session);
+}
+
+static int run_stoppable(claude_start *start) {
+    const layers_voice voice = {&start->voice, say, is_stop_asked};
+    cJSON *refusal = NULL;
+    cli_outlive_readers();
+    cli_take_stops();
+    int is_open = layers_open(start->voice.program, spisor_program_environment(start->voice.program), &voice, &start->layers,
+                              &refusal);
+    int code = cli_stop_code();
+    if (code == 0) {
+        code = is_open ? run_in_layers(start) : cli_refuse_printably(refusal);
+    } else {
+        cJSON_Delete(refusal);
+    }
+    layers_close(start->layers);
+    cli_give_stops_back();
+    return code;
+}
+
+static int start_claude(spisor_program *program, const char *binary, int count, char **arguments) {
+    cJSON *users = layers_users_environment(spisor_program_environment(program));
+    claude_start start = {.binary = binary,
+                          .arguments = (const char *const *)arguments,
+                          .count = (size_t)count,
+                          .users = users,
+                          .voice = {program, cJSON_CreateArray(), SPISOR_MUTEX_INIT}};
+    int code = users == NULL || start.voice.told == NULL ? cli_refuse(NULL) : run_stoppable(&start);
+    if (cli_error_is_terminal() && cli_terminal_attached()) {
+        spisor_program_say_again(program);
+    }
+    launch_providers_end(&start.providers);
+    launch_settings_end(&start.settings);
+    spisor_memory_release(start.folder);
+    cJSON_Delete(start.voice.told);
+    cJSON_Delete(users);
+    return code;
+}
+
+static int find_installed(spisor_program *program, char **binary, cJSON **refusal) {
+    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH, so nothing was started";
+    if (claude_find(program, binary, refusal) && *binary == NULL) {
+        *refusal = cli_refusal(&MISSING, 1, "install " CLAUDE_LABEL ", or put it on your PATH, then start again");
+    }
+    return *binary != NULL;
+}
+
+int claude_launch(spisor_program *program, int count, char **arguments) {
+    char *binary = NULL;
+    cJSON *refusal = NULL;
+    int may_start = find_installed(program, &binary, &refusal) && claude_finish_registration(program, &refusal);
+    int code = may_start ? start_claude(program, binary, count, arguments) : cli_refuse_printably(refusal);
+    spisor_memory_release(binary);
+    return code;
+}
