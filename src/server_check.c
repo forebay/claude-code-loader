@@ -8,6 +8,7 @@
 
 /** Claude Code gives each server 30 s, and asks several at once. */
 #define CHECK_MILLISECONDS 180000
+#define STATE_MARK " - "
 
 /** Text of Claude Code's and what this loader says for it. */
 typedef struct said_as {
@@ -15,16 +16,16 @@ typedef struct said_as {
     const char *ours;
 } said_as;
 
-static const said_as STATES[] = {{" - \xE2\x9C\x94 Connected", "connected"},
-                                 {" - ! Needs authentication", "needs-sign-in"},
-                                 {" - \xE2\x9C\x98 Failed to connect", "failed"},
-                                 {" - \xE2\x9C\x98 Connection error", "failed"},
-                                 {" - \xE2\x9C\x98 Blocked", "blocked"},
-                                 {" - \xE2\x8F\xB8 Pending approval", "waits-for-approval"},
-                                 {" - \xE2\x8A\x98 Disabled", "disabled"},
-                                 {" - \xE2\x9C\x98 Rejected", "rejected"},
-                                 {" - Rejected", "rejected"},
-                                 {" - - Not checked", "not-checked"}};
+/** Behind the ` - ` that ends where a server is, and the sign before some of them. */
+static const said_as STATES[] = {{"Connected", "connected"},
+                                 {"Needs authentication", "needs-sign-in"},
+                                 {"Failed to connect", "failed"},
+                                 {"Connection error", "failed"},
+                                 {"Blocked", "blocked"},
+                                 {"Pending approval", "waits-for-approval"},
+                                 {"Disabled", "disabled"},
+                                 {"Rejected", "rejected"},
+                                 {"Not checked", "not-checked"}};
 
 static const said_as FAULTS[] = {{"timed out", "it did not answer in time"},
                                  {"ETIMEDOUT", "it did not answer in time"},
@@ -34,15 +35,39 @@ static const said_as FAULTS[] = {{"timed out", "it did not answer in time"},
                                  {"CONNECTION_CLOSED", "it ended before it answered"},
                                  {"ENOENT", "its program is not there"}};
 
+/**
+ * text without a sign, one character and a space, at its start.
+ *
+ * @implNote Which sign it is depends on the terminal: on Windows U+2714 in Windows Terminal and U+221A in any other.
+ */
+static const char *without_sign(const char *text) {
+    const char *at = text;
+    if (*at != '\0') {
+        at++;
+    }
+    while (((unsigned char)*at & 0xC0) == 0x80) {
+        at++;
+    }
+    return *at == ' ' ? at + 1 : text;
+}
+
+static const char *state_at(const char *text) {
+    for (size_t index = 0; index < sizeof STATES / sizeof *STATES; index++) {
+        if (strncmp(text, STATES[index].theirs, strlen(STATES[index].theirs)) == 0) {
+            return STATES[index].ours;
+        }
+    }
+    return NULL;
+}
+
 /** The last place in line where one of STATES stands, *state set to it; NULL for none. */
 static const char *find_state(const char *line, const char **state) {
     const char *found = NULL;
-    for (size_t index = 0; index < sizeof STATES / sizeof *STATES; index++) {
-        for (const char *at = strstr(line, STATES[index].theirs); at != NULL; at = strstr(at + 1, STATES[index].theirs)) {
-            if (found == NULL || at > found) {
-                found = at;
-                *state = STATES[index].ours;
-            }
+    for (const char *at = strstr(line, STATE_MARK); at != NULL; at = strstr(at + 1, STATE_MARK)) {
+        const char *here = state_at(without_sign(at + strlen(STATE_MARK)));
+        if (here != NULL) {
+            found = at;
+            *state = here;
         }
     }
     return found;
