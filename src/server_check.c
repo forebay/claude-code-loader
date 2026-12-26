@@ -65,7 +65,7 @@ static cJSON *read_line(char *line, char *name_end) {
     cJSON *server = cJSON_CreateObject();
     *name_end = '\0';
     return whole_or_nothing(server, server != NULL && cJSON_AddStringToObject(server, "name", line) != NULL &&
-                                        add_known_text(server, "state", state) && add_known_text(server, "why", why));
+                                        add_optional_text(server, "state", state) && add_optional_text(server, "why", why));
 }
 
 /** Cuts the line at *text off and moves *text to the one after it, NULL behind the last; answers the line. */

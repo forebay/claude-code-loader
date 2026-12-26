@@ -69,8 +69,8 @@ static cJSON *read_settings(const char *path, cJSON **refusal) {
     if (parse_settings_text(path, &text, &held, refusal)) {
         settings = cJSON_CreateObject();
         settings = whole_or_nothing(settings, settings != NULL && cJSON_AddStringToObject(settings, "file", path) != NULL &&
-                                                  add_known_text(settings, "model", value_in(held, START_MODEL)) &&
-                                                  add_known_text(settings, "mode", value_in(held, START_MODE)));
+                                                  add_optional_text(settings, "model", value_in(held, START_MODEL)) &&
+                                                  add_optional_text(settings, "mode", value_in(held, START_MODE)));
     }
     cJSON_Delete(held);
     spisor_memory_release(text.bytes);

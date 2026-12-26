@@ -22,7 +22,7 @@ static int add_name_and_marketplace(cJSON *plugin, const char *id, const char *s
     if (name != NULL && shown == NULL && at != NULL) {
         name->valuestring[at - id] = '\0';
     }
-    return add_new_item(plugin, "name", name) && add_known_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
+    return add_new_item(plugin, "name", name) && add_optional_text(plugin, "marketplace", at == NULL ? NULL : at + 1);
 }
 
 /** The texts of list, any other item left out; an empty array for no list. */
