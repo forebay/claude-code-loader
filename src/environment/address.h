@@ -10,18 +10,25 @@ typedef struct front_door {
     const char *authorization;
 } front_door;
 
+/** What Claude Code signs in with once its settings are read (settings_layers.h): its variables, and whether a helper gives
+ * it a key, which it then sends beside any token. */
+typedef struct settled_logins {
+    const cJSON *variables;
+    int has_key_helper;
+} settled_logins;
+
 /** A copy of base with every variable of over set in place of one of the same name; NULL when memory runs out. */
 cJSON *environment_with(const cJSON *base, const cJSON *over);
 
 /**
  * environment with the front door under the names Claude Code reads: its address, and what follows the `Bearer ` of its
- * authorization, unless Claude Code has a login of its own (own_login.h) in logins, which is environment as its settings
- * leave it (settings_layers.h), and then sends its own through the front door.
+ * authorization, unless Claude Code has a login of its own (own_login.h) or a key helper in logins, and then
+ * sends its own through the front door.
  * Freed by the caller; NULL with *refusal set when the authorization holds no token Claude Code can send, naming the
  * setting and its form, or with it NULL when memory runs out.
  */
-cJSON *environment_through(const cJSON *environment, const cJSON *logins, const front_door *door, int is_on_mac,
-                           cJSON **refusal);
+cJSON *environment_through(const cJSON *environment, const settled_logins *logins, const front_door *door,
+                           int is_on_mac, cJSON **refusal);
 
 /**
  * Whether environment, one environment_through answered for door, has Claude Code sign in with the front door's token.

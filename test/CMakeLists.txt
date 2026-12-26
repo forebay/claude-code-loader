@@ -23,6 +23,15 @@ claude_test(model_choices_test)
 target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry)
 
+add_executable(launch_out_of_memory_test launch_out_of_memory_test.c)
+target_link_libraries(launch_out_of_memory_test PRIVATE claude_objects forebay_objects runtime_objects runtime_secret_store
+    runtime_path_entry spisor_allocator_counting)
+target_include_directories(launch_out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)
+target_compile_definitions(launch_out_of_memory_test PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}")
+set_target_properties(launch_out_of_memory_test PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(launch_out_of_memory_test)
+add_test(NAME launch_out_of_memory_test COMMAND launch_out_of_memory_test)
+
 function(claude_front_door_test name)
     claude_test(${name})
     target_sources(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test/http_fixture.c)

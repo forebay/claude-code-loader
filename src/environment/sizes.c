@@ -17,8 +17,9 @@ cJSON *known_sizes(const char *cache, const char *loader_id) {
     char *path = path_of(cache, loader_id, "sizes.json");
     spisor_json_file_state state = SPISOR_JSON_FILE_UNREADABLE;
     cJSON *known = path == NULL ? NULL : spisor_read_json_file(path, &state);
+    int is_out_of_memory = path == NULL || state == SPISOR_JSON_FILE_OUT_OF_MEMORY;
     spisor_memory_release(path);
-    if (cJSON_IsObject(known)) {
+    if (is_out_of_memory || cJSON_IsObject(known)) {
         return known;
     }
     cJSON_Delete(known);

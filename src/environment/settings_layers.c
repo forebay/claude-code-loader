@@ -57,6 +57,13 @@ static cJSON *variables_of(const cJSON *settings) {
     return variables;
 }
 
+/** Adds whether settings name a key helper, null when they leave it as it is; 0 when memory runs out. */
+static int add_key_helper(cJSON *layer, const cJSON *settings) {
+    const char *helper = json_text(settings, CLAUDE_KEY_HELPER_SETTING);
+    return (helper == NULL ? cJSON_AddNullToObject(layer, "hasKeyHelper")
+                           : cJSON_AddBoolToObject(layer, "hasKeyHelper", helper[0] != '\0')) != NULL;
+}
+
 /** Adds what settings, which is freed, sets under name; 0 with *refusal set, or with it NULL when memory runs out. */
 static int add_layer(cJSON *layers, const char *name, int is_file, cJSON *settings, settings_file_state state,
                      cJSON **refusal) {
@@ -65,7 +72,8 @@ static int add_layer(cJSON *layers, const char *name, int is_file, cJSON *settin
     cJSON *layer = variables == NULL ? NULL : cJSON_CreateObject();
     int is_whole = layer != NULL && cJSON_AddStringToObject(layer, "name", name) != NULL &&
                    cJSON_AddBoolToObject(layer, "isThere", is_there) != NULL &&
-                   cJSON_AddBoolToObject(layer, "isPassedOver", 0) != NULL && cJSON_AddItemToObject(layer, "env", variables);
+                   cJSON_AddBoolToObject(layer, "isPassedOver", 0) != NULL && add_key_helper(layer, settings) &&
+                   cJSON_AddItemToObject(layer, "env", variables);
     cJSON_Delete(settings);
     if (state == SETTINGS_FILE_UNREADABLE) {
         *refusal = unreadable_refusal(name, is_file);
@@ -238,4 +246,28 @@ cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers)
         }
     }
     return whole;
+}
+
+int has_key_helper(const cJSON *layers) {
+    int has_helper = 0;
+    const cJSON *layer;
+    cJSON_ArrayForEach(layer, layers) {
+        const cJSON *named = member(layer, "hasKeyHelper");
+        if (!cJSON_IsTrue(member(layer, "isPassedOver")) && cJSON_IsBool(named)) {
+            has_helper = cJSON_IsTrue(named);
+        }
+    }
+    return has_helper;
+}
+
+const char *token_emptied_by(const cJSON *layers) {
+    const char *name = NULL;
+    const cJSON *layer;
+    cJSON_ArrayForEach(layer, layers) {
+        const char *token = spisor_program_variable(member(layer, "env"), CLAUDE_TOKEN_VARIABLE);
+        if (!cJSON_IsTrue(member(layer, "isPassedOver")) && token != NULL) {
+            name = is_blank(token) ? json_text(layer, "name") : NULL;
+        }
+    }
+    return name;
 }
