@@ -21,6 +21,7 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_library(claude_objects OBJECT
     src/address_text.c
     src/ask.c
+    src/checkout.c
     src/claude.c
     src/entry.c
     src/environment/address.c
@@ -54,6 +55,9 @@ add_library(claude_objects OBJECT
     src/plugins.c
     src/register.c
     src/said.c
+    src/server_address.c
+    src/server_check.c
+    src/servers.c
     src/service_refusal.c
     src/sessions.c
     src/sessions_seen.c

@@ -68,6 +68,7 @@ claude_asking_test(login_test)
 claude_asking_test(sessions_test)
 claude_asking_test(plugins_test)
 claude_asking_test(sessions_seen_test)
+claude_asking_test(servers_test)
 
 target_include_directories(sessions_seen_test PRIVATE ${spisor_library_SOURCE_DIR}/runtime/src)
 
