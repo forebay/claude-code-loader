@@ -131,6 +131,11 @@ static inline claude_answer answer_to(const asking_page *page, const claude_ques
     return answer;
 }
 
+/** check_text where NULL is a text that is expected not to be there. */
+static inline void check_text_or_none(const char *text, const char *expected, const char *label) {
+    check_text(text == NULL ? "(none)" : text, expected == NULL ? "(none)" : expected, label);
+}
+
 /** Expects answer to be a failure whose message holds said. */
 static inline void expect_failure(const claude_answer *answer, const char *said, const char *label) {
     const char *message = json_text(answer->refusal, "message");
