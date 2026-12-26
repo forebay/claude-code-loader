@@ -97,6 +97,61 @@ static void what_was_changed_since_the_page_showed_it_is_not_overwritten(void) {
     close_page(&page);
 }
 
+/** Writes settings, ASCII, in UTF-16 with its mark; what stands in the file is freed by the caller. */
+static uint8_t *write_utf16(const asking_page *page, const char *settings, size_t *length) {
+    size_t count = strlen(settings);
+    char *path = below(page->folder, "settings.json");
+    uint8_t *bytes = spisor_memory_allocate_zeroed(count + 1, 2);
+    CHECK(path != NULL && bytes != NULL);
+    bytes[0] = 0xFF;
+    bytes[1] = 0xFE;
+    for (size_t index = 0; index < count; index++) {
+        bytes[2 * index + 2] = (uint8_t)settings[index];
+    }
+    *length = 2 * count + 2;
+    CHECK(spisor_replace_file(path, bytes, *length) == SPISOR_OK);
+    spisor_memory_release(path);
+    return bytes;
+}
+
+static void expect_bytes(const asking_page *page, const uint8_t *bytes, size_t length) {
+    size_t held_length = 0;
+    spisor_read_outcome outcome;
+    char *path = below(page->folder, "settings.json");
+    uint8_t *held = spisor_read_file_reporting(path, &held_length, &outcome);
+    CHECK(held != NULL && held_length == length && memcmp(held, bytes, length) == 0);
+    spisor_memory_release(held);
+    spisor_memory_release(path);
+}
+
+static void a_file_in_utf16_is_read_and_says_why_it_is_not_changed(void) {
+    asking_page page;
+    size_t length = 0;
+    cJSON *refusal = NULL;
+    open_configured(&page, "utf16", NULL);
+    uint8_t *bytes = write_utf16(&page, USERS, &length);
+    expect_read(&page, "opus", "plan", "both, in UTF-16");
+    expect_change(&page, START_MODEL, "opus", "opus", 0, "opus", "plan");
+    CHECK(change_start_setting(page.environment, START_MODEL, "opus", "haiku", &refusal) == NULL);
+    const char *message = json_text(refusal, "message");
+    CHECK(message != NULL && strstr(message, "settings.json is written in UTF-16") != NULL);
+    CHECK(json_text(refusal, "fix") != NULL && strstr(json_text(refusal, "fix"), "UTF-8") != NULL);
+    cJSON_Delete(refusal);
+    expect_bytes(&page, bytes, length);
+    spisor_memory_release(bytes);
+    close_page(&page);
+}
+
+static void a_file_with_nothing_in_it_sets_nothing(void) {
+    asking_page page;
+    open_configured(&page, "blank", " \r\n");
+    expect_read(&page, NULL, NULL, "nothing but space");
+    expect_change(&page, START_MODEL, NULL, "haiku", 1, "haiku", NULL);
+    write_text(page.folder, "settings.json", "");
+    expect_change(&page, START_MODE, NULL, "plan", 1, NULL, "plan");
+    close_page(&page);
+}
+
 typedef struct meddler {
     const char *folder;
     int times;
@@ -150,7 +205,6 @@ static void a_file_that_cannot_be_understood_is_named_and_left(void) {
     open_configured(&page, "damaged", NULL);
     expect_refused(&page, "{\"model\":", START_MODEL, "holds no JSON object");
     expect_refused(&page, "[]", START_MODEL, "holds no JSON object");
-    expect_refused(&page, "", START_MODEL, "holds no JSON object");
     expect_refused(&page, "{\"permissions\":7}", START_MODE, "cannot change");
     write_text(page.folder, "settings.json", "{");
     CHECK(start_settings(page.environment, &refusal) == NULL && refusal != NULL);
@@ -164,6 +218,8 @@ int main(void) {
     a_file_that_is_not_there_is_made();
     what_was_changed_since_the_page_showed_it_is_not_overwritten();
     a_write_in_between_is_read_again();
+    a_file_in_utf16_is_read_and_says_why_it_is_not_changed();
+    a_file_with_nothing_in_it_sets_nothing();
     a_file_that_cannot_be_understood_is_named_and_left();
     return check_summary("start_settings_test");
 }

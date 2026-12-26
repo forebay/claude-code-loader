@@ -14,11 +14,8 @@ typedef struct settings_text {
 /** Reads the file at path; 0 with *refusal set when it cannot be read, or with it NULL when memory runs out. */
 int read_settings_text(const char *path, settings_text *text, cJSON **refusal);
 
-/** What text holds, NULL for no file; 0 as read_settings_text when it is no object of JSON. */
+/** What text holds, NULL for no file or one with nothing in it; 0 as read_settings_text when it is no object of JSON. */
 int parse_settings_text(const char *path, const settings_text *text, cJSON **settings, cJSON **refusal);
-
-/** How many bytes stand before the JSON in text: a byte order mark, which Claude Code takes and JSON itself does not. */
-size_t settings_mark_length(const settings_text *text);
 
 typedef enum settings_edit_outcome { SETTINGS_EDITED, SETTINGS_LEFT, SETTINGS_REFUSED } settings_edit_outcome;
 
