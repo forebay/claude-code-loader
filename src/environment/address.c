@@ -40,15 +40,15 @@ cJSON *environment_with(const cJSON *base, const cJSON *over) {
     return whole;
 }
 
-cJSON *environment_through(const cJSON *environment, const cJSON *logins, const front_door *door, int is_on_mac,
-                           cJSON **refusal) {
+cJSON *environment_through(const cJSON *environment, const settled_logins *logins, const front_door *door,
+                           int is_on_mac, cJSON **refusal) {
     const char *token = token_of(door->authorization);
     int is_out_of_memory = 0;
     *refusal = token == NULL ? no_token_refusal() : NULL;
     if (token == NULL) {
         return NULL;
     }
-    int is_own = has_own_login(logins, token, is_on_mac, &is_out_of_memory);
+    int is_own = logins->has_key_helper || has_own_login(logins->variables, token, is_on_mac, &is_out_of_memory);
     cJSON *whole = is_out_of_memory ? NULL : cJSON_Duplicate(environment, 1);
     if (whole == NULL || !spisor_program_set_variable(whole, CLAUDE_ADDRESS_VARIABLE, door->asked_address) ||
         (!is_own && !spisor_program_set_variable(whole, CLAUDE_TOKEN_VARIABLE, token))) {

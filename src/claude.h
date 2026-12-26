@@ -74,6 +74,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_SETTINGS_FILE "settings.json"
 #define CLAUDE_LOCAL_SETTINGS_FILE "settings.local.json"
 #define CLAUDE_ENVIRONMENT_SETTING "env"
+/** A command Claude Code runs for a key to sign in with. */
+#define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
 
