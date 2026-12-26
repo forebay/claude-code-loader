@@ -170,7 +170,7 @@ static void expect_managed_invalid(const launch *given, const char *name) {
 
 /** path as the user is told it. */
 static const char *native(const char *path) {
-    static char text[1024];
+    static char text[512];
     const char *segments[2] = {path, "."};
     char *joined = spisor_path_join(IS_WINDOWS, segments, 2);
     snprintf(text, sizeof text, "%s", joined);
