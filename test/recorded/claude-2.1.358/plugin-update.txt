@@ -1,0 +1,1 @@
+{"command":"update","outcome":"ok","plugin":"pear@orchard","pluginId":"pear@orchard","scope":"user","message":"pear is already at the latest version (1.0.0).","updateOutcome":"up_to_date","oldVersion":"1.0.0","newVersion":"1.0.0"}
