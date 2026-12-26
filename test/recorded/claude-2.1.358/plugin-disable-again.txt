@@ -1,0 +1,1 @@
+{"command":"disable","outcome":"failed","plugin":"plum@orchard","message":"Plugin \"plum@orchard\" is already disabled","failureCode":"already_in_goal_state","alreadyInGoalState":true}
