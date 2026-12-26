@@ -26,6 +26,14 @@
     "{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
     "{\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null},"                                               \
     "{\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"}]"
+#define CHECKED_ON_WINDOWS                                                                                             \
+    "[{\"name\":\"good\",\"state\":\"connected\",\"why\":null},"                                                        \
+    "{\"name\":\"gone\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
+    "{\"name\":\"ends\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
+    "{\"name\":\"signin\",\"state\":\"needs-sign-in\",\"why\":null},"                                                   \
+    "{\"name\":\"closed\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                          \
+    "{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
+    "{\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null}]"
 #define DIAGNOSED                                                                                                      \
     "[{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                         \
     "{\"name\":\"twice\",\"state\":\"waits-for-approval\",\"why\":null},"                                              \
@@ -238,6 +246,13 @@ static void a_check_says_how_each_is_and_no_key(void) {
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value, DIAGNOSED, "with advice behind it");
     claude_free_answer(&answer);
+    static const char *const ON_WINDOWS[] = {"servers-windows-console.txt", "servers-windows-terminal.txt"};
+    for (size_t index = 0; index < 2; index++) {
+        answer_as_recorded(&page, "mcp-list.out", ON_WINDOWS[index]);
+        answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+        expect_json(answer.value, CHECKED_ON_WINDOWS, ON_WINDOWS[index]);
+        claude_free_answer(&answer);
+    }
     write_text(page.folder, "mcp-list.out",
                "Checking\n\na: secret - - Not checked (x)\nb: c - \xE2\x9C\x94 Connected\nc: secret - ? New secret\n");
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
