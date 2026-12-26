@@ -151,13 +151,13 @@ static settings_edit_outcome apply(const void *context, const settings_text *now
 
 static int make_folder_of(const cJSON *environment, cJSON **refusal) {
     char *home = spisor_program_home(environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, refusal);
-    int is_there = home != NULL && spisor_make_directories(home) == SPISOR_OK;
-    if (home != NULL && !is_there) {
+    spisor_status made = home == NULL ? SPISOR_OUT_OF_MEMORY : spisor_make_directories(home);
+    if (made == SPISOR_REFUSED) {
         const char *message[2] = {home, " cannot be made"};
         *refusal = cli_refusal(message, 2, "see to it that you may write there");
     }
     spisor_memory_release(home);
-    return is_there;
+    return made == SPISOR_OK;
 }
 
 cJSON *change_start_setting(const cJSON *environment, start_setting setting, const char *seen, const char *wanted,
