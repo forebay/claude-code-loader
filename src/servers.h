@@ -12,8 +12,9 @@
  * cannot be read as JSON.
  *
  * Arguments, variables and headers hold keys, and so does the address of many a server, so none of them is in it:
- * `address` is the host of an address without the path, and of a command its name, with that of the package a runner such
- * as npx was told to run. The servers of plugins and of the user's account are in no file, so only a check names them.
+ * `address` is the host of an address without the path, or says that it cannot be read, and of a command the name of its
+ * program and nothing of an argument, empty when it is not sure where that ends. The servers of plugins and of the
+ * user's account are in no file, so only a check names them.
  *
  * NULL with *refusal set when Claude Code's folder is not known, and with it NULL when memory runs out.
  */
