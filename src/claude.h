@@ -84,6 +84,10 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 /**
  * The options of Claude Code 2.1.358, its hidden ones included, each list ending with NULL: those whose next word is their
  * value whatever it looks like, and those that take none, or one only when it does not begin with a dash.
+ *
+ * @implNote For a later version, write what `claude --help | grep "^  -"` prints to `test/recorded/claude-<version>/options.txt`
+ * in place of the old one and name it in `test/CMakeLists.txt`: claude_options_test then says which options are new or read
+ * differently. The hidden ones it cannot know of stand in Claude Code's own program alone.
  */
 extern const char *const CLAUDE_VALUED_OPTIONS[];
 extern const char *const CLAUDE_OTHER_OPTIONS[];

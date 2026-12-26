@@ -11,6 +11,9 @@ function(claude_test name)
 endfunction()
 
 claude_test(find_claude_test)
+claude_test(claude_options_test)
+target_compile_definitions(claude_options_test PRIVATE
+    RECORDED_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358/options.txt")
 claude_test(entry_test)
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
