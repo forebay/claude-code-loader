@@ -13,15 +13,15 @@ cJSON *layers_users_environment(const cJSON *environment) {
     return cJSON_Duplicate(environment, 1);
 }
 
-int layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
-                cJSON **refusal) {
+layers_outcome layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
+                           cJSON **refusal) {
     static const char *const MISSING = "this version cannot start " CLAUDE_LABEL
                                        ": the part that starts your plugins, which " CLAUDE_LABEL
                                        " is reached through, is not in it, so nothing was started";
     (void)program, (void)environment, (void)voice;
     *layers = NULL;
     *refusal = cli_refusal(&MISSING, 1, "install a later version of claude-code-loader");
-    return 0;
+    return LAYERS_FAILED;
 }
 
 const layers_front_door *layers_door(const session_layers *layers) {
@@ -44,8 +44,8 @@ void layers_free_offers(layers_offers *offers) {
     (void)offers;
 }
 
-int layers_add_note(cJSON *environment, const cJSON *before, const cJSON *told) {
-    (void)environment, (void)before, (void)told;
+int layers_add_note(cJSON *environment, const cJSON *before) {
+    (void)environment, (void)before;
     return 0;
 }
 
