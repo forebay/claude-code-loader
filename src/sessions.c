@@ -105,7 +105,8 @@ cJSON *earlier_sessions(const cJSON *seen, const cJSON *open) {
     const cJSON *session;
     cJSON_ArrayForEach(session, seen) {
         const char *id = json_text(session, "id");
-        is_whole = is_whole && (id == NULL || is_among(open, id) || add_list_item(earlier, with_words_to_resume(session, id)));
+        is_whole = is_whole && (id == NULL || is_among(open, id) ||
+                                add_list_item(earlier, with_words_to_resume(session, id)));
     }
     return whole_or_nothing(earlier, is_whole);
 }

@@ -58,7 +58,7 @@ static cJSON *recorded_session(const cJSON *kept) {
 static int add_recorded(cJSON *sessions, const cJSON *record, const char *id) {
     int count = cJSON_GetArraySize(sessions);
     const cJSON *kept;
-    cJSON_ArrayForEach(kept, cJSON_IsArray(record) ? record : NULL) {
+    cJSON_ArrayForEach(kept, items_of(record)) {
         const char *other = filled_member(kept, "id");
         if (count < MOST_SESSIONS && other != NULL && (id == NULL || strcmp(other, id) != 0)) {
             if (!add_list_item(sessions, recorded_session(kept))) {
@@ -80,7 +80,7 @@ cJSON *sessions_seen(const char *folder) {
 
 static const cJSON *recorded_as(const cJSON *record, const char *id) {
     const cJSON *kept;
-    cJSON_ArrayForEach(kept, cJSON_IsArray(record) ? record : NULL) {
+    cJSON_ArrayForEach(kept, items_of(record)) {
         const char *other = json_text(kept, "id");
         if (other != NULL && strcmp(other, id) == 0) {
             return kept;

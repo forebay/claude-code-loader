@@ -28,7 +28,7 @@ static int times_rung(bell *bell) {
 
 static void wait_for(const asking_page *page, const char *name) {
     for (int waited = 0; waited < PATIENCE_MILLISECONDS && !has_file(page->folder, name); waited += 10) {
-        pause_briefly();
+        wait_milliseconds(10);
     }
     CHECK(has_file(page->folder, name));
 }

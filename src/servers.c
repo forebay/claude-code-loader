@@ -198,7 +198,8 @@ static void read_all(server_reading *reading, const claude_place *place, const c
         reading->is_whole = 0;
         return;
     }
-    if (spisor_program_variable(place->environment, CLAUDE_HOME_VARIABLE) != NULL || spisor_program_user_home(place->environment) != NULL) {
+    if (spisor_program_variable(place->environment, CLAUDE_HOME_VARIABLE) != NULL ||
+        spisor_program_user_home(place->environment) != NULL) {
         reading->state = read_file(reading, claude_state_file(place->environment));
     }
     reading->project = project_of(reading, root);

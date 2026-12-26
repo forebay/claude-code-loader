@@ -30,7 +30,7 @@ static cJSON *texts_of(const cJSON *list) {
     cJSON *texts = cJSON_CreateArray();
     int is_whole = texts != NULL;
     const cJSON *item;
-    cJSON_ArrayForEach(item, cJSON_IsArray(list) ? list : NULL) {
+    cJSON_ArrayForEach(item, items_of(list)) {
         is_whole = is_whole && (!cJSON_IsString(item) || add_text_to(texts, item->valuestring));
     }
     return whole_or_nothing(texts, is_whole);
@@ -67,7 +67,7 @@ static cJSON *read_each(const cJSON *list, const char *id_name, cJSON *(*read)(c
     cJSON *plugins = cJSON_CreateArray();
     int is_whole = plugins != NULL;
     const cJSON *told;
-    cJSON_ArrayForEach(told, cJSON_IsArray(list) ? list : NULL) {
+    cJSON_ArrayForEach(told, items_of(list)) {
         const char *id = json_text(told, id_name);
         is_whole = is_whole && (id == NULL || add_list_item(plugins, read(told, id)));
     }
