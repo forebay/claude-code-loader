@@ -4,6 +4,7 @@
 #include "check.h"
 #include "claude.h"
 #include "environment/settings_files.h"
+#include "environment/settings_layers.h"
 #include "environment/users_address.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -60,7 +61,9 @@ static cJSON *users_variables(const char *name, const char *address) {
 static cJSON *refusal_with(const cJSON *variables, const char *upstream) {
     cJSON *refusal = NULL;
     claude_session session = {.environment = variables, .folder = PROJECT, .address = DOOR, .upstream = upstream};
-    int may_start = is_address_left_to_us(&session, &refusal);
+    cJSON *layers = claude_settings_layers(&session, &refusal);
+    int may_start = layers != NULL && is_address_left_to_us(&session, layers, &refusal);
+    cJSON_Delete(layers);
     CHECK(may_start == (refusal == NULL));
     return refusal;
 }

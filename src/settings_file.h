@@ -1,6 +1,9 @@
 #ifndef SETTINGS_FILE_H
 #define SETTINGS_FILE_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 #include "cJSON.h"
 
 typedef enum settings_file_state {
@@ -18,5 +21,8 @@ typedef enum settings_file_state {
  * deeper than CJSON_NESTING_LIMIT, which this does not.
  */
 cJSON *read_settings_file(const char *path, settings_file_state *state);
+
+/** What the length bytes of text at bytes hold, as read_settings_file answers those of a file without a mark. */
+cJSON *parse_settings_json(const uint8_t *bytes, size_t length, settings_file_state *state);
 
 #endif

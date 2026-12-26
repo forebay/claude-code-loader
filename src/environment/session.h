@@ -3,6 +3,7 @@
 
 #include "cJSON.h"
 #include "environment/address.h"
+#include "environment/managed_settings.h"
 #include "environment/providers.h"
 
 /** What Claude Code's environment is made of, as one launch found it, all of it borrowed. */
@@ -11,6 +12,11 @@ typedef struct claude_session {
     const cJSON *environment;
     /** The folder Claude Code is started in, absolute. */
     const char *folder;
+    /** What follows `cc`, which Claude Code is handed. */
+    const char *const *arguments;
+    size_t argument_count;
+    /** claude_managed_place, but in a test. */
+    managed_place managed;
     const char *loader_id;
     front_door door;
     /** The front door's address as the user is told it. */
