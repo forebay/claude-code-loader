@@ -81,7 +81,7 @@ static cJSON *read_sessions(const claude_place *place, const cli_quiet_answer *s
 
 static const char *const WORDS[] = {"agents", "--json", "--all", NULL};
 
-const claude_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions};
+const claude_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions, 0};
 
 static int is_among(const cJSON *sessions, const char *id) {
     const cJSON *session;
