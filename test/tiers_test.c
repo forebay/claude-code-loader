@@ -3,23 +3,17 @@
 
 #include "check.h"
 #include "environment/listing.h"
-#include "http_fixture.h"
 #include "environment/tiers.h"
+#include "http_fixture.h"
 #include "spisor/allocation.h"
 
 /**
  * @file
  * A tier the user mapped nothing to is handed its own name, and to show the model the front door says it answers it with, so
- * the application knows whom it talks to, unless that is smaller than what the user mapped; what the user set, and what the application's own
+ * Claude Code knows whom it talks to, unless that is smaller than what the user mapped; what the user set, and what Claude Code's own
  * models answer, stays as it is.
  */
 
-#define STANDARD                                                                                                  \
-    "{\"application\": {\"proxy\": {\"modelVariables\": {\"tierModel\": \"ACME_{{TIER}}_MODEL\", "              \
-    "\"tierModelName\": \"ACME_{{TIER}}_NAME\", \"listing\": \"/models\", \"ownModels\": \"acme-\", "           \
-    "\"window\": {\"variable\": \"ACME_WINDOW\", \"member\": \"size\", \"output\": {\"variable\": \"ACME_REPLY\", "     \
-    "\"member\": \"reply\"}}, "                                                                                  \
-    "\"tiers\": [\"big\", \"middle\", \"small\", \"tiny\", \"odd\", \"set\"]}}}}"
 
 static http_route answering(const char *path, int status, const char *body) {
     return (http_route){path, status, "", body, strlen(body), HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0};
@@ -36,53 +30,72 @@ static void expect_json_equal(const cJSON *actual, const char *expected_json, co
     cJSON_Delete(expected);
 }
 
-static void each_tier_left_out_is_handed_the_model_that_answers_it(void) {
-    http_route routes[5] = {answering("/models/middle", 200, "{\"id\": \"local\"}"),
-                            answering("/models/small", 200, "{\"id\": \"acme-small-5\"}"),
-                            answering("/models/tiny", 404, "{\"id\": \"no\"}"),
-                            answering("/models/odd", 200, "{\"id\": \"a\\u001b[2J\"}"),
-                            answering("/models/set", 200, "{\"id\": \"local\"}")};
-    http_fixture *front_door = http_fixture_start(routes, 5);
-    cJSON *standard = cJSON_Parse(STANDARD);
-    cJSON *environment = cJSON_Parse("{\"ACME_BIG_MODEL\": \"mapped\", \"ACME_SET_MODEL\": \"mine\"}");
-    cJSON *mapped = cJSON_Parse("[\"mapped\"]");
-    char base_url[64];
-    snprintf(base_url, sizeof base_url, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
-    model_sizes sizes = {NULL, NULL};
-    session_models models = {mapped, NULL, 0, NULL, 0, 0, 0, NULL, NULL};
-    CHECK(add_unmapped_tiers(environment, standard, base_url, &sizes, &models));
-    CHECK(models.has_own);
-    expect_json_equal(environment, "{\"ACME_BIG_MODEL\": \"mapped\", \"ACME_SET_MODEL\": \"mine\", "
-                                   "\"ACME_MIDDLE_MODEL\": \"middle\", \"ACME_MIDDLE_NAME\": \"local\"}",
-                      "the tiers' variables");
-    expect_json_equal(mapped, "[\"mapped\", \"local\"]", "the models that can answer");
-    char *asked = http_fixture_stop(front_door);
-    CHECK(strstr(asked, "/models/big") == NULL && strstr(asked, "/models/set") == NULL);
-    spisor_memory_release(asked);
-    cJSON_Delete(mapped);
-    cJSON_Delete(environment);
-    cJSON_Delete(standard);
+static http_fixture *started_front_door(const http_route *routes, size_t count, char *address, size_t size) {
+    http_fixture *front_door = http_fixture_start(routes, count);
+    snprintf(address, size, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
+    return front_door;
 }
 
-/** The model the tier `middle` is handed where the front door answers it with `model` and `limits` hold the session's. */
+/** Expects what a session with nothing mapped is handed over `given`, with `awaited` still to join. */
+static void expect_tiers(session_models models, const http_route *routes, size_t count, const char *given,
+                         const char *expected, const char *expected_ids, const char *label) {
+    char address[64];
+    http_fixture *front_door = started_front_door(routes, count, address, sizeof address);
+    cJSON *environment = cJSON_Parse(given);
+    model_sizes sizes = {NULL, NULL};
+    int is_awaiting = models.awaited != NULL;
+    int has_login = models.own_login != NULL;
+    models.ids = cJSON_CreateArray();
+    CHECK(add_unmapped_tiers(environment, address, &sizes, &models));
+    expect_json_equal(environment, expected, label);
+    expect_json_equal(models.ids, expected_ids, label);
+    CHECK(models.has_own);
+    CHECK(models.is_open == (is_awaiting && !has_login));
+    CHECK(models.are_settled == (is_awaiting && has_login));
+    char *asked = http_fixture_stop(front_door);
+    CHECK(strstr(asked, "/v1/models/opus") == NULL);
+    spisor_memory_release(asked);
+    cJSON_Delete(models.ids);
+    cJSON_Delete(environment);
+}
+
+#define NAMED(tier, asked, shown)                                                                                      \
+    "\"ANTHROPIC_DEFAULT_" tier "_MODEL\": \"" asked "\", \"ANTHROPIC_DEFAULT_" tier "_MODEL_NAME\": \"" shown "\""
+#define OPUS_SET "\"ANTHROPIC_DEFAULT_OPUS_MODEL\": \"mine\""
+
+/** Whatever answers a tier now, the front door decides again at every request, once a provider that is late has joined. */
+static void each_tier_left_out_is_handed_the_model_that_answers_it(void) {
+    http_route own_haiku[3] = {answering("/v1/models/sonnet", 200, "{\"id\": \"local\"}"),
+                               answering("/v1/models/haiku", 200, "{\"id\": \"claude-haiku-5\"}"),
+                               answering("/v1/models/fable", 404, "{\"id\": \"no\"}")};
+    http_route unseen_fable[3] = {own_haiku[0], own_haiku[1],
+                                  answering("/v1/models/fable", 200, "{\"id\": \"a\\u001b[2J\"}")};
+    session_models models = {0};
+    session_models awaiting = {.awaited = "late"};
+    const char *handed = "{" OPUS_SET ", " NAMED("SONNET", "sonnet", "local") "}";
+    const char *left_open = "{" OPUS_SET ", " NAMED("SONNET", "sonnet", "sonnet") ", " NAMED("FABLE", "fable", "fable") "}";
+    expect_tiers(models, own_haiku, 3, "{" OPUS_SET "}", handed, "[\"local\"]", "one answered with nothing");
+    expect_tiers(models, unseen_fable, 3, "{" OPUS_SET "}", handed, "[\"local\"]", "one with what cannot be sent");
+    expect_tiers(awaiting, own_haiku, 3, "{" OPUS_SET "}", left_open, "[\"local\"]", "while a provider may join");
+}
+
+/** The model the tier `sonnet` is handed where the front door answers it with `model` and `limits` hold the session's. */
 static void expect_handed(const char *limits, const char *awaited, const char *model, const char *expected, const char *shown) {
     char answer[64];
-    char base_url[64];
+    char address[64];
     snprintf(answer, sizeof answer, "{\"id\": \"%s\"}", model);
-    http_route routes[1] = {answering("/models/middle", 200, answer)};
-    http_fixture *front_door = http_fixture_start(routes, 1);
-    snprintf(base_url, sizeof base_url, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
-    cJSON *standard = cJSON_Parse(STANDARD);
+    http_route routes[1] = {answering("/v1/models/sonnet", 200, answer)};
+    http_fixture *front_door = started_front_door(routes, 1, address, sizeof address);
     cJSON *environment = cJSON_Parse(limits);
-    cJSON *listing = cJSON_Parse("{\"data\": [{\"id\": \"chosen\", \"size\": 200000, \"reply\": 8192}, "
-                                 "{\"id\": \"larger\", \"size\": 200000, \"reply\": 8192}, {\"id\": \"narrow\", \"size\": 199999}, "
-                                 "{\"id\": \"terse\", \"size\": 1000000, \"reply\": 8191}, {\"id\": \"open\", \"size\": 1000000}, "
-                                 "{\"id\": \"silent\"}, {\"id\": \"spare\", \"size\": 1000}]}");
+    cJSON *listing = cJSON_Parse("{\"data\": [{\"id\": \"chosen\", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, "
+                                 "{\"id\": \"larger\", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, {\"id\": \"narrow\", \"max_input_tokens\": 199999}, "
+                                 "{\"id\": \"terse\", \"max_input_tokens\": 1000000, \"max_tokens\": 8191}, {\"id\": \"open\", \"max_input_tokens\": 1000000}, "
+                                 "{\"id\": \"silent\"}, {\"id\": \"spare\", \"max_input_tokens\": 1000}]}");
     model_sizes sizes = {listing, NULL};
-    session_models models = {cJSON_Parse("[\"chosen\", \"spare\"]"), "chosen", 0, awaited, 0, 0, 0, NULL, "big"};
-    CHECK(add_unmapped_tiers(environment, standard, base_url, &sizes, &models));
-    const char *handed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ACME_MIDDLE_MODEL"));
-    const char *named = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ACME_MIDDLE_NAME"));
+    session_models models = {cJSON_Parse("[\"chosen\", \"spare\"]"), "chosen", 0, awaited, 0, 0, 0, NULL, "opus"};
+    CHECK(add_unmapped_tiers(environment, address, &sizes, &models));
+    const char *handed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ANTHROPIC_DEFAULT_SONNET_MODEL"));
+    const char *named = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"));
     check_text(handed == NULL ? "none" : handed, expected, model);
     check_text(named == NULL ? "none" : named, shown, model);
     expect_json_equal(models.ids, "[\"chosen\", \"spare\"]", "only what the user mapped");
@@ -90,125 +103,85 @@ static void expect_handed(const char *limits, const char *awaited, const char *m
     cJSON_Delete(models.ids);
     cJSON_Delete(listing);
     cJSON_Delete(environment);
-    cJSON_Delete(standard);
     spisor_memory_release(http_fixture_stop(front_door));
 }
 
 static void a_model_nobody_mapped_answers_only_when_it_reaches_the_limits_of_the_session(void) {
-    const char *window = "{\"ACME_WINDOW\": \"200000\"}";
-    expect_handed(window, NULL, "larger", "middle", "larger");
-    expect_handed(window, NULL, "open", "middle", "open");
-    expect_handed(window, NULL, "chosen", "middle", "chosen");
-    expect_handed(window, NULL, "spare", "middle", "spare");
-    expect_handed(window, NULL, "narrow", "big", "chosen");
-    expect_handed(window, NULL, "terse", "big", "chosen");
-    expect_handed(window, NULL, "silent", "big", "chosen");
-    expect_handed(window, NULL, "unlisted", "big", "chosen");
-    expect_handed(window, NULL, "acme-own", "none", "none");
-    expect_handed("{\"ACME_WINDOW\": \"64k\", \"ACME_REPLY\": \"4000\"}", NULL, "terse", "middle", "terse");
-    expect_handed("{\"ACME_WINDOW\": \"64k\", \"ACME_REPLY\": \"8192\"}", NULL, "terse", "big", "chosen");
-    expect_handed("{\"ACME_WINDOW\": \"64kb\"}", NULL, "larger", "big", "chosen");
+    const char *window = "{\"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"200000\"}";
+    expect_handed(window, NULL, "larger", "sonnet", "larger");
+    expect_handed(window, NULL, "open", "sonnet", "open");
+    expect_handed(window, NULL, "chosen", "sonnet", "chosen");
+    expect_handed(window, NULL, "spare", "sonnet", "spare");
+    expect_handed(window, NULL, "narrow", "opus", "chosen");
+    expect_handed(window, NULL, "terse", "opus", "chosen");
+    expect_handed(window, NULL, "silent", "opus", "chosen");
+    expect_handed(window, NULL, "unlisted", "opus", "chosen");
+    expect_handed(window, NULL, "claude-own", "none", "none");
+    expect_handed("{\"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"64k\", \"CLAUDE_CODE_MAX_OUTPUT_TOKENS\": \"4000\"}", NULL, "terse", "sonnet", "terse");
+    expect_handed("{\"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"64k\", \"CLAUDE_CODE_MAX_OUTPUT_TOKENS\": \"8192\"}", NULL, "terse", "opus", "chosen");
+    expect_handed("{\"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"64kb\"}", NULL, "larger", "opus", "chosen");
 }
 
 /** What answers the tier now need not once another provider joined, which may be smaller than the session's limits. */
 static void a_tier_nobody_mapped_keeps_the_model_that_answers_it_while_a_provider_is_awaited(void) {
-    const char *window = "{\"ACME_WINDOW\": \"200000\"}";
+    const char *window = "{\"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"200000\"}";
     expect_handed(window, "late", "larger", "larger", "larger");
     expect_handed(window, "late", "spare", "spare", "spare");
-    expect_handed(window, "late", "chosen", "big", "chosen");
-    expect_handed(window, "late", "narrow", "big", "chosen");
+    expect_handed(window, "late", "chosen", "opus", "chosen");
+    expect_handed(window, "late", "narrow", "opus", "chosen");
 }
 
-/** Whatever answers a tier now, the front door decides again at every request, once a provider that is late has joined. */
-static void a_tier_is_left_to_the_front_door_while_a_provider_may_still_join(void) {
-    http_route routes[4] = {answering("/models/middle", 200, "{\"id\": \"local\"}"),
-                            answering("/models/small", 200, "{\"id\": \"acme-small-5\"}"),
-                            answering("/models/tiny", 404, "{\"id\": \"no\"}"),
-                            answering("/models/odd", 200, "{\"id\": \"a\\u001b[2J\"}")};
-    http_fixture *front_door = http_fixture_start(routes, 4);
-    char base_url[64];
-    snprintf(base_url, sizeof base_url, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
-    cJSON *standard = cJSON_Parse(STANDARD);
-    cJSON *environment = cJSON_Parse("{\"ACME_BIG_MODEL\": \"mine\", \"ACME_SET_MODEL\": \"mine\"}");
-    model_sizes sizes = {NULL, NULL};
-    session_models models = {cJSON_CreateArray(), NULL, 0, "late", 0, 0, 0, NULL, NULL};
-    CHECK(add_unmapped_tiers(environment, standard, base_url, &sizes, &models));
-    expect_json_equal(environment, "{\"ACME_BIG_MODEL\": \"mine\", \"ACME_SET_MODEL\": \"mine\", "
-                                   "\"ACME_MIDDLE_MODEL\": \"middle\", \"ACME_MIDDLE_NAME\": \"middle\", "
-                                   "\"ACME_TINY_MODEL\": \"tiny\", \"ACME_TINY_NAME\": \"tiny\", "
-                                   "\"ACME_ODD_MODEL\": \"odd\", \"ACME_ODD_NAME\": \"odd\"}",
-                      "each tier under its own name");
-    expect_json_equal(models.ids, "[\"local\"]", "what answers now still counts");
-    CHECK(models.is_open && !models.are_settled && models.has_own);
-    cJSON_Delete(models.ids);
-    cJSON_Delete(environment);
-    cJSON_Delete(standard);
-    spisor_memory_release(http_fixture_stop(front_door));
-}
-
-static void expect_tiers(const char *own_login_json, const char *awaited, const char *expected, const char *label) {
-    http_route routes[1] = {answering("/models/middle", 200, "{\"id\": \"local\"}")};
-    http_fixture *front_door = http_fixture_start(routes, 1);
-    char base_url[64];
-    snprintf(base_url, sizeof base_url, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
-    cJSON *standard = cJSON_Parse(STANDARD);
-    cJSON *environment = cJSON_CreateObject();
-    cJSON *own_login = cJSON_Parse(own_login_json);
-    model_sizes sizes = {NULL, NULL};
-    session_models models = {cJSON_CreateArray(), NULL, 0, awaited, 0, 0, 0, own_login, NULL};
-    CHECK(add_unmapped_tiers(environment, standard, base_url, &sizes, &models));
-    expect_json_equal(environment, expected, label);
-    CHECK(models.has_own && !models.is_open);
-    cJSON_Delete(models.ids);
-    cJSON_Delete(own_login);
-    cJSON_Delete(environment);
-    cJSON_Delete(standard);
-    char *asked = http_fixture_stop(front_door);
-    CHECK(strstr(asked, "/models/big") == NULL);
-    spisor_memory_release(asked);
-}
-
-/** A tier that may reach the own login keeps the application's name for it, the only one that login answers. */
-static void a_tier_that_may_reach_the_own_login_is_left_to_the_application(void) {
-    const char *middle = "{\"ACME_MIDDLE_MODEL\": \"middle\", \"ACME_MIDDLE_NAME\": \"local\"}";
-    const char *settled = "{\"ACME_MIDDLE_MODEL\": \"local\", \"ACME_MIDDLE_NAME\": \"local\"}";
-    expect_tiers("{\"Big\": true}", NULL, middle, "its own slot, whatever the case");
-    expect_tiers("{\"big\": true}", "late", settled, "no tier under its own name while a provider is late");
-    expect_tiers("{\"default\": true}", NULL, "{}", "the default slot answers every tier left out");
+/** A tier that may reach the own login keeps Claude Code's name for it, the only one that login answers. */
+static void a_tier_that_may_reach_the_own_login_is_left_to_claude_code(void) {
+    http_route routes[1] = {answering("/v1/models/sonnet", 200, "{\"id\": \"local\"}")};
+    cJSON *opus = cJSON_Parse("{\"opus\": []}");
+    cJSON *every = cJSON_Parse("{\"default\": []}");
+    session_models beside = {.own_login = opus};
+    session_models awaiting = {.own_login = opus, .awaited = "late"};
+    session_models everywhere = {.own_login = every};
+    expect_tiers(beside, routes, 1, "{}", "{" NAMED("SONNET", "sonnet", "local") "}", "[\"local\"]", "its own slot");
+    expect_tiers(awaiting, routes, 1, "{}", "{" NAMED("SONNET", "local", "local") "}", "[\"local\"]",
+                 "no tier under its own name while a provider is late");
+    expect_tiers(everywhere, routes, 1, "{}", "{}", "[]", "the default slot answers every tier left out");
+    cJSON_Delete(every);
+    cJSON_Delete(opus);
 }
 
 static void with_no_provider_there_yet_every_tier_is_left_open_unasked(void) {
-    cJSON *standard = cJSON_Parse(STANDARD);
-    cJSON *environment = cJSON_Parse("{\"ACME_SET_MODEL\": \"mine\"}");
+    cJSON *environment = cJSON_Parse("{" OPUS_SET "}");
     model_sizes sizes = {NULL, NULL};
-    session_models models = {cJSON_CreateArray(), NULL, 0, "late", 0, 0, 0, NULL, NULL};
-    CHECK(add_unmapped_tiers(environment, standard, NULL, &sizes, &models));
-    check_text(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ACME_SMALL_MODEL")), "small", "a tier");
-    check_text(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ACME_SET_MODEL")), "mine", "the user's");
+    session_models models = {.ids = cJSON_CreateArray(), .awaited = "late"};
+    CHECK(add_unmapped_tiers(environment, NULL, &sizes, &models));
+    expect_json_equal(environment,
+                      "{" OPUS_SET ", " NAMED("SONNET", "sonnet", "sonnet") ", " NAMED("HAIKU", "haiku", "haiku") ", "
+                      NAMED("FABLE", "fable", "fable") "}", "each tier under its own name");
     CHECK(models.is_open && cJSON_GetArraySize(models.ids) == 0);
     cJSON_Delete(models.ids);
     cJSON_Delete(environment);
-    cJSON_Delete(standard);
 }
 
-static void a_listing_is_read_only_from_a_success_holding_json(void) {
-    http_route routes[3] = {answering("/models", 200, "{\"data\": [{\"id\": \"a\"}]}"), answering("/busy", 503, "{\"data\": []}"),
-                            answering("/text", 200, "no json")};
-    http_fixture *front_door = http_fixture_start(routes, 3);
-    char base_url[64];
-    snprintf(base_url, sizeof base_url, "http://127.0.0.1:%u", (unsigned)http_fixture_port(front_door));
-    cJSON *listing = front_door_listing(base_url, "/models", 5000);
-    CHECK(listed_model(listing, "a") != NULL && listed_model(listing, "b") == NULL);
-    CHECK(front_door_listing(base_url, "/busy", 5000) == NULL);
-    CHECK(front_door_listing(base_url, "/text", 5000) == NULL);
+static void expect_listing(int status, const char *body, int is_listed, const char *label) {
+    char address[64];
+    http_route routes[1] = {answering("/v1/models", status, body)};
+    http_fixture *front_door = started_front_door(routes, 1, address, sizeof address);
+    cJSON *listing = front_door_listing(address, 5000);
+    if ((listed_model(listing, "a") != NULL) != is_listed || (!is_listed && listing != NULL)) {
+        fprintf(stderr, "%s\n", label);
+        check_failures++;
+    }
     cJSON_Delete(listing);
     spisor_memory_release(http_fixture_stop(front_door));
 }
 
+static void a_listing_is_read_only_from_a_success_holding_json(void) {
+    expect_listing(200, "{\"data\": [{\"id\": \"a\"}]}", 1, "a success");
+    expect_listing(503, "{\"data\": [{\"id\": \"a\"}]}", 0, "a front door that is busy");
+    expect_listing(200, "no json", 0, "no json");
+}
+
 int main(void) {
-    a_tier_that_may_reach_the_own_login_is_left_to_the_application();
+    a_tier_that_may_reach_the_own_login_is_left_to_claude_code();
     with_no_provider_there_yet_every_tier_is_left_open_unasked();
-    a_tier_is_left_to_the_front_door_while_a_provider_may_still_join();
     a_model_nobody_mapped_answers_only_when_it_reaches_the_limits_of_the_session();
     a_tier_nobody_mapped_keeps_the_model_that_answers_it_while_a_provider_is_awaited();
     each_tier_left_out_is_handed_the_model_that_answers_it();

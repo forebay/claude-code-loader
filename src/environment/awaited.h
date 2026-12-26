@@ -16,6 +16,6 @@ int count_awaited_models(const model_sizes *sizes, session_models *models);
  * Tells in warnings, ahead of the others, how a session that awaits providers decides its tiers and with which window,
  * the one environment holds; 0 when memory runs out.
  */
-int warn_of_awaited(const cJSON *environment, const cJSON *standard, const session_facts *facts, cJSON *warnings);
+int warn_of_awaited(const cJSON *environment, const session_models *models, cJSON *warnings);
 
 #endif
