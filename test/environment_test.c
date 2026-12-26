@@ -31,7 +31,7 @@
 typedef struct recorded_door {
     http_fixture *fixture;
     char address[ADDRESS_LENGTH];
-    char asked_address[ADDRESS_LENGTH];
+    char asked_address[2 * ADDRESS_LENGTH];
     char paths[ROUTE_COUNT][ADDRESS_LENGTH];
     char *bodies[ROUTE_COUNT];
     http_route routes[ROUTE_COUNT];
@@ -74,7 +74,7 @@ static void open_door(const cJSON *recorded, recorded_door *door) {
     }
     door->fixture = http_fixture_start(door->routes, ROUTE_COUNT);
     snprintf(door->address, ADDRESS_LENGTH, "http://127.0.0.1:%u", (unsigned)http_fixture_port(door->fixture));
-    snprintf(door->asked_address, ADDRESS_LENGTH, "%s%s", door->address, SECRET);
+    snprintf(door->asked_address, sizeof door->asked_address, "%s%s", door->address, SECRET);
 }
 
 /** What the front door was asked, freed. */
