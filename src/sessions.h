@@ -15,7 +15,10 @@ extern const claude_question CLAUDE_SESSIONS_QUESTION;
 
 /**
  * Those of `seen`, what sessions_seen answers, that are not among `open`, the answer to the question or NULL for none,
- * each with `open`, the words that take it up again; NULL when memory runs out.
+ * each with `open`, the words that take it up again; NULL when memory runs out. It is started in the session's `folder`.
+ *
+ * @implNote Claude Code 2.1.358 takes the id up from any folder, but the session then works in that one and no longer in
+ * its own.
  */
 cJSON *earlier_sessions(const cJSON *seen, const cJSON *open);
 
