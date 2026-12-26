@@ -1,0 +1,46 @@
+#include "cli/output.h"
+#include "cli/words.h"
+#include "program/program.h"
+#include "register.h"
+
+#if defined(_WIN32)
+#include <wchar.h>
+
+#include "cli/arguments.h"
+#endif
+
+static int answer_install(spisor_program *program) {
+    cJSON *refusal = NULL;
+    return claude_register(program, &refusal) ? CLI_EXIT_DONE : cli_refuse(refusal);
+}
+
+static int run(int count, char **arguments) {
+    static const cli_program SPEAKER = {"claude-code-loader", NULL, NULL};
+    spisor_program *program = NULL;
+    cJSON *refusal = NULL;
+    cli_speak_for(&SPEAKER);
+    if (!spisor_program_open(&program, count - 1, arguments + 1, &refusal)) {
+        return cli_refuse(refusal);
+    }
+    int code = spisor_program_is_registering(program) ? answer_install(program)
+                                                      : cli_misuse("claude-code-loader has no such word");
+    spisor_program_close(program);
+    return code;
+}
+
+#if defined(_WIN32)
+
+int wmain(int count, wchar_t **wide) {
+    char **arguments = cli_utf8_arguments(count, wide);
+    int code = arguments == NULL ? CLI_EXIT_MISUSED : run(count, arguments);
+    cli_free_arguments(arguments, count);
+    return code;
+}
+
+#else
+
+int main(int count, char **arguments) {
+    return run(count, arguments);
+}
+
+#endif
