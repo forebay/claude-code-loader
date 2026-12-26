@@ -39,6 +39,8 @@ typedef struct model_change {
     size_t at;
     /** What goes there in place of what is there, {provider, model, name} or MODEL_OWN_LOGIN; NULL takes out what is there. */
     const cJSON *entry;
+    /** The `doubt` the page showed, NULL for none. */
+    const char *doubt;
 } model_change;
 
 /** The user's own login as an entry of a chain, freed by the caller; NULL when memory runs out. */
@@ -48,10 +50,10 @@ cJSON *model_own_login(void);
 cJSON *model_choices_after(const model_place *place, const model_change *change, cJSON **refusal);
 
 /**
- * Makes change, where the slot still holds what the page saw: {isChanged, choices}, `choices` as they are afterwards. Where it
- * holds something else by now nothing is written and `isChanged` is false, so the page shows what is there and the user
- * decides again. A model stands in a chain once, so one chosen again moves. Every other slot stays. NULL as model_choices, and
- * when the change is refused.
+ * Makes change, where the slot still holds what the page saw: {isChanged, choices}, `choices` as they are afterwards.
+ * Where it holds something else by now, or what was chosen is in a doubt the page did not show, nothing is written and
+ * `isChanged` is false, so the page shows what is there and the user decides again. A model stands in a chain once, so
+ * one chosen again moves. Every other slot stays. NULL as model_choices, and when the change is refused.
  *
  * @implNote The `config` service takes no word of what was seen, so another program that writes the map between the look
  * and the write, which follow each other at once, loses its change.

@@ -96,9 +96,20 @@ static int is_settings_name(const char *name) {
     return name[0] != '.' && length > ending && strcmp(name + length - ending, SETTINGS_ENDING) == 0;
 }
 
-static int add_path(cJSON *files, const char *const *segments, size_t count) {
-    char *path = spisor_path_join(IS_WINDOWS, segments, count);
+static int add_whole(cJSON *files, const char *folder) {
+    const char *segments[2] = {folder, MANAGED_FILE};
+    char *path = spisor_path_join(IS_WINDOWS, segments, 2);
     int is_added = path != NULL && add_text_to(files, path);
+    spisor_memory_release(path);
+    return is_added;
+}
+
+/** @implNote Measured with Claude Code 2.1.358: it passes by a folder called as a file would be. */
+static int add_part(cJSON *files, const char *folder, const char *name) {
+    const char *segments[3] = {folder, MANAGED_FOLDER, name};
+    char *path = spisor_path_join(IS_WINDOWS, segments, 3);
+    int is_out_of_memory = path == NULL;
+    int is_added = path != NULL && (is_folder(path, &is_out_of_memory) || (!is_out_of_memory && add_text_to(files, path)));
     spisor_memory_release(path);
     return is_added;
 }
@@ -106,8 +117,7 @@ static int add_path(cJSON *files, const char *const *segments, size_t count) {
 static int add_parts(cJSON *files, const char *folder, const cJSON *names) {
     const cJSON *name;
     cJSON_ArrayForEach(name, names) {
-        const char *segments[3] = {folder, MANAGED_FOLDER, name->valuestring};
-        if (is_settings_name(name->valuestring) && !add_path(files, segments, 3)) {
+        if (is_settings_name(name->valuestring) && !add_part(files, folder, name->valuestring)) {
             return 0;
         }
     }
@@ -115,14 +125,13 @@ static int add_parts(cJSON *files, const char *folder, const cJSON *names) {
 }
 
 cJSON *managed_settings_files(const char *folder, settings_file_state *state) {
-    const char *whole[2] = {folder, MANAGED_FILE};
     const char *parts[2] = {folder, MANAGED_FOLDER};
     char *part_folder = spisor_path_join(IS_WINDOWS, parts, 2);
     folder_names_state listed = FOLDER_NAMES_OUT_OF_MEMORY;
     cJSON *names = part_folder == NULL ? NULL : folder_names(part_folder, &listed);
     cJSON *files = names == NULL ? NULL : cJSON_CreateArray();
     *state = listed == FOLDER_NAMES_UNREADABLE ? SETTINGS_FILE_UNREADABLE : SETTINGS_FILE_OUT_OF_MEMORY;
-    if (files != NULL && add_path(files, whole, 2) && add_parts(files, folder, names)) {
+    if (files != NULL && add_whole(files, folder) && add_parts(files, folder, names)) {
         *state = SETTINGS_FILE_READ;
     } else {
         cJSON_Delete(files);

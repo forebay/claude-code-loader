@@ -22,8 +22,9 @@ managed_place claude_managed_place(int is_on_mac);
 
 /**
  * The paths of the managed settings files in folder, the one that wins last: `managed-settings.json`, there or not, then
- * each `*.json` of `managed-settings.d` by its name, but a hidden one. An array freed by the caller; NULL with *state set to
- * SETTINGS_FILE_UNREADABLE when the folder does not say what it holds, or to SETTINGS_FILE_OUT_OF_MEMORY.
+ * each `*.json` of `managed-settings.d` by its name, but a hidden one and a folder. An array freed by the caller; NULL
+ * with *state set to SETTINGS_FILE_UNREADABLE when the folder does not say what it holds, or to
+ * SETTINGS_FILE_OUT_OF_MEMORY.
  */
 cJSON *managed_settings_files(const char *folder, settings_file_state *state);
 
