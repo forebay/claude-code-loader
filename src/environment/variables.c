@@ -10,8 +10,8 @@
 #include "environment/lines.h"
 #include "environment/window.h"
 #include "front_door.h"
+#include "program/environment.h"
 #include "text.h"
-#include "user_environment.h"
 
 #define SETTING_RECORD "variables"
 
@@ -22,11 +22,12 @@ typedef struct session_switch {
 } session_switch;
 
 static int add_unless_set(cJSON *environment, const char *name, const char *value) {
-    return environment_holds(environment, name) || cJSON_AddStringToObject(environment, name, value) != NULL;
+    return spisor_program_variable(environment, name) != NULL ||
+           cJSON_AddStringToObject(environment, name, value) != NULL;
 }
 
 double token_count(const cJSON *environment, const char *name) {
-    const char *value = environment_value(environment, name);
+    const char *value = spisor_program_variable(environment, name);
     size_t digits = value == NULL ? 0 : strspn(value, "0123456789");
     if (digits == 0) {
         return 0;
@@ -132,7 +133,7 @@ static int add_limits(cJSON *environment, const session_facts *facts, cJSON *war
     if (facts->address == NULL) {
         return 1;
     }
-    if (environment_holds(environment, CLAUDE_WINDOW_VARIABLE)) {
+    if (spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE) != NULL) {
         smallest.window = token_count(environment, CLAUDE_WINDOW_VARIABLE);
     } else if (!add_found_window(environment, facts, &smallest, warnings)) {
         return 0;

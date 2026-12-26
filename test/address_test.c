@@ -3,8 +3,9 @@
 
 #include "check.h"
 #include "environment/address.h"
+#include "program/environment.h"
 #include "spisor/file.h"
-#include "user_environment.h"
+#include "system.h"
 
 /**
  * @file
@@ -51,9 +52,9 @@ static void expect_token_on(int is_on_mac, const char *variables, const char *ho
     snprintf(path, sizeof path, "%s/%s", scratch, home);
     cJSON_AddStringToObject(environment, home_variable(), path);
     cJSON *started = environment_through(environment, &DOOR, is_on_mac, &refusal);
-    const char *token = environment_value(started, "ANTHROPIC_AUTH_TOKEN");
+    const char *token = spisor_program_variable(started, "ANTHROPIC_AUTH_TOKEN");
     CHECK(started != NULL && refusal == NULL);
-    check_text(environment_value(started, "ANTHROPIC_BASE_URL"), ADDRESS, label);
+    check_text(spisor_program_variable(started, "ANTHROPIC_BASE_URL"), ADDRESS, label);
     check_text(token == NULL ? "none" : token, expected == NULL ? "none" : expected, label);
     CHECK(is_handed_placeholder(started, &DOOR) == (expected != NULL && strcmp(expected, TOKEN) == 0));
     cJSON_Delete(refusal);
@@ -189,8 +190,8 @@ static void what_is_set_over_an_environment_replaces_the_same_name(void) {
     cJSON *base = cJSON_Parse("{\"Path\": \"mine\", \"KEPT\": \"1\"}");
     cJSON *over = cJSON_Parse("{\"PATH\": \"new\"}");
     cJSON *whole = environment_with(base, over);
-    check_text(environment_value(whole, "PATH"), "new", "the new value");
-    check_text(environment_value(whole, "KEPT"), "1", "another variable");
+    check_text(spisor_program_variable(whole, "PATH"), "new", "the new value");
+    check_text(spisor_program_variable(whole, "KEPT"), "1", "another variable");
     CHECK(cJSON_GetArraySize(whole) == (IS_WINDOWS ? 2 : 3));
     cJSON_Delete(whole);
     cJSON_Delete(over);

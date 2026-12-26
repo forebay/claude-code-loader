@@ -1,11 +1,11 @@
 #include <stdio.h>
 
 #include "check.h"
-#include "home.h"
+#include "find_claude.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
-#include "user_environment.h"
+#include "system.h"
 
 #if defined(_WIN32)
 #define USER_VARIABLE "USERPROFILE"
@@ -43,7 +43,7 @@ static void make_folder(const char *user, const char *rest) {
 
 static void expect_home(const cJSON *environment, const char *folder, const char *rest, const char *label) {
     cJSON *refusal = NULL;
-    char *home = claude_home(environment, &refusal);
+    char *home = spisor_program_home(environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, &refusal);
     char *expected = below(folder, rest);
     check_text(home, expected, label);
     CHECK(refusal == NULL);
@@ -54,7 +54,7 @@ static void expect_home(const cJSON *environment, const char *folder, const char
 
 static void expect_refused(const cJSON *environment, const char *message, const char *label) {
     cJSON *refusal = NULL;
-    char *home = claude_home(environment, &refusal);
+    char *home = spisor_program_home(environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, &refusal);
     CHECK(home == NULL);
     check_text(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(refusal, "message")), message, label);
     CHECK(cJSON_GetObjectItemCaseSensitive(refusal, "fix") != NULL);
@@ -113,7 +113,12 @@ static void without_a_variable_it_is_the_folder_that_is_there(void) {
 
 static void without_a_user_it_is_refused(void) {
     cJSON *environment = cJSON_CreateObject();
-    expect_refused(environment, "the folder of your user is not known", "nobody");
+    expect_refused(environment, "the folder of your user is not known, since " USER_VARIABLE " names none", "nobody");
+    set(environment, "HOME", IS_WINDOWS ? ELSEWHERE : "");
+    set(environment, USER_VARIABLE, "");
+    expect_refused(environment, "the folder of your user is not known, since " USER_VARIABLE " names none", "an empty one");
+    set(environment, USER_VARIABLE, "somewhere");
+    expect_refused(environment, USER_VARIABLE " is \"somewhere\", which is a relative path", "a relative one");
     cJSON_Delete(environment);
 }
 
@@ -131,5 +136,5 @@ int main(void) {
     without_a_variable_it_is_the_folder_that_is_there();
     without_a_user_it_is_refused();
     a_variable_is_found_as_the_system_finds_it();
-    return check_summary("home_test");
+    return check_summary("find_claude_test");
 }

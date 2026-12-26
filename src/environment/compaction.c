@@ -6,7 +6,7 @@
 #include "claude.h"
 #include "environment/lines.h"
 #include "environment/window.h"
-#include "user_environment.h"
+#include "program/environment.h"
 
 /** What a conversation may hold for a model to take it over, and how Claude Code is told. */
 typedef struct shortening {
@@ -18,7 +18,7 @@ typedef struct shortening {
 static int add_count(cJSON *environment, const char *name, double count) {
     char text[32];
     snprintf(text, sizeof text, "%.0f", count);
-    return environment_holds(environment, name) || cJSON_AddStringToObject(environment, name, text) != NULL;
+    return spisor_program_variable(environment, name) != NULL || cJSON_AddStringToObject(environment, name, text) != NULL;
 }
 
 /**
@@ -86,7 +86,7 @@ static int warn_of_shortening(cJSON *warnings, const char *id, double most) {
 
 int add_compaction(cJSON *environment, const session_facts *facts, cJSON *warnings) {
     smallest_model smallest;
-    if (environment_holds(environment, CLAUDE_SHORTENING_VARIABLE)) {
+    if (spisor_program_variable(environment, CLAUDE_SHORTENING_VARIABLE) != NULL) {
         return 1;
     }
     if (!smallest_beside(facts, &smallest)) {
