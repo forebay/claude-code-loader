@@ -95,6 +95,10 @@ extern const char *const CLAUDE_OTHER_OPTIONS[];
 #define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"
 /** What an organization sets of these says how its settings are read, and is none of them. */
 #define CLAUDE_MANAGING_SETTINGS {"managedSourcesBehavior", "wslInheritsWindowsSettings"}
+/** What settings answer for the servers a project brings: all of them, and those of these names, approved and rejected. */
+#define CLAUDE_ALL_SERVERS_SETTING "enableAllProjectMcpServers"
+#define CLAUDE_APPROVED_SERVERS_SETTING "enabledMcpjsonServers"
+#define CLAUDE_REJECTED_SERVERS_SETTING "disabledMcpjsonServers"
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
 
