@@ -200,8 +200,8 @@ static void nothing_is_started_without_the_front_doors_address(const cJSON *laun
         const char *address;
         const char *said;
     } CASES[] = {
-        {1, "it ended", "http://127.0.0.1:1", "claude-code-proxy, which Claude Code is reached through, is not running: it ended, "
-                                              "so nothing was started"},
+        {1, "it ended", "http://127.0.0.1:1", "claude-code-proxy, which Claude Code is reached through, is not running, "
+                                              "so nothing was started: it ended"},
         {1, NULL, NULL, "claude-code-proxy, which Claude Code is reached through, is not running, so nothing was started"},
         {0, NULL, NULL, "claude-code-proxy runs and declares no port Claude Code could reach it at, so nothing was started"},
         {0, NULL, "http://127.0.0.1:1",

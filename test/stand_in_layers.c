@@ -47,8 +47,8 @@ cJSON *layers_users_environment(const cJSON *environment) {
     return users;
 }
 
-int layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
-                cJSON **refusal) {
+layers_outcome layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
+                           cJSON **refusal) {
     static const char *const FAILED = "the layers do not form";
     (void)program;
     *layers = NULL;
@@ -56,11 +56,11 @@ int layers_open(spisor_program *program, const cJSON *environment, const layers_
     note(spisor_program_variable(environment, "OF_THE_OUTER_LAUNCH") == NULL ? "open\n" : "open for an outer launch\n");
     if (!hold_while_signalled("layers.opening", is_stopped_opening, (void *)voice)) {
         note("stopped\n");
-        return 0;
+        return LAYERS_STOPPED;
     }
     if (is_signalled("layers.fail")) {
         *refusal = cli_refusal(&FAILED, 1, "try again");
-        return 0;
+        return LAYERS_FAILED;
     }
     session_layers *opened = spisor_memory_allocate(sizeof *opened);
     cJSON *door = signalled_json("door.json");
@@ -69,7 +69,7 @@ int layers_open(spisor_program *program, const cJSON *environment, const layers_
                                 json_text(door, "askedAddress"), json_text(door, "authorization"), json_text(door, "manifest")}};
     voice->say(voice->context, "a line of the layers");
     *layers = opened;
-    return 1;
+    return LAYERS_FORMED;
 }
 
 const layers_front_door *layers_door(const session_layers *layers) {
@@ -111,11 +111,18 @@ void layers_free_offers(layers_offers *offers) {
     spisor_memory_release(offers->list);
 }
 
-int layers_add_note(cJSON *environment, const cJSON *before, const cJSON *told) {
-    char *text = cJSON_PrintUnformatted(told);
-    (void)before;
+int layers_add_note(cJSON *environment, const cJSON *before) {
+    cJSON *names = cJSON_CreateArray();
+    const cJSON *variable;
+    cJSON_ArrayForEach(variable, environment) {
+        if (member(before, variable->string) == NULL) {
+            cJSON_AddItemToArray(names, cJSON_CreateString(variable->string));
+        }
+    }
+    char *text = cJSON_PrintUnformatted(names);
     int is_added = text != NULL && cJSON_AddStringToObject(environment, "STAND_IN_NOTE", text) != NULL;
     cJSON_free(text);
+    cJSON_Delete(names);
     return is_added;
 }
 
