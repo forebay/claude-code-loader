@@ -35,7 +35,10 @@ const char *fallback_slot(const mapped_models *mapped);
  * what the map holds for it at that request, so a window that is open follows a map changed since. A slot holding the user's
  * own login hands nothing, since that login answers only the names Claude Code itself asks for. *mapped is filled.
  *
- * A fault in the map never stops Claude Code starting: a map that is no object, a slot that is none of these, one that is
+ * A slot of any other name sets no variable, with a line that says so, and is in *mapped all the same: the front door
+ * serves it, and takes the first slot that holds something for whatever nobody mapped.
+ *
+ * A fault in the map never stops Claude Code starting: a map that is no object, a slot that is
  * there twice, a chain of any other shape, and a model or name that cannot be sent are each skipped with one line added to
  * `warnings`; 0 when memory runs out.
  */
