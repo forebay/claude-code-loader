@@ -7,8 +7,9 @@
 
 /**
  * How Claude Code is, from binary, its path or NULL when claude_find found none, and version, the answer to
- * CLAUDE_VERSION_QUESTION: {state, version, lowest, command}. `state` is `missing`, `too-old` or `usable`, `version` null
- * without one, and `lowest` the lowest version this loader works with. `command` is null for a usable one, else
+ * CLAUDE_VERSION_QUESTION or NULL without one: {state, version, lowest, command}. `state` is `missing`, `too-old`,
+ * `usable`, or `unknown` while no version was read, whose answer then says why; `version` is null without one, and `lowest`
+ * the lowest version this loader works with. `command` is null for a usable and an unknown one, else
  * {text, executable, arguments}: `text` is the vendor's command as it stands in their documentation, which the page shows
  * and asks about, and the others are for run_application_command. NULL when memory runs out.
  */
