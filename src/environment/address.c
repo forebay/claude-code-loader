@@ -6,8 +6,8 @@
 #include "cli/refusal.h"
 #include "front_door.h"
 #include "own_login.h"
+#include "program/environment.h"
 #include "text.h"
-#include "user_environment.h"
 
 /** The token Claude Code writes behind its own prefix, NULL when authorization holds none it can send. */
 static const char *token_of(const char *authorization) {
@@ -31,7 +31,7 @@ cJSON *environment_with(const cJSON *base, const cJSON *over) {
     const cJSON *variable;
     int is_whole = whole != NULL;
     cJSON_ArrayForEach(variable, over) {
-        is_whole = is_whole && set_environment_value(whole, variable->string, variable->valuestring);
+        is_whole = is_whole && spisor_program_set_variable(whole, variable->string, variable->valuestring);
     }
     if (!is_whole) {
         cJSON_Delete(whole);
@@ -49,8 +49,8 @@ cJSON *environment_through(const cJSON *environment, const front_door *door, int
     }
     int is_own = has_own_login(environment, token, is_on_mac, &is_out_of_memory);
     cJSON *whole = is_out_of_memory ? NULL : cJSON_Duplicate(environment, 1);
-    if (whole == NULL || !set_environment_value(whole, CLAUDE_ADDRESS_VARIABLE, door->asked_address) ||
-        (!is_own && !set_environment_value(whole, CLAUDE_TOKEN_VARIABLE, token))) {
+    if (whole == NULL || !spisor_program_set_variable(whole, CLAUDE_ADDRESS_VARIABLE, door->asked_address) ||
+        (!is_own && !spisor_program_set_variable(whole, CLAUDE_TOKEN_VARIABLE, token))) {
         cJSON_Delete(whole);
         return NULL;
     }
@@ -59,6 +59,6 @@ cJSON *environment_through(const cJSON *environment, const front_door *door, int
 
 int is_handed_placeholder(const cJSON *environment, const front_door *door) {
     const char *token = token_of(door->authorization);
-    const char *handed = environment_value(environment, CLAUDE_TOKEN_VARIABLE);
+    const char *handed = spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE);
     return token != NULL && handed != NULL && strcmp(token, handed) == 0;
 }

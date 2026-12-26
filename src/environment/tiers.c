@@ -5,9 +5,9 @@
 #include "claude.h"
 #include "environment/listing.h"
 #include "environment/variables.h"
+#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "text.h"
-#include "user_environment.h"
 
 #define ANSWER_DEADLINE_MILLISECONDS 3000
 
@@ -53,7 +53,8 @@ static const char *model_to_hand(const cJSON *environment, const tier_question *
 }
 
 static int add_unless_set(cJSON *environment, const char *name, const char *value) {
-    return environment_holds(environment, name) || cJSON_AddStringToObject(environment, name, value) != NULL;
+    return spisor_program_variable(environment, name) != NULL ||
+           cJSON_AddStringToObject(environment, name, value) != NULL;
 }
 
 /** Sets tier's variables unless they are set, to what it is asked by and what is shown; 0 when memory runs out. */
@@ -126,7 +127,8 @@ int add_unmapped_tiers(cJSON *environment, const char *address, const model_size
     models->has_own = models->has_own || holds_own_login(models);
     for (size_t index = 0; index < CLAUDE_TIER_COUNT; index++) {
         const claude_tier *tier = &CLAUDE_TIERS[index];
-        int is_left_out = !environment_holds(environment, tier->model_variable) && !may_reach_own_login(models, tier->name);
+        int is_left_out = spisor_program_variable(environment, tier->model_variable) == NULL &&
+                          !may_reach_own_login(models, tier->name);
         if (is_left_out && !add_answering_model(environment, &question, tier)) {
             return 0;
         }

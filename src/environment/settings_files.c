@@ -3,11 +3,12 @@
 #include <string.h>
 
 #include "claude.h"
+#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
+#include "system.h"
 #include "text.h"
-#include "user_environment.h"
 
 #define GIT_FOLDER ".git"
 #define GIT_FOLDER_LINE "gitdir: "
@@ -32,8 +33,8 @@ static int add_file(cJSON *files, const char *folder, const char *name) {
 }
 
 static int add_users_file(cJSON *files, const cJSON *environment) {
-    const char *configured = environment_filled_value(environment, CLAUDE_HOME_VARIABLE);
-    const char *user = environment_user_home(environment);
+    const char *configured = filled_text(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE));
+    const char *user = spisor_program_user_home(environment);
     if (configured != NULL) {
         return add_file(files, configured, CLAUDE_SETTINGS_FILE);
     }
@@ -104,7 +105,7 @@ static char *checkout_root(const char *folder, int *is_out_of_memory) {
 
 /** Whether folder, as spisor_path_join answers one, is the user's own. */
 static int is_users_folder(const cJSON *environment, const char *folder, int *is_out_of_memory) {
-    const char *user = environment_user_home(environment);
+    const char *user = spisor_program_user_home(environment);
     char *joined = user == NULL ? NULL : joined_path(user, ".");
     int is_users = joined != NULL && strcmp(folder, joined) == 0;
     *is_out_of_memory |= user != NULL && joined == NULL;

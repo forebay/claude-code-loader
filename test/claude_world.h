@@ -33,8 +33,8 @@ static inline void list_real_library(install_base *base, const char *id, const c
     spisor_memory_release(text);
 }
 
-/** Lists the loader built here, called what its own host.json says. */
-static inline void list_loader_program(install_base *base) {
+/** Lists the program at path as the loader, called what its own host.json says. */
+static inline void list_loader_program_at(install_base *base, const char *path) {
     char core[256];
     cJSON *manifest = whole_json(LOADER_MANIFEST_PATH);
     static const char *const LISTED[3] = {"id", "version", "label"};
@@ -43,12 +43,16 @@ static inline void list_loader_program(install_base *base) {
     }
     char *members = cJSON_PrintUnformatted(manifest);
     members[strlen(members) - 1] = '\0';
-    list_native_program(base, CLAUDE_LOADER, CLAUDE_LOADER_VERSION, "Claude Code", LOADER_PATH, members + 1);
+    list_native_program(base, CLAUDE_LOADER, CLAUDE_LOADER_VERSION, "Claude Code", path, members + 1);
     snprintf(core, sizeof core, "%s/%s", runtime_platform_key(), WEIVEL_CORE_NAME);
     list_platform_copy(base, cJSON_GetObjectItemCaseSensitive(base->items, CLAUDE_LOADER), CLAUDE_LOADER, CLAUDE_LOADER_VERSION, core,
                        WEIVEL_CORE_PATH);
     cJSON_free(members);
     cJSON_Delete(manifest);
+}
+
+static inline void list_loader_program(install_base *base) {
+    list_loader_program_at(base, LOADER_PATH);
 }
 
 /** Lists the loader as it was up to 1.15.0, a description of Claude Code that spisor-host ran. */
