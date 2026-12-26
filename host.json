@@ -1,0 +1,10 @@
+{
+  "id": "claude-code-loader",
+  "version": "2.0.0",
+  "label": "Claude Code",
+  "commands": ["cc", "ccl", "claude-code-loader"],
+  "frontDoor": "claude-code-proxy",
+  "libraries": ["runtime", "forebay-library"],
+  "pages": "terminal-pages",
+  "closing": "close every Claude Code window"
+}
