@@ -130,6 +130,35 @@ static void the_nearest_server_of_a_name_is_the_one(void) {
     close_page(&page);
 }
 
+#define ONE_OF_THE_PROJECT(state) "[" SERVER("twice", "project", "stdio", "here", state, "null") "]"
+
+/** @implNote Seen in Claude Code 2.1.358: it reads the approvals at the root of the repository but on Windows. */
+static void an_approval_counts_where_claude_code_reads_it(void) {
+    asking_page page;
+    open_configured(&page, "approved");
+    char *project = folder_in(page.folder, "orchard");
+    char *git = folder_in(project, ".git");
+    char *deep = folder_in(project, "deep");
+    char *rooted = folder_in(project, ".claude");
+    char *own = folder_in(deep, ".claude");
+    page.place.directory = deep;
+    write_text(project, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    write_text(rooted, "settings.local.json", "{\"enabledMcpjsonServers\":[\"twice\"]}");
+    expect_servers(&page, IS_WINDOWS ? ONE_OF_THE_PROJECT("waits-for-approval") : ONE_OF_THE_PROJECT("on"), NULL,
+                   "approved at the root");
+    write_text(own, "settings.local.json", "\xEF\xBB\xBF{\"enabledMcpjsonServers\":[\"twice\"]}");
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "approved in the folder, in a file with a mark");
+    page.place.directory = project;
+    write_text(rooted, "settings.local.json", "{\"enabledMcpjsonServers\":");
+    expect_servers(&page, ONE_OF_THE_PROJECT("waits-for-approval"), "settings.local.json", "a damaged file, named once");
+    spisor_memory_release(own);
+    spisor_memory_release(rooted);
+    spisor_memory_release(deep);
+    spisor_memory_release(git);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
 static void expect_address(const char *server, const char *expected) {
     cJSON *json = cJSON_Parse(server);
     char *address = server_address(json);
@@ -164,6 +193,7 @@ static void a_project_is_filed_under_its_main_checkout(void) {
     char *link = spisor_memory_allocate(strlen(main_git) + 16);
     snprintf(link, strlen(main_git) + 16, "gitdir: %s\n", main_git);
     write_text(folder, "other/.git", link);
+    write_text(main_git, "commondir", "../..\n");
     char *filed = claude_project_folder(other);
     check_text(filed, main_folder, "a folder of a worktree");
     spisor_memory_release(filed);
@@ -216,6 +246,7 @@ static void a_check_says_how_each_is_and_no_key(void) {
 int main(void) {
     the_list_has_every_server_and_no_key();
     the_nearest_server_of_a_name_is_the_one();
+    an_approval_counts_where_claude_code_reads_it();
     an_address_shows_no_key();
     a_project_is_filed_under_its_main_checkout();
     a_check_says_how_each_is_and_no_key();

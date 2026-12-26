@@ -54,6 +54,7 @@ add_library(claude_objects OBJECT
     src/model_words.c
     src/now.c
     src/own_login.c
+    src/path_in.c
     src/plugins.c
     src/register.c
     src/said.c
