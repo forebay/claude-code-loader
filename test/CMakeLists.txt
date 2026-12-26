@@ -64,6 +64,7 @@ endfunction()
 
 claude_asking_test(ask_test)
 claude_asking_test(login_test)
+claude_asking_test(sessions_test)
 
 spisor_add_host_proof(NAME register_test SOURCES register_test.c)
 target_compile_definitions(register_test PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
