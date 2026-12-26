@@ -35,7 +35,7 @@
 
 static spisor_value_tree defaults = SPISOR_INIT(spisor_value_tree);
 
-static inline runtime_config_plugin front_door(void) {
+static inline runtime_config_plugin front_door_plugin(void) {
     static runtime_setting_declaration map = {.key = "routing.modelMap", .type = "structured",
                                               .layer = RUNTIME_SETTINGS_LAYER_PORTABLE, .remembered = 1};
     return (runtime_config_plugin){.size = sizeof(runtime_config_plugin), .home = HOME, .portable = PORTABLE,
@@ -60,7 +60,7 @@ static inline void set_settings(const char *stored) {
 static inline void open_scene(scene *opened, const char *stored, const char *providers, int has_own_login) {
     set_settings(stored);
     (void)remove(PORTABLE "/settings.json");
-    opened->plugin = front_door();
+    opened->plugin = front_door_plugin();
     opened->providers = cJSON_Parse(providers);
     opened->place = (model_place){forebay_routing_definition_of(), runtime_config_definition_of(), &opened->plugin,
                                   opened->providers, has_own_login};

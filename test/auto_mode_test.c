@@ -96,7 +96,8 @@ static void expect_settled(const char *variables, const char *told_layers, int e
     cJSON *environment = cJSON_Parse(variables);
     cJSON *layers = cJSON_Parse(told_layers);
     int is_out_of_memory = 0;
-    int is_there = is_own_login_settled(environment, layers, "placeholder", 0, &is_out_of_memory);
+    const claude_session session = {.environment = environment};
+    int is_there = is_own_login_settled(&session, layers, "placeholder", &is_out_of_memory);
     check_text(is_there ? "a login" : "none", expected ? "a login" : "none", what);
     CHECK(!is_out_of_memory);
     cJSON_Delete(layers);
@@ -109,6 +110,9 @@ static void a_login_the_settings_name_counts(void) {
     expect_settled("{}", "[{\"hasKeyHelper\":true},{\"hasKeyHelper\":false}]", 0, "a helper taken back");
     expect_settled("{}", "[{\"env\":{\"ANTHROPIC_API_KEY\":\"invented\"}}]", 1, "a key in the settings");
     expect_settled("{\"ANTHROPIC_API_KEY\":\"invented\"}", "[{\"env\":{\"ANTHROPIC_API_KEY\":\"\"}}]", 0, "a key they empty");
+    expect_settled("{\"CLAUDE_CODE_OAUTH_TOKEN\":\"invented\"}", "[]", 1, "a login token");
+    expect_settled("{\"CLAUDE_CODE_OAUTH_TOKEN\":\"invented\",\"CLAUDE_CODE_SIMPLE\":\"1\"}", "[]", 0,
+                   "a login token in bare mode");
 }
 
 int main(void) {
