@@ -362,8 +362,7 @@ static int is_word(const char *value, const char *word) {
     return *word == '\0' && is_blank(value);
 }
 
-/** Whether value switches a variable of Claude Code's on. */
-static int is_switched_on(const char *value) {
+int is_switched_on(const char *value) {
     return value != NULL && (is_word(value, "1") || is_word(value, "true") || is_word(value, "yes") || is_word(value, "on"));
 }
 
