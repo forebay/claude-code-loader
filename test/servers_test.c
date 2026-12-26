@@ -18,36 +18,37 @@
 
 #define UNREADABLE "an address that cannot be read"
 #define VARIABLE "an address with a variable in it"
-#define SERVER(name, scope, kind, address, state, sign_in)                                                             \
-    "{\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
-    "\",\"state\":\"" state "\",\"signIn\":" sign_in "}"
-#define SIGN_IN(name) "[\"mcp\",\"login\",\"" name "\"]"
+#define SERVER_SHOWN(id, name, scope, kind, address, state, can_sign_in)                                                             \
+    "{\"id\":\"" id "\",\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
+    "\",\"state\":\"" state "\",\"canSignIn\":" can_sign_in "}"
+#define SERVER(name, scope, kind, address, state, can_sign_in)                                                         \
+    SERVER_SHOWN(name, name, scope, kind, address, state, can_sign_in)
 #define RECORDED                                                                                                       \
-    "[" SERVER("loc", "local", "stdio", "npx", "on", "null") ","                                          \
-        SERVER("proj", "project", "stdio", "program", "waits-for-approval", "null") ","                                \
-        SERVER("remote", "user", "http", UNREADABLE, "on", SIGN_IN("remote")) ","                                      \
-        SERVER("old", "user", "sse", "127.0.0.1:9", "on", SIGN_IN("old")) ","                                          \
-        SERVER("off", "user", "stdio", "true", "disabled", "null") "]"
+    "[" SERVER("loc", "local", "stdio", "npx", "on", "false") ","                                          \
+        SERVER("proj", "project", "stdio", "program", "waits-for-approval", "false") ","                                \
+        SERVER("remote", "user", "http", UNREADABLE, "on", "true") ","                                      \
+        SERVER("old", "user", "sse", "127.0.0.1:9", "on", "true") ","                                          \
+        SERVER("off", "user", "stdio", "true", "disabled", "false") "]"
 #define CHECKED                                                                                                        \
-    "[{\"name\":\"plugin:pear:seeds\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                  \
-    "{\"name\":\"remote\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                           \
-    "{\"name\":\"old\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                              \
-    "{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
-    "{\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null},"                                               \
-    "{\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"}]"
+    "[{\"id\":\"plugin:pear:seeds\",\"name\":\"plugin:pear:seeds\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                  \
+    "{\"id\":\"remote\",\"name\":\"remote\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                           \
+    "{\"id\":\"old\",\"name\":\"old\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                              \
+    "{\"id\":\"off\",\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
+    "{\"id\":\"proj\",\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null},"                                               \
+    "{\"id\":\"loc\",\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"}]"
 #define CHECKED_ON_WINDOWS                                                                                             \
-    "[{\"name\":\"good\",\"state\":\"connected\",\"why\":null},"                                                        \
-    "{\"name\":\"gone\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
-    "{\"name\":\"ends\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
-    "{\"name\":\"signin\",\"state\":\"needs-sign-in\",\"why\":null},"                                                   \
-    "{\"name\":\"closed\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                          \
-    "{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
-    "{\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null}]"
+    "[{\"id\":\"good\",\"name\":\"good\",\"state\":\"connected\",\"why\":null},"                                                        \
+    "{\"id\":\"gone\",\"name\":\"gone\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
+    "{\"id\":\"ends\",\"name\":\"ends\",\"state\":\"failed\",\"why\":\"it ended before it answered\"},"                               \
+    "{\"id\":\"signin\",\"name\":\"signin\",\"state\":\"needs-sign-in\",\"why\":null},"                                                   \
+    "{\"id\":\"closed\",\"name\":\"closed\",\"state\":\"failed\",\"why\":\"nothing answers at its address\"},"                          \
+    "{\"id\":\"off\",\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                          \
+    "{\"id\":\"proj\",\"name\":\"proj\",\"state\":\"waits-for-approval\",\"why\":null}]"
 #define DIAGNOSED                                                                                                      \
-    "[{\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                         \
-    "{\"name\":\"twice\",\"state\":\"waits-for-approval\",\"why\":null},"                                              \
-    "{\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"},"                                   \
-    "{\"name\":\"inwt\",\"state\":\"failed\",\"why\":\"it ended before it answered\"}]"
+    "[{\"id\":\"off\",\"name\":\"off\",\"state\":\"disabled\",\"why\":null},"                                                         \
+    "{\"id\":\"twice\",\"name\":\"twice\",\"state\":\"waits-for-approval\",\"why\":null},"                                              \
+    "{\"id\":\"loc\",\"name\":\"loc\",\"state\":\"failed\",\"why\":\"it did not answer in time\"},"                                   \
+    "{\"id\":\"inwt\",\"name\":\"inwt\",\"state\":\"failed\",\"why\":\"it ended before it answered\"}]"
 
 static void expect_no_key(const cJSON *value, const char *label) {
     char *text = cJSON_PrintUnformatted(value);
@@ -154,19 +155,19 @@ static void the_nearest_server_of_a_name_is_the_one(void) {
     write_text(deep, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
     write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
     expect_servers(&page,
-                   "[" SERVER("twice", "project", "stdio", "here", "waits-for-approval", "null") ","
-                   SERVER("a", "project", "stdio", "b", "waits-for-approval", "null") "]",
+                   "[" SERVER("twice", "project", "stdio", "here", "waits-for-approval", "false") ","
+                   SERVER("a", "project", "stdio", "b", "waits-for-approval", "false") "]",
                    NULL, "one name in three files");
     write_text(page.folder, "settings.json", "{\"disabledMcpjsonServers\":[\"a\"],\"enabledMcpjsonServers\":[\"twice\"]}");
     expect_servers(&page,
-                   "[" SERVER("twice", "project", "stdio", "here", "on", "null") ","
-                   SERVER("a", "project", "stdio", "b", "rejected", "null") "]",
+                   "[" SERVER("twice", "project", "stdio", "here", "on", "false") ","
+                   SERVER("a", "project", "stdio", "b", "rejected", "false") "]",
                    NULL, "answered by the user");
     write_text(page.folder, "settings.json", "{\"enableAllProjectMcpServers\":true}");
     write_text(page.folder, ".mcp.json", "{\"mcpServers\":");
     expect_servers(&page,
-                   "[" SERVER("twice", "project", "stdio", "here", "on", "null") ","
-                   SERVER("a", "user", "stdio", "c", "on", "null") "]",
+                   "[" SERVER("twice", "project", "stdio", "here", "on", "false") ","
+                   SERVER("a", "user", "stdio", "c", "on", "false") "]",
                    ".mcp.json", "a file that is damaged");
     spisor_memory_release(deep);
     close_page(&page);
@@ -204,7 +205,7 @@ static void write_project(const asking_page *page, const char *folder, const cha
     write_projects(page, folder, members, NULL, NULL);
 }
 
-#define ONE_OF_THE_PROJECT(state) "[" SERVER("twice", "project", "stdio", "here", state, "null") "]"
+#define ONE_OF_THE_PROJECT(state) "[" SERVER("twice", "project", "stdio", "here", state, "false") "]"
 
 /** @implNote Seen in Claude Code 2.1.358: it reads the approvals at the root of the repository but on Windows. */
 static void an_approval_counts_where_claude_code_reads_it(void) {
@@ -475,8 +476,8 @@ static void no_state_is_guessed_when_settings_cannot_be_read(void) {
     cJSON *servers = claude_servers(&session, &refusal);
     CHECK(refusal == NULL);
     expect_json(member(servers, "servers"),
-                "[" SERVER("twice", "project", "stdio", "here", "not-known", "null") ","
-                SERVER("a", "user", "stdio", "c", "on", "null") "]", "a damaged settings file");
+                "[" SERVER("twice", "project", "stdio", "here", "not-known", "false") ","
+                SERVER("a", "user", "stdio", "c", "on", "false") "]", "a damaged settings file");
     const char *message = json_text(member(servers, "refusal"), "message");
     CHECK(message != NULL && strstr(message, "settings.local.json") != NULL);
     cJSON_Delete(servers);
@@ -515,12 +516,16 @@ static void what_a_repository_calls_its_servers_hides_nothing(void) {
                "{\"mcpServers\":{\"pe\\u202Ear\":{\"type\":\"ht\\u200Btp\",\"url\":\"https://mcp.example/\"},"
                "\"pe<U+202E>ar\":{\"command\":\"see\\u2800ds\"}}}");
     expect_servers(&page,
-                   "[" SERVER("pe<U+202E>ar", "project", "ht<U+200B>tp", "mcp.example", WAITS, SIGN_IN("pe\xE2\x80\xAE" "ar")) ","
-                   SERVER("pe<U+202E>ar", "project", "stdio", "see<U+2800>ds", WAITS, "null") "]",
+                   "[" SERVER_SHOWN("pe\xE2\x80\xAE" "ar", "pe<U+202E>ar", "project", "ht<U+200B>tp", "mcp.example", WAITS, "true") ","
+                   SERVER("pe<U+202E>ar", "project", "stdio", "see<U+2800>ds", WAITS, "false") "]",
                    NULL, "what is not seen");
-    write_text(page.folder, "mcp-list.out", "Checking\n\npe\xE2\x80\xAE" "ar: https://mcp.example/ - \xE2\x9C\x94 Connected\n");
+    write_text(page.folder, "mcp-list.out", "Checking\n\npe<U+202E>ar: seeds - \xE2\x9C\x98 Failed to connect\n"
+               "pe\xE2\x80\xAE" "ar: https://mcp.example/ - \xE2\x9C\x94 Connected\n");
     claude_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
-    expect_json(answer.value, "[{\"name\":\"pe<U+202E>ar\",\"state\":\"connected\",\"why\":null}]", "the same name in a check");
+    expect_json(answer.value,
+                "[{\"id\":\"pe<U+202E>ar\",\"name\":\"pe<U+202E>ar\",\"state\":\"failed\",\"why\":null},"
+                "{\"id\":\"pe\xE2\x80\xAE" "ar\",\"name\":\"pe<U+202E>ar\",\"state\":\"connected\",\"why\":null}]",
+                "two that are shown alike in a check");
     claude_free_answer(&answer);
     close_page(&page);
 }
@@ -607,8 +612,8 @@ static void a_project_is_found_by_the_letters_it_was_typed_in(void) {
     char *upper = below(page.folder, "ORCHARD");
     write_project(&page, lower, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
     page.place.directory = lower;
-    expect_servers(&page, "[{\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
-                          "\"state\":\"on\",\"signIn\":null}]", NULL, "the folder as it was typed");
+    expect_servers(&page, "[{\"id\":\"twice\",\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
+                          "\"state\":\"on\",\"canSignIn\":false}]", NULL, "the folder as it was typed");
     if (IS_WINDOWS) {
         page.place.directory = upper;
         expect_servers(&page, "[]", NULL, "the folder in other letters");
@@ -628,8 +633,8 @@ static void a_folder_behind_a_link_is_the_one_it_leads_to(void) {
     write_project(&page, deep, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
     if (create_folder_link_or_skip(link, project)) {
         page.place.directory = behind;
-        expect_servers(&page, "[{\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
-                              "\"state\":\"on\",\"signIn\":null}]", NULL, "a folder behind a link");
+        expect_servers(&page, "[{\"id\":\"twice\",\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
+                              "\"state\":\"on\",\"canSignIn\":false}]", NULL, "a folder behind a link");
     }
     spisor_memory_release(behind);
     spisor_memory_release(link);
@@ -725,9 +730,9 @@ static void a_check_says_how_each_is_and_no_key(void) {
                "Checking\n\na: secret - - Not checked (x)\nb: c - \xE2\x9C\x94 Connected\nc: secret - ? New secret\n");
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value,
-                "[{\"name\":\"a\",\"state\":\"not-checked\",\"why\":null},"
-                "{\"name\":\"b\",\"state\":\"connected\",\"why\":null},"
-                "{\"name\":\"c\",\"state\":null,\"why\":null}]",
+                "[{\"id\":\"a\",\"name\":\"a\",\"state\":\"not-checked\",\"why\":null},"
+                "{\"id\":\"b\",\"name\":\"b\",\"state\":\"connected\",\"why\":null},"
+                "{\"id\":\"c\",\"name\":\"c\",\"state\":null,\"why\":null}]",
                 "others");
     claude_free_answer(&answer);
     write_text(page.folder, "mcp-list.out", "No MCP servers configured. Use `claude mcp add` to add a server.\n");

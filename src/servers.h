@@ -6,19 +6,19 @@
 
 /**
  * The MCP servers the user added for a session as `session` starts it, read from Claude Code's files without starting any:
- * {servers, unreadable, refusal}. `servers` is an array of {name, scope, kind, address, state, signIn}. `scope` is `local`,
- * `project` or `user`; of one name only the server Claude Code takes is there. `kind` is `stdio`, `http`, `sse` or what
- * else its type says. `state` is `on`, `disabled`, `rejected`, `waits-for-approval` or `not-known`. `signIn` holds the
- * words after `claude` that sign in to it, null for one that runs on this computer. `unreadable` names each file of servers
- * that is there and cannot be read as JSON.
+ * {servers, unreadable, refusal}. `servers` is an array of {id, name, scope, kind, address, state, canSignIn}. `scope` is
+ * `local`, `project` or `user`; of one name only the server Claude Code takes is there. `kind` is `stdio`, `http`, `sse` or
+ * what else its type says. `state` is `on`, `disabled`, `rejected`, `waits-for-approval` or `not-known`. `canSignIn` is
+ * whether `claude mcp login` with its `id` can sign in to it, which it cannot for one that runs on this computer.
+ * `unreadable` names each file of servers that is there and cannot be read as JSON.
  *
  * Arguments, variables and headers hold keys, and so does the address of many a server, so none of them is in it:
  * `address` is the host of an address without the path, or says that it has a variable in it or cannot be read, and of a
  * command the name of its program and nothing of an argument, empty when it is not sure where that ends. The servers of
  * plugins and of the user's account are in no file, so only a check names them.
  *
- * What cannot be seen in `name`, `kind` and `address` stands there as its number (visible_text.h), so only `signIn` names a
- * server to Claude Code.
+ * `id` is the name as the file has it, by which a server is approved and found in the answer of a check. What cannot be seen
+ * in `name`, `kind` and `address` stands there as its number (visible_text.h), so two servers may be shown by one `name`.
  *
  * An approval in the user's settings, in `--settings` or in what an organization manages counts for every project, one in the
  * project's `settings.json` once the user trusts the folder the project is filed under (checkout.h), and one in its
@@ -33,11 +33,11 @@
 cJSON *claude_servers(const claude_session *session, cJSON **refusal);
 
 /**
- * Has Claude Code start and reach each server, for an array of {name, state, why}, its plugins' and account's too.
+ * Has Claude Code start and reach each server, for an array of {id, name, state, why}, its plugins' and account's too.
  * `state` is `connected`, `needs-sign-in`, `failed`, `disabled`, `rejected`, `blocked`, `waits-for-approval` or
  * `not-checked`, null for one this loader does not know. `why` says in words what a failed one failed at, null when this
- * loader does not know it. `name` is as in claude_servers. What Claude Code says of a server holds its keys, so none of its
- * words is handed on.
+ * loader does not know it. `id` and `name` are as in claude_servers. What Claude Code says of a server holds its keys, so
+ * none of its words is handed on.
  */
 extern const claude_question CLAUDE_SERVER_CHECK;
 
