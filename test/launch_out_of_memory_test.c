@@ -3,8 +3,11 @@
 
 #include "allocation_failure.h"
 #include "check.h"
+#include "current_folder.h"
 #include "environment/environment.h"
 #include "environment/settings_layers.h"
+#include "launch_providers.h"
+#include "launch_settings.h"
 #include "model_choices.h"
 #include "model_words.h"
 #include "spisor/file.h"
@@ -36,6 +39,7 @@
     "{\"tierSourceProvider\":\"p\",\"tierOrder\":[\"opus\",\"sonnet\"],\"tierFallback\":[\"opus\"],"                        \
     "\"tierRegex\":\"^claude-([a-z]+)-\\\\d\",\"nativeModelPattern\":\"^claude-\",\"modelMap\":" MAP_WITH("") "}"
 #define DOOR "http://127.0.0.1:40001"
+#define DOOR_MANIFEST ROOT "/door/plugin.json"
 #define MOST_FAILURES 5
 
 static const char *const ARGUMENTS[] = {"--setting-sources", "user,project,local", "--settings=extra.json", "--",
@@ -53,6 +57,10 @@ static cJSON *stored_routing;
 static runtime_config_definition config;
 static runtime_config_plugin plugin = SPISOR_INIT(runtime_config_plugin);
 static model_place place;
+static cJSON *chosen_text;
+static runtime_settings_definition settings_service;
+static runtime_config_definition door_config;
+static settings_sources sources;
 
 static void write_text(const char *path, const char *text) {
     char folder[512];
@@ -158,6 +166,80 @@ static spisor_status note_nothing(void *context, const runtime_config_plugin *as
     return SPISOR_NONE;
 }
 
+static spisor_status note_a_loss(void *context, const runtime_config_plugin *asked, const runtime_config_get_argument *argument,
+                                 runtime_config_note_answer *answer, spisor_refusal *refusal) {
+    (void)context, (void)asked, (void)argument, (void)refusal;
+    answer->note = "it is lost";
+    return SPISOR_OK;
+}
+
+static void keep_note(void *context, runtime_config_note_answer *answer) {
+    (void)context, (void)answer;
+}
+
+/** Any text for the front door's settings. */
+static spisor_status get_text(void *context, const runtime_config_plugin *asked, const runtime_config_get_argument *argument,
+                              spisor_value_tree *value, spisor_refusal *refusal) {
+    (void)context, (void)asked, (void)argument, (void)refusal;
+    return spisor_value_of_json(chosen_text, value);
+}
+
+static spisor_status get_all(void *context, const runtime_settings_scope *scope, spisor_value_tree *values, spisor_refusal *refusal) {
+    (void)context, (void)scope, (void)refusal;
+    return spisor_value_of_json(stored_routing, values);
+}
+
+static int read_settings_from(const char *manifest, cJSON **refusal) {
+    launch_settings read;
+    int is_read = launch_settings_read(&sources, manifest, &read, refusal);
+    launch_settings_end(&read);
+    return is_read;
+}
+
+static int read_launch_settings(cJSON **refusal) {
+    return read_settings_from(DOOR_MANIFEST, refusal);
+}
+
+static int refuse_a_manifest(cJSON **refusal) {
+    CHECK(!read_settings_from(ROOT "/nowhere.json", refusal));
+    int is_refused = is_answered(*refusal);
+    *refusal = NULL;
+    return is_refused;
+}
+
+static int find_folder(cJSON **refusal) {
+    char *folder = current_folder(refusal);
+    int is_there = folder != NULL;
+    spisor_memory_release(folder);
+    return is_there;
+}
+
+int layers_look(session_layers *looked_at, const char *capability, layers_offers *offers) {
+    static layers_offer OFFERS[] = {{"one", LAYERS_AWAITED}, {"two", LAYERS_AWAITED}, {"three", LAYERS_NOT_INSTALLED},
+                                    {"four", LAYERS_INSTALLED_SINCE}, {"five", LAYERS_SERVES}};
+    (void)looked_at, (void)capability;
+    *offers = (layers_offers){OFFERS, sizeof OFFERS / sizeof *OFFERS};
+    return 1;
+}
+
+void layers_free_offers(layers_offers *offers) {
+    (void)offers;
+}
+
+static int look_at_providers(cJSON **refusal) {
+    launch_providers looked;
+    (void)refusal;
+    int is_known = launch_providers_look(NULL, &looked);
+    if (is_known) {
+        check_text(looked.now.awaited, "one, two", "awaited");
+        check_text(looked.now.not_installed, "three", "not installed");
+        check_text(looked.now.installed_since, "four", "installed since");
+        CHECK(looked.now.is_any_enabled && looked.now.is_any_ready);
+    }
+    launch_providers_end(&looked);
+    return is_known;
+}
+
 static void expect_whole_map(void) {
     const cJSON *stored = member(stored_routing, "modelMap");
     cJSON *before = cJSON_Parse(MAP_WITH(""));
@@ -248,7 +330,11 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"answer", say_answer, NULL},
                                        {"gone", say_gone, NULL},
                                        {"change said", say_change, NULL},
-                                       {"offer", say_offer, NULL}};
+                                       {"offer", say_offer, NULL},
+                                       {"settings", read_launch_settings, NULL},
+                                       {"no manifest", refuse_a_manifest, NULL},
+                                       {"folder", find_folder, NULL},
+                                       {"providers", look_at_providers, NULL}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         int failures = check_failures;
         uint64_t attempt = 1;
@@ -281,6 +367,20 @@ static void open_models(void) {
     place = (model_place){forebay_routing_definition_of(), &config, &plugin, providers, 1};
     chosen = cJSON_Parse(BIG);
     seen = cJSON_CreateArray();
+}
+
+static void open_settings(void) {
+    static char home[] = USER "/.claude";
+    static char portable[] = ROOT "/portable";
+    write_text(DOOR_MANIFEST, "{\"config\":{\"defaults\":{\"upstream\":\"u\"}},\"access\":[{\"kind\":\"network\"}]}");
+    settings_service = *(const runtime_settings_definition *)runtime_settings_definition_of();
+    settings_service.all = get_all;
+    door_config = config;
+    door_config.get = get_text;
+    door_config.note = note_a_loss;
+    door_config.release_note_answer = keep_note;
+    chosen_text = cJSON_CreateString("a text");
+    sources = (settings_sources){&settings_service, &door_config, home, portable};
 }
 
 #if defined(_WIN32)
@@ -323,6 +423,7 @@ int main(void) {
     open_session();
     open_registry();
     open_models();
+    open_settings();
     store_map();
     layers = claude_settings_layers(&session, &refusal);
     choices = model_choices(&place, &refusal);
@@ -338,6 +439,7 @@ int main(void) {
     cJSON_Delete(providers);
     cJSON_Delete(variables);
     cJSON_Delete(stored_routing);
+    cJSON_Delete(chosen_text);
     close_registry();
     return check_summary("launch_out_of_memory_test");
 }
