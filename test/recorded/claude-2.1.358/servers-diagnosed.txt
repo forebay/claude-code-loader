@@ -1,0 +1,15 @@
+Checking MCP server health…
+
+off: true - ⊘ Disabled for this project (re-enable via /mcp)
+twice: deep-one - ⏸ Pending approval (run `claude` here and approve when asked)
+loc: npx -y some-package --api-key=secret-argument - ✘ Failed to connect — MCP server "loc" connection timed out after 30000ms
+inwt: true - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://code.claude.com/docs/en/mcp
+
+[Conflicting scopes]
+├ Server "loc" is defined in multiple scopes with different endpoints: project (p), local (npx -y some-package --api-key=secret-argument). OAuth tokens are stored per endpoint, so authenticating in one context will not carry over.
+└ Keep the correct endpoint and remove the others: `claude mcp remove loc -s project` or `claude mcp remove loc -s local`
+

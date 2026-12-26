@@ -27,6 +27,9 @@ int add_new_item(cJSON *object, const char *name, cJSON *item);
 /** As add_new_item, to the end of list. */
 int add_list_item(cJSON *list, cJSON *item);
 
+/** Adds text to object under `name`, null for NULL; 0 when memory runs out. */
+int add_known_text(cJSON *object, const char *name, const char *text);
+
 /** Adds a copy of what `from` holds under `name` to `to` as `as`, null when it is not a text; 0 when memory runs out. */
 int add_text_or_null(cJSON *to, const char *as, const cJSON *from, const char *name);
 
