@@ -1,6 +1,7 @@
 #include "environment/environment.h"
 
 #include "claude.h"
+#include "cli/refusal.h"
 #include "environment/awaited.h"
 #include "environment/emptied_token.h"
 #include "environment/listing.h"
@@ -13,9 +14,13 @@
 #include "environment/users_address.h"
 #include "environment/variables.h"
 #include "environment/warnings.h"
+#include "front_door.h"
+#include "text.h"
 
 #define LISTING_DEADLINE_MILLISECONDS 10000
 #define LEARNING_DEADLINE_MILLISECONDS 3000
+#define UNREAD_CONSEQUENCE                                                                                            \
+    ", and " CLAUDE_LABEL " may still find an address in it and go past " FRONT_DOOR_PLUGIN ", so nothing was started"
 
 static int is_anything_mapped(const mapped_models *mapped) {
     return cJSON_GetArraySize(mapped->ids) > 0 || cJSON_GetArraySize(mapped->own_login) > 0;
@@ -117,6 +122,18 @@ static cJSON *with_front_door(const claude_session *session, const cJSON *layers
     return environment;
 }
 
+/** The settings of session; NULL as claude_settings_layers, with *refusal saying what it means for the start. */
+static cJSON *layers_to_start_with(const claude_session *session, cJSON **refusal) {
+    cJSON *layers = claude_settings_layers(session, refusal);
+    if (layers == NULL && *refusal != NULL) {
+        const char *message[] = {json_text(*refusal, "message"), UNREAD_CONSEQUENCE};
+        cJSON *whole = cli_refusal(message, sizeof message / sizeof *message, json_text(*refusal, "fix"));
+        cJSON_Delete(*refusal);
+        *refusal = whole;
+    }
+    return layers;
+}
+
 cJSON *claude_environment(const claude_session *session, claude_models *models, cJSON **refusal) {
     *refusal = NULL;
     *models = (claude_models){{NULL, NULL, NULL}, known_sizes(session->cache, session->loader_id), cJSON_CreateArray(), 1, 0, 0};
@@ -128,7 +145,7 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
         *refusal = no_front_door_refusal(session);
         return NULL;
     }
-    cJSON *layers = claude_settings_layers(session, refusal);
+    cJSON *layers = layers_to_start_with(session, refusal);
     int may_start = layers != NULL && is_address_left_to_us(session, layers, refusal) &&
                     is_service_left_to_us(session, layers, refusal) && is_proxy_passed_by(session, layers, refusal);
     cJSON *environment = may_start ? with_front_door(session, layers, models, refusal) : NULL;

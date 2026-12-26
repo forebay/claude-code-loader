@@ -143,7 +143,8 @@ static void expect_gateway(const launch *given, const char *name) {
     expect(given, message, fix, name);
 }
 
-#define UNSURE " cannot be read, and Claude Code may still find an address in it and go past claude-code-proxy, so nothing was started"
+#define PAST ", and Claude Code may still find an address in it and go past claude-code-proxy, so nothing was started"
+#define UNSURE " cannot be read" PAST
 
 /** Expects the launch to be refused for what is called name, which is no JSON. */
 static void expect_invalid(const launch *given, const char *name) {
@@ -162,7 +163,7 @@ static void expect_managed_address(const launch *given, const char *label) {
 
 static void expect_managed_invalid(const launch *given, const char *name) {
     char message[1024];
-    snprintf(message, sizeof message, "Your organization manages Claude Code here, and %s is not valid JSON, so cc cannot be used here",
+    snprintf(message, sizeof message, "Your organization manages Claude Code here, and %s is not valid JSON" PAST,
              name);
     expect(given, message, ASK, name);
 }
@@ -613,8 +614,8 @@ static void a_policy_in_the_registry_counts_as_the_documentation_says(void) {
     DWORD number = 1;
     CHECK(RegSetKeyValueW(root, L"SOFTWARE\\Policies\\ClaudeCode", L"Settings", REG_DWORD, &number, sizeof number) == ERROR_SUCCESS);
     expect(&(launch){.machine_key = key},
-           "Your organization manages Claude Code here, and the value Settings of HKLM\\SOFTWARE\\Policies\\ClaudeCode cannot be read, "
-           "so cc cannot be used here", "start Claude Code with `claude`, or " ASK, "a number");
+           "Your organization manages Claude Code here, and the value Settings of HKLM\\SOFTWARE\\Policies\\ClaudeCode" UNSURE,
+           ASK, "a number");
     expect_started(&(launch){.user_key = key}, "a number of the user's");
     the_registry_of_the_user_counts_where_nothing_else_is_managed(&key);
     a_key_helper_comes_from_the_highest_that_manages_anything(&key);

@@ -31,7 +31,6 @@
 #define PROJECT ROOT "/project"
 #define DOOR "http://127.0.0.1:40001"
 #define UPSTREAM "https://models.example/v1"
-#define UNSURE "Claude Code may still find an address in it and go past claude-code-proxy, so nothing was started"
 #define REPAIR "it is not valid JSON; Claude Code's own start message or a JSON checker shows the place"
 #define SHOWN_UPSTREAM "https://models.example:443 and a path"
 #define SETTINGS_WITH(address) "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" address "\"}}"
@@ -203,7 +202,7 @@ static void expect_left(const char *path, const char *text) {
 }
 
 static void expect_unreadable(const char *path, const char *text) {
-    expect_of_file(path, text, strlen(text), " cannot be read, and " UNSURE, REPAIR);
+    expect_of_file(path, text, strlen(text), " cannot be read", REPAIR);
 }
 
 /** Claude Code sets the `env` of its settings over what it is started with, a project's too. */
