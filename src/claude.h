@@ -5,6 +5,8 @@
 
 #define CLAUDE_LABEL "Claude Code"
 #define CLAUDE_BINARY "claude"
+/** Below it `claude auth status`, which a page asks by itself, could sign the user out or hold the next session up. */
+#define CLAUDE_LOWEST_VERSION "2.1.325"
 
 #define CLAUDE_HOME_OVERRIDE_VARIABLE "HUB_CLAUDE_DIR"
 #define CLAUDE_HOME_VARIABLE "CLAUDE_CONFIG_DIR"
