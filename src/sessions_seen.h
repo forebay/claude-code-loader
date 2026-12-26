@@ -1,0 +1,24 @@
+#ifndef SESSIONS_SEEN_H
+#define SESSIONS_SEEN_H
+
+#include <stdint.h>
+
+#include "cJSON.h"
+
+/** @file Our own record of the sessions Claude Code started, the newest 200, in one file of the folder it is given. */
+
+/**
+ * The sessions recorded in folder, an array of {id, folder, seenAt, model, title}, the last started first. `seenAt` is
+ * in milliseconds since 1970, `model` and `title` are null when Claude Code never told them, and it tells a title only
+ * when the user gave one. Empty for no record and for a damaged one; NULL when it cannot be read or memory runs out.
+ */
+cJSON *sessions_seen(const char *folder);
+
+/**
+ * Puts the session `told`, what Claude Code hands a hook of a session's start, first in the record in folder, as seen
+ * at `seen_at`. A damaged record is begun anew. When another process holds the record for more than a fifth of a second,
+ * or it cannot be written, it stays as it is: Claude Code waits for this. Nothing else Claude Code tells is kept.
+ */
+void see_session(const char *folder, const cJSON *told, int64_t seen_at);
+
+#endif

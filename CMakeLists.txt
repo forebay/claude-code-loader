@@ -43,6 +43,8 @@ add_library(claude_objects OBJECT
     src/environment/window.c
     src/find_claude.c
     src/folder_names.c
+    src/hook.c
+    src/hook_input.c
     src/login.c
     src/model_answers.c
     src/model_choices.c
@@ -54,6 +56,7 @@ add_library(claude_objects OBJECT
     src/said.c
     src/service_refusal.c
     src/sessions.c
+    src/sessions_seen.c
     src/settings_file.c
     src/settled_changes.c
     src/text.c
