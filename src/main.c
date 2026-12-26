@@ -6,6 +6,7 @@
 #include "hook_events.h"
 #include "program/program.h"
 #include "register.h"
+#include "spisor/json_allocation.h"
 
 #if defined(_WIN32)
 #include <wchar.h>
@@ -43,6 +44,7 @@ static int run(int count, char **arguments) {
 #if defined(_WIN32)
 
 int wmain(int count, wchar_t **wide) {
+    spisor_json_use_library_allocator();
     char **arguments = cli_utf8_arguments(count, wide);
     int code = arguments == NULL ? CLI_EXIT_MISUSED : run(count, arguments);
     cli_free_arguments(arguments, count);
@@ -52,6 +54,7 @@ int wmain(int count, wchar_t **wide) {
 #else
 
 int main(int count, char **arguments) {
+    spisor_json_use_library_allocator();
     return run(count, arguments);
 }
 
