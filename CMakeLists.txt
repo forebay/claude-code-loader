@@ -20,6 +20,7 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
     src/address_text.c
+    src/application.c
     src/ask.c
     src/auto_mode.c
     src/checkout.c
