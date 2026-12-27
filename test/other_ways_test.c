@@ -157,6 +157,10 @@ static void the_front_door_is_reached_without_the_users_proxy(void) {
     if (!IS_WINDOWS) {
         expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"b.example\"}", "NO_PROXY", "a.example,127.0.0.1");
         expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"b.example\"}", "no_proxy", "b.example,127.0.0.1");
+        expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"\"}", "NO_PROXY", "a.example,127.0.0.1");
+        expect_exceptions("{\"NO_PROXY\": \"a.example\", \"no_proxy\": \"\"}", "no_proxy", "a.example,127.0.0.1");
+        expect_exceptions("{\"NO_PROXY\": \"\", \"no_proxy\": \"b.example\"}", "NO_PROXY", "b.example,127.0.0.1");
+        expect_exceptions("{\"NO_PROXY\": \"\", \"no_proxy\": \"b.example\"}", "no_proxy", "b.example,127.0.0.1");
     }
 }
 
