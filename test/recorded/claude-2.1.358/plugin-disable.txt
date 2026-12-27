@@ -1,0 +1,1 @@
+{"command":"disable","outcome":"ok","plugin":"plum@orchard","pluginId":"plum@orchard","scope":"user","message":"Successfully disabled plugin: plum (scope: user)"}

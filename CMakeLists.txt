@@ -22,7 +22,11 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
     src/address_text.c
+    src/application.c
+    src/ask.c
+    src/auto_mode.c
     src/background_jobs.c
+    src/checkout.c
     src/claude.c
     src/entry.c
     src/environment/address.c
@@ -43,6 +47,7 @@ add_library(claude_objects OBJECT
     src/environment/own_proxy.c
     src/environment/sandbox_paths.c
     src/environment/session_settings.c
+    src/environment/own_environment.c
     src/environment/settings_files.c
     src/environment/settings_rules.c
     src/environment/settled_start.c
@@ -62,24 +67,48 @@ add_library(claude_objects OBJECT
     src/fitting_lines.c
     src/folder_names.c
     src/session_file.c
+    src/hook.c
+    src/hook_input.c
+    src/hook_limit.c
+    src/login.c
     src/model_answers.c
     src/model_choices.c
     src/model_words.c
+    src/now.c
     src/own_login.c
+    src/path_in.c
+    src/plugins.c
+    src/real_folder.c
     src/register.c
+    src/said.c
+    src/server_address.c
+    src/server_check.c
+    src/server_sign_in.c
+    src/servers.c
     src/service_refusal.c
+    src/sessions.c
+    src/sessions_seen.c
+    src/settings_edit.c
     src/settings_file.c
     src/settled_changes.c
+    src/settled_login.c
+    src/start_settings.c
+    src/stoppable_fetch.c
     src/temporary_folder.c
     src/woken_session.c
-    src/stoppable_fetch.c
-    src/text.c)
+    src/text.c
+    src/told_at_launch.c
+    src/version.c
+    src/visible_text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
-# What spisor_program holds of runtime and no public header offers yet: its threads, its random source, the removal of a file.
-set_property(SOURCE src/stoppable_fetch.c src/session_file.c APPEND PROPERTY
+# The threads, the random source, the removal of a file and the JSON editor of runtime, and the reader of this process's
+# environment, which spisor_program holds and no public header offers yet.
+set_property(SOURCE src/ask.c src/hook_limit.c src/session_file.c src/start_settings.c
+    src/stoppable_fetch.c APPEND PROPERTY
     INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
+set_property(SOURCE src/hook.c APPEND PROPERTY INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/src)
 
 # What starts Claude Code, apart from the two files a test puts a stand-in for: what forms the layers, and where an
 # organization keeps its settings.
@@ -88,14 +117,13 @@ add_library(claude_start_objects OBJECT
     src/launch.c
     src/launch_providers.c
     src/launch_settings.c
-    src/main.c
     src/open.c
     src/run_claude.c
     src/settings_sources.c)
 target_link_libraries(claude_start_objects PUBLIC claude_objects)
 spisor_strict_warnings(claude_start_objects)
 
-add_executable(claude-code-loader src/layers.c src/managed_here.c)
+add_executable(claude-code-loader src/main.c src/layers.c src/managed_here.c)
 target_link_libraries(claude-code-loader PRIVATE claude_start_objects claude_objects spisor_allocator)
 spisor_strict_warnings(claude-code-loader)
 
