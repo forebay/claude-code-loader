@@ -4,18 +4,17 @@
 #include "cli/refusal.h"
 #include "environment/awaited.h"
 #include "environment/carried_settings.h"
-#include "environment/emptied_token.h"
 #include "environment/inner_claude.h"
 #include "environment/lines.h"
 #include "environment/listing.h"
 #include "environment/no_front_door.h"
-#include "environment/other_service.h"
 #include "environment/own_header.h"
 #include "environment/own_proxy.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
 #include "environment/settings_layers.h"
-#include "environment/users_address.h"
+#include "environment/settled_start.h"
+#include "environment/uncounted_settings.h"
 #include "environment/variables.h"
 #include "environment/warnings.h"
 #include "front_door.h"
@@ -129,35 +128,36 @@ static int decide_host(cJSON *environment, const cJSON *settled, int is_placehol
            spisor_program_set_variable(environment, CLAUDE_HOST_VARIABLE, "");
 }
 
-/** Tells the user what Claude Code no longer takes from their settings then; 0 when memory runs out. */
-static int warn_of_untaken(const cJSON *layers, cJSON *lines) {
-    const cJSON *layer = layer_with_untaken_proxy(layers);
-    const char *line[] = {json_text(layer, "name"), " names a proxy, which " CLAUDE_LABEL " does not take from a project in this "
-                          "session; to go through it, set it in your environment or in your own settings"};
-    return (layer == NULL || add_line(lines, line, sizeof line / sizeof *line)) && warn_of_inner_claude(layers, lines);
+/** Tells the user what of layers does not count, and which of their hooks finds no login; 0 when memory runs out. */
+static int tell_of_settings(const claude_session *session, const cJSON *layers, const settled_start *start, cJSON *lines) {
+    cJSON *uncounted = uncounted_by(start, session->environment, layers);
+    int is_told = tell_uncounted(uncounted, lines) && (!start->is_placeholder || warn_of_inner_claude(layers, lines));
+    cJSON_Delete(uncounted);
+    return is_told;
+}
+
+/** The environment of start with the map's models handed over it; NULL when memory runs out. */
+static cJSON *with_models(const claude_session *session, const cJSON *layers, const settled_start *start, claude_models *models) {
+    cJSON *handed = cJSON_CreateObject();
+    int is_handed = handed != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
+    cJSON *environment = is_handed ? environment_with(start->through, handed) : NULL;
+    cJSON_Delete(handed);
+    if (environment != NULL && !(carry_settings(environment, layers, start->is_placeholder) &&
+                                 decide_host(environment, start->variables, start->is_placeholder) &&
+                                 tell_of_settings(session, layers, start, models->lines))) {
+        cJSON_Delete(environment);
+        return NULL;
+    }
+    return environment;
 }
 
 /** The user's environment with the front door and the map's models handed over it; NULL as claude_environment. */
 static cJSON *with_front_door(const claude_session *session, const cJSON *layers, claude_models *models, cJSON **refusal) {
-    cJSON *variables = environment_with_logins_of(session->environment, layers);
-    models->is_bare = is_bare_mode(session, variables);
-    settled_logins logins = {variables, has_key_helper(layers, models->is_bare), models->is_bare};
-    cJSON *handed = cJSON_CreateObject();
-    int is_handed = handed != NULL && variables != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
-    cJSON *through = is_handed ? environment_through(session->environment, &logins, &session->door, session->is_on_mac, refusal)
-                               : NULL;
-    int is_placeholder = through != NULL && is_handed_placeholder(through, &session->door);
-    int may_start = through != NULL && is_token_or_login_left(layers, is_placeholder, models->is_bare, models->lines, refusal) &&
-                    (is_placeholder || is_header_left_to_us(layers, refusal));
-    cJSON *environment = may_start ? environment_with(through, handed) : NULL;
-    if (environment != NULL && !(carry_settings(environment, layers, is_placeholder) && decide_host(environment, variables, is_placeholder) &&
-                                 (!is_placeholder || warn_of_untaken(layers, models->lines)))) {
-        cJSON_Delete(environment);
-        environment = NULL;
-    }
-    cJSON_Delete(through);
-    cJSON_Delete(handed);
-    cJSON_Delete(variables);
+    settled_start start;
+    int may_start = settled_start_init(&start, session, layers, models->lines, refusal);
+    models->is_bare = start.is_bare;
+    cJSON *environment = may_start ? with_models(session, layers, &start, models) : NULL;
+    settled_start_end(&start);
     return environment;
 }
 
@@ -185,9 +185,7 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
         return NULL;
     }
     cJSON *layers = layers_to_start_with(session, refusal);
-    int may_start = layers != NULL && is_address_left_to_us(session, layers, refusal) &&
-                    is_service_left_to_us(session, layers, refusal) && is_proxy_passed_by(session, layers, refusal);
-    cJSON *environment = may_start ? with_front_door(session, layers, models, refusal) : NULL;
+    cJSON *environment = layers == NULL ? NULL : with_front_door(session, layers, models, refusal);
     models->given_settings = take_given_settings(layers);
     cJSON_Delete(layers);
     if (environment != NULL && !(pass_proxy_by(environment) && tell_upstream(environment, session->upstream) &&

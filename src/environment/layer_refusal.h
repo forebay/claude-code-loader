@@ -23,6 +23,9 @@ int may_outrank_ours(const cJSON *layer);
 /** cli_refusal with a fix of fix_count parts as well; NULL when memory runs out. */
 cJSON *refusal_with_fix(const char *const *message, size_t count, const char *const *fix, size_t fix_count);
 
+/** cli_refusal of what an organization sets, which `isManaged` tells apart, as the user can change none of it. */
+cJSON *managed_refusal(const char *const *message, size_t count, const char *fix);
+
 /** The refusal of layer, which sets the variable of found, in the words for whose it is; NULL when memory runs out. */
 cJSON *detour_refusal(const cJSON *layer, const detour *found);
 

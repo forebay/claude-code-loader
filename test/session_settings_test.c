@@ -242,7 +242,7 @@ static void what_claude_code_no_longer_takes_from_its_settings_is_carried(void) 
         expect_variable(&(launch){.variables = project}, CARRIED[index], is_proxy ? "of-the-user" : "of-the-settings", "of the project");
         outcome came = start(&(launch){0});
         const char *line = cJSON_GetStringValue(cJSON_GetArrayItem(came.lines, 0));
-        CHECK(is_proxy ? line != NULL && strstr(line, " names a proxy, which Claude Code does not take from a project") != NULL : line == NULL);
+        CHECK(is_proxy ? line != NULL && strstr(line, " does not count in cc, what holds instead: no proxy") != NULL : line == NULL);
         forget(&came);
         (void)remove(PROJECT "/.claude/settings.json");
     }
