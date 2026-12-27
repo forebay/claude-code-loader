@@ -69,7 +69,7 @@ add_library(claude_objects OBJECT
     src/hook.c
     src/hook_input.c
     src/hook_limit.c
-    src/limits.c
+    src/usage_limits.c
     src/login.c
     src/model_answers.c
     src/model_choices.c
