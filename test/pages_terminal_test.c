@@ -40,6 +40,8 @@ typedef struct shown_scene {
 
 #define CHOSEN MAP("\"opus\": [" ONE ", " LOGIN "], \"sonnet\": [" LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]")
 
+#define OPUS_ALONE MAP("\"opus\": [" ONE ", " LOGIN "]")
+
 static const shown_scene SCENES[] = {
     {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}", TODAY, THREE_OPEN, SOME_PLUGINS},
     {"sessions", SESSIONS_PAGE, CHOSEN, 1, 1, "{}", TODAY, THREE_OPEN, SOME_PLUGINS},
@@ -49,6 +51,7 @@ static const shown_scene SCENES[] = {
     {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL, NULL, NULL},
     {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n", NULL, NULL},
     {"servers", SERVERS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
+    {"auto-mode", AUTO_MODE_PAGE, OPUS_ALONE, 1, 1, "{}", TODAY, NULL, NULL},
     {"plugins", CLAUDE_PLUGINS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, SOME_PLUGINS},
 };
 
@@ -255,6 +258,33 @@ static void servers_are_shown_and_checked(int columns) {
     finish_with(&terminal, "starts nothing");
 }
 
+static void auto_mode_is_shown_and_sonnet_given_to_the_login(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "auto-mode");
+    terminal_wait_for(&terminal, "Git Destructive");
+    keep_screen(&terminal, "auto-mode");
+    for (int row = 0; row < 3; row++) {
+        terminal_press(&terminal, DOWN);
+    }
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "A force-push");
+    keep_screen(&terminal, "auto-mode-rule");
+    terminal_press(&terminal, ESCAPE);
+    for (int row = 0; row < 3; row++) {
+        terminal_press(&terminal, UP);
+    }
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Yes, give it");
+    keep_screen(&terminal, "auto-mode-give");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "your Claude login");
+    terminal_wait_for(&terminal, "Git Destructive");
+    CHECK(!terminal_shows(&terminal, "Give Sonnet"));
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
 static void a_first_start_and_a_refused_one_are_told(int columns) {
     static const struct {
         const char *name;
@@ -299,6 +329,7 @@ int main(int count, char **arguments) {
         the_sessions_are_shown_and_a_waiting_one_is_pointed_at(WIDTHS[index]);
         plugins_are_shown_searched_and_added(WIDTHS[index]);
         servers_are_shown_and_checked(WIDTHS[index]);
+        auto_mode_is_shown_and_sonnet_given_to_the_login(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
         claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);

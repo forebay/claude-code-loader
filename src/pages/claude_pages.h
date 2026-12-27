@@ -18,6 +18,7 @@
 #define SESSIONS_PAGE "sessions"
 #define CLAUDE_PLUGINS_PAGE "plugins"
 #define SERVERS_PAGE "servers"
+#define AUTO_MODE_PAGE "auto-mode"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 

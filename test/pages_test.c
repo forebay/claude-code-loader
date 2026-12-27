@@ -165,10 +165,11 @@ static void home_tells_what_the_files_know(void) {
                "row Sessions | none open\n"
                "row Plugins | 0 on\n"
                "row Servers | none added\n"
+               "row Auto mode | asks Stone One\n"
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmspviogr", "the keys of the page");
+    check_text(opened.keys, "cmspvaiogr", "the keys of the page");
     end_book();
 }
 
@@ -227,7 +228,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "mspviogr", "no key continues");
+    check_text(opened.keys, "mspvaiogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -997,6 +998,119 @@ static void home_tells_how_many_servers_wait(void) {
     end_book();
 }
 
+/* Auto mode. */
+
+#define AUTO_PAGE "auto-mode"
+#define ONE_STORED "{\"provider\":\"Plum\",\"model\":\"one\",\"name\":\"Stone One\"}"
+#define TWO_STORED "{\"provider\":\"Plum\",\"model\":\"two\",\"name\":\"Stone Two\"}"
+#define LOGIN_STORED "{\"ownLogin\":true}"
+#define TO_ANTHROPIC "Parts of the conversation then go to Anthropic. If you do not, Claude Code may ask you each time instead."
+
+static void open_auto_page(const char *stored) {
+    lay_out(stored);
+    sign_in(&opened.scene);
+    open_at(AUTO_PAGE);
+    while (strstr(opened.book.sheet, "asking") != NULL) {
+        book_wait(&opened.book);
+    }
+}
+
+static void auto_mode_tells_whom_it_asks_and_its_rules(void) {
+    open_auto_page(MAP("\"opus\": [" ONE "]"));
+    book_expect(&opened.book, "title Auto mode | asked ");
+    book_expect(&opened.book, "text Before Claude Code does something by itself, it has a model check it.\n"
+                              "told Asked | Stone One | answers for Sonnet\n"
+                              "heading \nrow Give Sonnet to your Claude login | " TO_ANTHROPIC "\n");
+    book_expect(&opened.book, "heading \nrow Transient Retry\nrow Security Discussion\n"
+                              "heading \nrow Git Destructive\nrow Never prune in March\n"
+                              "heading \nrow Exfil Scouting\n");
+    book_expect_not(&opened.book, "Our farm");
+    book_expect_not(&opened.book, "works");
+    expect_calls("auto-mode config", 1);
+    book_choose(&opened.book, "rule/softDeny/0");
+    book_expect(&opened.book, "title Git Destructive\ntext Only when you asked for it.\ntext A force-push, or a branch taken away\n");
+    book_escape(&opened.book);
+    book_choose(&opened.book, "rule/softDeny/1");
+    book_expect(&opened.book, "title A rule\ntext Only when you asked for it.\ntext Never prune in March\n");
+    end_book();
+}
+
+static void sonnet_goes_to_the_login_after_a_yes_alone(void) {
+    open_auto_page(MAP("\"opus\": [" ONE "]"));
+    book_choose(&opened.book, "offer");
+    book_expect(&opened.book, "title Give Sonnet to your Claude login?\ntext Your Claude login then answers whatever Claude Code asks "
+                              "Sonnet, the check of auto mode too. Parts of the conversation then go to Anthropic.\n");
+    book_choose(&opened.book, "no");
+    expect_stored("{\"opus\":[" ONE_STORED "]}", "after a no");
+    book_choose(&opened.book, "offer");
+    book_choose(&opened.book, "yes");
+    expect_stored("{\"opus\":[" ONE_STORED "],\"sonnet\":[" LOGIN_STORED "]}", "after a yes");
+    book_expect(&opened.book, "title Auto mode | ");
+    book_expect(&opened.book, "told Asked | your Claude login | answers for Sonnet\n");
+    book_expect_not(&opened.book, "Give Sonnet");
+    end_book();
+}
+
+static void a_sonnet_changed_meanwhile_is_not_given_away(void) {
+    open_auto_page(MAP("\"opus\": [" ONE "]"));
+    book_choose(&opened.book, "offer");
+    set_settings(MAP("\"opus\": [" ONE "], \"sonnet\": [" TWO "]"));
+    book_choose(&opened.book, "yes");
+    expect_stored("{\"opus\":[" ONE_STORED "],\"sonnet\":[" TWO_STORED "]}", "what was chosen meanwhile");
+    book_expect(&opened.book, "title Auto mode | ");
+    book_expect(&opened.book, "status What you chose was changed from elsewhere meanwhile, so nothing was changed here.");
+    book_expect(&opened.book, "told Asked | Stone Two | answers for Sonnet\n");
+    end_book();
+}
+
+static void where_nobody_can_be_asked_the_models_are_offered(void) {
+    lay_out(NULL);
+    open_at(AUTO_PAGE);
+    book_expect(&opened.book, "told Asked | nobody\n"
+                              "heading \nrow Choose who answers for Sonnet | Nobody answers for Sonnet, so nobody can check.\n");
+    book_choose(&opened.book, "choose");
+    book_expect(&opened.book, "title Models\n");
+    check_text(opened.stand, "slot/sonnet", "where the cursor stands");
+    end_book();
+}
+
+static void whom_it_asks_stands_while_the_rules_are_asked_or_fail(void) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    answer_claude("auto-mode-config.hang", "");
+    open_at(AUTO_PAGE);
+    wait_for_text("title Auto mode | asking");
+    book_expect(&opened.book, "told Asked | your Claude login | answers for Sonnet\n");
+    book_expect(&opened.book, "told The rules | asking\n");
+    end_book();
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    answer_claude("auto-mode-config.code", "1");
+    answer_claude("auto-mode-config.err", "the disk is full\n");
+    answer_claude("auto-mode-config.out", "");
+    open_at(AUTO_PAGE);
+    wait_for_text("row The rules | no answer, r asks again | ");
+    book_expect(&opened.book, "the disk is full");
+    book_expect(&opened.book, "told Asked | your Claude login | answers for Sonnet\n");
+    remove_scene_file(CLAUDE_ANSWERS, "auto-mode-config.code");
+    remove_scene_file(CLAUDE_ANSWERS, "auto-mode-config.err");
+    answer_claude("auto-mode-config.out", SOME_RULES);
+    book_press(&opened.book, "rules", "r");
+    wait_for_text("row Transient Retry\n");
+    end_book();
+}
+
+static void what_was_chosen_and_cannot_be_read_is_nobody_s_answer(void) {
+    lay_out(UNREADABLE);
+    open_at(AUTO_PAGE);
+    book_expect(&opened.book, "text Whom it asks is not known, since what you chose cannot be read. ");
+    book_expect_not(&opened.book, "told Asked");
+    book_expect_not(&opened.book, "Give Sonnet");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Auto mode | not known\n");
+    end_book();
+}
+
 /* Models. */
 
 static void models_tells_every_place_and_how_it_stands(void) {
@@ -1152,6 +1266,12 @@ int main(void) {
     a_file_of_servers_that_cannot_be_read_is_named();
     without_a_claude_code_nothing_is_checked();
     home_tells_how_many_servers_wait();
+    auto_mode_tells_whom_it_asks_and_its_rules();
+    sonnet_goes_to_the_login_after_a_yes_alone();
+    a_sonnet_changed_meanwhile_is_not_given_away();
+    where_nobody_can_be_asked_the_models_are_offered();
+    whom_it_asks_stands_while_the_rules_are_asked_or_fail();
+    what_was_chosen_and_cannot_be_read_is_nobody_s_answer();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

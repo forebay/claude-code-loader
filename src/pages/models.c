@@ -69,23 +69,34 @@ static int remember_place(claude_pages *pages, const cJSON *slot, size_t at) {
     return pages->asked.slot != NULL && pages->asked.seen != NULL && (doubt == NULL || pages->asked.doubt != NULL);
 }
 
+int models_remember_slot(claude_pages *pages, const char *name) {
+    const cJSON *slot = slot_named(&pages->facts, name);
+    return slot == NULL || remember_place(pages, slot, 0);
+}
+
+void models_stand_on(claude_pages *pages, const char *name) {
+    char row[64];
+    snprintf(row, sizeof row, MODEL_SLOT_ROW "%s", name);
+    pages_stand(pages, row);
+}
+
 static model_change change_to(const claude_pages *pages, const cJSON *entry) {
     const slot_place *asked = &pages->asked;
     return (model_change){asked->slot, asked->seen, asked->at, entry, asked->doubt};
 }
 
-/** Puts entry, NULL for nothing, at the place asked for and says on the page what came of it; 0 when memory runs out. */
-static int change_place(claude_pages *pages, page_texts *texts, const cJSON *entry) {
+/** Puts entry, NULL for nothing, at the place asked for and has page say what came of it; 0 when memory runs out. */
+static int change_place(claude_pages *pages, page_texts *texts, const char *page, const cJSON *entry) {
     cJSON *refusal = NULL;
     model_place place = page_model_place(&pages->facts, pages->place);
     model_change change = change_to(pages, entry);
     cJSON *changed = pages->facts.choices == NULL ? NULL : change_models(&place, &change, &refusal);
     if (changed != NULL && !cJSON_IsTrue(member(changed, "isChanged"))) {
-        pages_set_news(pages, MODELS_PAGE, "What you chose was changed from elsewhere meanwhile, so nothing was changed here. "
-                                           "Look again, then choose.",
+        pages_set_news(pages, page,
+                       "What you chose was changed from elsewhere meanwhile, so nothing was changed here. Look again, then choose.",
                        TERMINAL_ROLE_WARNING_TEXT);
     } else if (changed == NULL) {
-        pages_set_refusal(pages, texts, MODELS_PAGE, refusal);
+        pages_set_refusal(pages, texts, page, refusal);
     }
     int is_said = changed != NULL || pages->news != NULL;
     cJSON_Delete(changed);
@@ -112,7 +123,7 @@ spisor_status models_take_choice(claude_pages *pages, const forebay_pages_choice
         return SPISOR_REFUSED;
     }
     cJSON *entry = chosen_entry(choice);
-    int is_taken = entry != NULL && change_place(pages, &texts, entry);
+    int is_taken = entry != NULL && change_place(pages, &texts, MODELS_PAGE, entry);
     cJSON_Delete(entry);
     page_texts_end(&texts);
     return is_taken ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
@@ -238,9 +249,9 @@ static const cJSON *slot_of_row(const page_facts *facts, const char *row, size_t
     return slot_named(facts, name);
 }
 
-static int give_to_login(claude_pages *pages, page_texts *texts) {
+int models_give_to_login(claude_pages *pages, page_texts *texts, const char *page) {
     cJSON *login = model_own_login();
-    int is_given = login != NULL && change_place(pages, texts, login);
+    int is_given = login != NULL && change_place(pages, texts, page, login);
     cJSON_Delete(login);
     return is_given;
 }
@@ -265,7 +276,7 @@ static int take_out(claude_pages *pages, page_texts *texts) {
     int is_known = 0;
     const char *changes = change_of_taking_out(pages, texts, &is_known);
     if (is_known && changes == NULL) {
-        return change_place(pages, texts, NULL);
+        return change_place(pages, texts, MODELS_PAGE, NULL);
     }
     pages->writer->go(pages->writer->context, TAKE_OUT_PAGE);
     return 1;
@@ -290,7 +301,7 @@ static int choose_for(claude_pages *pages, page_texts *texts, const cJSON *slot,
         return 0;
     }
     if (strcmp(key, LOGIN_KEY) == 0) {
-        return give_to_login(pages, texts);
+        return models_give_to_login(pages, texts, MODELS_PAGE);
     }
     if (strcmp(key, OUT_KEY) == 0) {
         return take_out(pages, texts);
@@ -338,7 +349,7 @@ static int answer_taking_out(claude_pages *pages, page_texts *texts, const char 
     if (reply == RUNTIME_PAGES_ANSWER_NONE) {
         return 1;
     }
-    int is_done = reply == RUNTIME_PAGES_ANSWER_NO || pages->asked.slot == NULL || change_place(pages, texts, NULL);
+    int is_done = reply == RUNTIME_PAGES_ANSWER_NO || pages->asked.slot == NULL || change_place(pages, texts, MODELS_PAGE, NULL);
     pages->writer->back(pages->writer->context);
     return is_done;
 }
