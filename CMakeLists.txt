@@ -71,6 +71,7 @@ add_library(claude_objects OBJECT
     src/settings_file.c
     src/settled_changes.c
     src/temporary_folder.c
+    src/woken_session.c
     src/stoppable_fetch.c
     src/text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
