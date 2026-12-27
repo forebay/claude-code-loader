@@ -78,6 +78,11 @@ static spisor_status take_row(void *context, const terminal_row *row) {
     return SPISOR_OK;
 }
 
+static spisor_status take_bar(void *context, const terminal_bar *bar) {
+    book_line(context, bar->is_known ? "bar" : "bar without a share", (const char *const[]){bar->label, bar->detail}, 2);
+    return SPISOR_OK;
+}
+
 static spisor_status go_where_named(void *context, const char *page) {
     return page[0] == '\0' ? SPISOR_MALFORMED : book_go(context, page);
 }
@@ -119,6 +124,7 @@ static void open_pages(const char *page) {
     book.writer.stand = keep_nothing;
     book.writer.key = keep_no_key;
     book.writer.row = take_row;
+    book.writer.bar = take_bar;
     book.writer.go = go_where_named;
     make_pages(&scene_now);
     book.program = claude_pages_program(scene_now.pages);
@@ -225,6 +231,8 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
     static const subject SUBJECTS[] = {{"the files", HOME_PAGE, NULL, NO_KEY, NULL, 1, PROJECTS_SETTINGS},
                                        {"home", HOME_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
                                        {"install", APPLICATION_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"limits", LIMITS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"the files for the limits", LIMITS_PAGE, NULL, NO_KEY, NULL, 1, PROJECTS_SETTINGS},
                                        {"models", MODELS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
                                        {"start", HOME_PAGE, "start", "enter", NULL, 0, PROJECTS_SETTINGS},
                                        {"continue", HOME_PAGE, "continue", "enter", NULL, 0, PROJECTS_SETTINGS},
@@ -319,6 +327,13 @@ static void a_change_that_was_started_counts_as_running_whatever_fails(allocatio
     close_pages();
 }
 
+static void keep_every_limit(void) {
+    const forebay_pair headers[] = {{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", "32503600000"},
+                                    {FIVE_HOURS_HEADER "utilization", "much"},
+                                    {MODELS_HEADER, "{\"others\": {\"a1b2\": {\"utilization\": 0.91, \"resets_at\": \"soon\"}}}"}};
+    keep_limits(headers, 4, (double)now_milliseconds());
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
     cJSON *declared = declare_defaults();
@@ -329,6 +344,7 @@ int main(void) {
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
     add_servers();
+    keep_every_limit();
     answer_claude("agents.out", THREE_OPEN);
     answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);

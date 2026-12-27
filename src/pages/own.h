@@ -106,6 +106,7 @@ extern const own_page OWN_TAKE_OUT_PAGE;
 extern const own_page OWN_AUTO_MODE_PAGE;
 extern const own_page OWN_RULE_PAGE;
 extern const own_page OWN_GIVE_SONNET_PAGE;
+extern const own_page OWN_LIMITS_PAGE;
 extern const own_page OWN_SETTINGS_PAGE;
 extern const own_page OWN_START_MODEL_PAGE;
 extern const own_page OWN_START_MODE_PAGE;
