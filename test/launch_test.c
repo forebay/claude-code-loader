@@ -348,7 +348,7 @@ static void expect_left_alone(host_world *world, const char *const *words, const
     CHECK(!exists_in(world->signals, "layers.log"));
     CHECK(variable_of(&started, "ANTHROPIC_BASE_URL") == NULL && variable_of(&started, "ANTHROPIC_AUTH_TOKEN") == NULL);
     expect_contains(started.run.err, told, words[1]);
-    CHECK(told[0] != '\0' || strstr(started.run.err, "forebay") == NULL);
+    CHECK(told[0] != '\0' || (strstr(started.run.err, "forebay") == NULL && strstr(started.run.err, "cannot answer") == NULL));
     forget(&started);
 }
 
@@ -377,6 +377,7 @@ static void what_sends_no_prompt_through_the_front_door_is_left_alone(host_world
 /** Its front door would end with the loader, so one is refused, and one that began inside Claude Code is told of. */
 static void a_session_for_the_background_is_not_left_unsaid(host_world *world) {
     static const char *const BACKGROUND[] = {"open", "--bg", "hi", NULL};
+    static const char *const WAKING[] = {"attach", "respawn"};
     static const char *const BARE[] = {"open", NULL};
     started_loader started;
     launch_with(world, &started, BACKGROUND, NULL, NULL, 1);
@@ -394,6 +395,12 @@ static void a_session_for_the_background_is_not_left_unsaid(host_world *world) {
     expect_contains(started.run.err, "may go on in the background", "what became of it");
     CHECK(is_there(cJSON_GetStringValue(path)));
     forget(&started);
+    for (size_t index = 0; index < sizeof WAKING / sizeof *WAKING; index++) {
+        const char *const words[] = {"open", WAKING[index], "79204fe6", NULL};
+        const char *const others[] = {"open", WAKING[index], "1f2e3d4c", NULL};
+        expect_left_alone(world, words, "That session was started by cc, whose window is closed, so it cannot answer any more");
+        expect_left_alone(world, others, "");
+    }
     char *state = runtime_joined(world->base.root, "user/.claude/jobs/79204fe6/state.json");
     (void)runtime_remove_file_entry(state);
     launch_with(world, &started, BARE, NULL, NULL, 0);

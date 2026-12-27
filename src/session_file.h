@@ -24,4 +24,7 @@ const char *session_file_path(const session_file *file);
  */
 int session_file_end(session_file *file);
 
+/** Whether text names a file of folder whose process lives no more; 0 as well when that cannot be told. */
+int names_left_session_file(const char *folder, const char *text);
+
 #endif
