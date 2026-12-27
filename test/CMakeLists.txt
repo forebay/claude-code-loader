@@ -13,6 +13,8 @@ endfunction()
 claude_test(find_claude_test)
 claude_test(claude_options_test)
 target_compile_definitions(claude_options_test PRIVATE
+    RECORDED_WORDS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358/words.txt"
+    RECORDED_DOCUMENTED_WORDS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358/documented-words.txt"
     RECORDED_VARIABLES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358/variables.txt"
     RECORDED_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/claude-2.1.358/options.txt")
 claude_test(entry_test)
@@ -21,7 +23,7 @@ target_compile_definitions(entry_test PRIVATE
 claude_test(fitting_lines_test)
 claude_test(session_file_test)
 
-foreach(environment_part address awaited models other_ways own_header session_settings settings_layers uncounted_settings users_address variables warnings window)
+foreach(environment_part address awaited models other_ways own_header session_settings settings_layers uncounted_settings unheld_start users_address variables warnings window)
     claude_test(${environment_part}_test)
 endforeach()
 

@@ -15,9 +15,11 @@
  * alone count and which no option takes away, the user's file, the project's two (settings_files.h), from the folder
  * `--project-config-root` names where it is given, those of them `--setting-sources` leaves, the last `--settings`, a file or JSON itself, and what
  * an organization manages (managed_settings.h), its user's part of the registry first and its machine's last. An array of
- * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, startsClaude, env}, asked with the functions below: `name` is what the
+ * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, startsClaude, gatewaySetting, modelSettings, env}, asked with the functions below: `name` is what the
  * user is told it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before
- * it, and `env` its variables as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
+ * it, `gatewaySetting` the name of the one
+ * that has the user sign in to a gateway, null for none, `modelSettings` the names of those of a model, and `env` its variables
+ * as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
  * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out. The refusal says
  * what is wrong and what to do, and not what that means for the caller, which may be a page.
  *
