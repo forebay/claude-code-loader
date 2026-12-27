@@ -338,6 +338,56 @@ static void the_settings_of_a_killed_loader_go_with_the_next(host_world *world) 
     cJSON_Delete(claude);
 }
 
+/** What starts no session gets what was typed, since in front of it the settings would make a prompt of the word. */
+static void a_word_without_a_session_goes_as_typed(host_world *world) {
+    static const char *const LOGS[] = {"open", "logs", "79204fe6", "--settings", "x", NULL};
+    static const char *const REMOTE[] = {"open", "remote-control", "--spawn", "worktree", NULL};
+    started_loader started;
+    launch_with(world, &started, LOGS, NULL, NULL, 0);
+    cJSON *expected = strings_of(LOGS + 1);
+    CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(started.claude, "arguments"), expected, 1));
+    check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "whom a word would ask");
+    cJSON_Delete(expected);
+    forget(&started);
+    launch_with(world, &started, REMOTE, NULL, NULL, 0);
+    const cJSON *handed = cJSON_GetObjectItemCaseSensitive(started.claude, "arguments");
+    CHECK(cJSON_GetArraySize(handed) == 5);
+    check_text(cJSON_GetStringValue(cJSON_GetArrayItem(handed, 0)), "remote-control", "the word");
+    check_text(cJSON_GetStringValue(cJSON_GetArrayItem(handed, 1)), "--settings", "behind the word");
+    forget(&started);
+}
+
+/** Its front door would end with the loader, so one is refused, and one that began inside Claude Code is told of. */
+static void a_session_for_the_background_is_not_left_unsaid(host_world *world) {
+    static const char *const BACKGROUND[] = {"open", "--bg", "hi", NULL};
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    launch_with(world, &started, BACKGROUND, NULL, NULL, 1);
+    CHECK(!exists_in(world->signals, "layers.log"));
+    expect_refused(world, &started, "--bg has the session go on when cc has ended", "claude --bg", "for the background");
+    write_in(world->signals, "claude.running", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "claude.running.reached");
+    cJSON *claude = json_in(world->signals, "claude.json");
+    const cJSON *path = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(claude, "arguments"), 1);
+    char *job = cJSON_PrintUnformatted(path);
+    write_in(world->base.root, "user/.claude/jobs/79204fe6/state.json", job);
+    forget_signal(world, "claude.running");
+    end(world, &started, 0, "a session sent to the background");
+    expect_contains(started.run.err, "goes on in the background", "what became of it");
+    CHECK(is_there(cJSON_GetStringValue(path)));
+    forget(&started);
+    char *state = runtime_joined(world->base.root, "user/.claude/jobs/79204fe6/state.json");
+    (void)runtime_remove_file_entry(state);
+    launch_with(world, &started, BARE, NULL, NULL, 0);
+    CHECK(strstr(started.run.err, "goes on in the background") == NULL);
+    CHECK(!is_there(cJSON_GetStringValue(path)));
+    forget(&started);
+    spisor_memory_release(state);
+    cJSON_free(job);
+    cJSON_Delete(claude);
+}
+
 static void a_lost_map_is_told(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
     started_loader started;
@@ -767,6 +817,8 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     it_goes_by_the_settings_of_the_user(&world);
     settings_written_meanwhile_lead_nowhere_else(&world);
     what_is_ours_alone_no_settings_replace(&world);
+    a_word_without_a_session_goes_as_typed(&world);
+    a_session_for_the_background_is_not_left_unsaid(&world);
     a_lost_map_is_told(&world);
     an_address_anywhere_stops_the_start(&world);
     without_the_front_doors_address_nothing_starts(&world);

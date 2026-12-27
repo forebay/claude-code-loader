@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "background_jobs.h"
 #include "cli/child.h"
 #include "cli/output.h"
 #include "cli/refusal.h"
@@ -13,6 +14,7 @@
 #include "environment/no_front_door.h"
 #include "environment/session_settings.h"
 #include "environment/settings_arguments.h"
+#include "environment/unheld_start.h"
 #include "find_claude.h"
 #include "fitting_lines.h"
 #include "launch_providers.h"
@@ -196,10 +198,21 @@ static session_file *write_settings(const claude_start *start, const cJSON *sett
     const char *segments[] = {spisor_program_state(start->voice.program), "entries", LOADER_ID, "sessions"};
     char *folder = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
     char *text = settings == NULL ? NULL : cJSON_PrintUnformatted(settings);
-    session_file *file = folder == NULL || text == NULL ? NULL : session_file_write(folder, text, refusal);
+    char *jobs = NULL;
+    int is_ready = folder != NULL && text != NULL && find_background_jobs(start->users, &jobs);
+    session_file *file = is_ready ? session_file_write(folder, jobs, text, refusal) : NULL;
+    spisor_memory_release(jobs);
     cJSON_free(text);
     spisor_memory_release(folder);
     return file;
+}
+
+/** Ends file, and says so when a session of this one goes on in the background, which asks nobody any more. */
+static void end_settings(claude_start *start, session_file *file) {
+    if (session_file_end(file)) {
+        say(&start->voice, "a session of this window goes on in the background, where it asks nobody once cc has ended: "
+                           "`claude agents` lists it, and `claude rm` takes it away");
+    }
 }
 
 /** Runs Claude Code with settings of this program's own, which it goes by before every file; 0 with *code as run_unstopped. */
@@ -214,9 +227,22 @@ static int run_with_settings(claude_start *start, const claude_session *session,
     if (arguments == NULL) {
         *code = refuse_unless_stopped(refusal);
     }
-    session_file_end(file);
+    end_settings(start, file);
     cJSON_Delete(arguments);
     cJSON_Delete(settings);
+    cJSON_Delete(ours);
+    return has_run;
+}
+
+/** Runs a word of Claude Code's that starts no session of its own; 0 with *code as run_unstopped. */
+static int run_as_typed(claude_start *start, cJSON *environment, int *code) {
+    cJSON *ours = add_ours(start, environment);
+    cJSON *arguments = ours == NULL ? NULL : cJSON_CreateStringArray(start->arguments, (int)start->count);
+    int has_run = arguments != NULL && run_unstopped(start, arguments, environment, code);
+    if (arguments == NULL) {
+        *code = refuse_unless_stopped(NULL);
+    }
+    cJSON_Delete(arguments);
     cJSON_Delete(ours);
     return has_run;
 }
@@ -228,7 +254,9 @@ static int run_with(claude_start *start, const claude_session *session) {
     cJSON *environment = claude_environment(session, &models, &refusal);
     say_lines(&start->voice, start->settings.doubt, models.lines);
     int code = environment == NULL ? refuse_unless_stopped(refusal) : 0;
-    if (environment != NULL && run_with_settings(start, session, &models, environment, &code)) {
+    int takes_settings = settings_place(start->arguments, start->count) != CLAUDE_WORD_WITHOUT_SETTINGS;
+    if (environment != NULL && (takes_settings ? run_with_settings(start, session, &models, environment, &code)
+                                               : run_as_typed(start, environment, &code))) {
         say_again(start);
         learn_sizes(start, &models);
     }
@@ -293,7 +321,8 @@ static int find_installed(spisor_program *program, char **binary, cJSON **refusa
 int claude_launch(spisor_program *program, int count, char **arguments) {
     char *binary = NULL;
     cJSON *refusal = NULL;
-    int may_start = find_installed(program, &binary, &refusal) && claude_finish_registration(program, &refusal);
+    int may_start = is_start_held((const char *const *)arguments, (size_t)count, &refusal) &&
+                    find_installed(program, &binary, &refusal) && claude_finish_registration(program, &refusal);
     int code = may_start ? start_claude(program, binary, count, arguments) : cli_refuse_printably(refusal);
     spisor_memory_release(binary);
     return code;

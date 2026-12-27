@@ -27,6 +27,15 @@
 #define MOST_ARGUMENTS 5
 #define LOGIN "\"ANTHROPIC_API_KEY\": \"of-the-user\""
 
+#if defined(_WIN32)
+#define USER_NUMBER 0U
+#define OWN_FOLDER "claude%.0u"
+#else
+#include <unistd.h>
+#define USER_NUMBER ((unsigned)getuid())
+#define OWN_FOLDER "claude-%u"
+#endif
+
 typedef struct launch {
     const char *variables;
     const char *arguments[MOST_ARGUMENTS];
@@ -149,28 +158,32 @@ static void every_spelling_of_a_variable_is_replaced_where_it_is_one(void) {
     forget(&came);
 }
 
-/** A path behind one slash is read from the folder of the file, which is another now. */
-static void rules_for_a_path_are_written_out(void) {
-    static const char GIVEN[] = "{\"permissions\": {\"deny\": [\"Read(/secret/**)\", \"Read(//etc/**)\", \"Read(~/x)\", \"Bash(/bin/ls)\", 5], "
-                                "\"allow\": [\"Edit(/a.txt)\", \"Read\"]}}";
-    char expected[1024];
-    char folder[512];
-    const char *segments[2] = {PROJECT, "of [mine]"};
+/** The folder the segments name as a rule writes it. */
+static void write_as_rule(char *folder, const char *parent, const char *name) {
+    const char *segments[2] = {parent, name};
     char *joined = spisor_path_join(IS_WINDOWS, segments, 2);
     const char *from = joined + (IS_WINDOWS ? 2 : 0);
-    size_t at = 0;
     if (IS_WINDOWS) {
-        folder[at++] = '/';
-        folder[at++] = (char)(joined[0] | 0x20);
+        *folder++ = '/';
+        *folder++ = (char)(joined[0] | 0x20);
     }
     for (; *from != '\0'; from++) {
         if (*from == '[' || *from == ']') {
-            folder[at++] = '\\';
+            *folder++ = '\\';
         }
-        folder[at++] = *from == '\\' ? '/' : *from;
+        *folder++ = *from == '\\' ? '/' : *from;
     }
-    folder[at] = '\0';
+    *folder = '\0';
     spisor_memory_release(joined);
+}
+
+/** A path behind one slash is read from the folder of the file, which is another now. */
+static void rules_for_a_path_are_written_out(void) {
+    static const char GIVEN[] = "{\"permissions\": {\"deny\": [\"Read(/secret/**)\", \"Read(//etc/**)\", \"Read(~/x)\", \"Bash(/bin/ls)\", 5, \"Cd(/away)\"], "
+                                "\"allow\": [\"Edit(/a.txt)\", \"Read\"]}}";
+    char expected[1024];
+    char folder[512];
+    write_as_rule(folder, PROJECT, "of [mine]");
     write_text(PROJECT "/of [mine]/given.json", GIVEN);
     outcome came = start(&(launch){.arguments = {"--settings", "of [mine]/given.json"}});
     const cJSON *rules = member(came.settings, "permissions");
@@ -179,13 +192,63 @@ static void rules_for_a_path_are_written_out(void) {
     check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(rules, "deny"), 1))), "Read(//etc/**)", "one from the root");
     check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(rules, "deny"), 2))), "Read(~/x)", "one of the home");
     check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(rules, "deny"), 3))), "Bash(/bin/ls)", "a command");
+    snprintf(expected, sizeof expected, "Cd(/%s/away)", folder);
+    check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(rules, "deny"), 5))), expected, "a folder to change to");
     snprintf(expected, sizeof expected, "Edit(/%s/a.txt)", folder);
     check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(rules, "allow"), 0))), expected, "one that allows");
     forget(&came);
-    came = start(&(launch){.arguments = {"--settings", GIVEN}});
-    check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(member(came.settings, "permissions"), "deny"), 0))), "Read(/secret/**)",
-               "JSON has no folder");
+}
+
+/** A relative path of the sandbox is read from the folder of the file as well, and one that denies would protect nothing. */
+static void paths_of_the_sandbox_are_written_out(void) {
+    static const char GIVEN[] =
+        "{\"sandbox\": {\"enabled\": true, \"filesystem\": {\"denyRead\": [\"./kept\", \"kept/**\", \"../kept\", \"/kept\", \"//kept\", "
+        "\"~/kept\", \"~\", \"~kept\", 5], \"denyWrite\": [\"kept\"], \"allowRead\": [\"kept\"], \"allowWrite\": [\"kept\"], "
+        "\"ask\": [\"kept\", {\"path\": \"kept\", \"access\": \"write\"}]}, "
+        "\"credentials\": {\"files\": [{\"path\": \"kept\", \"mode\": \"deny\"}, {\"mode\": \"deny\"}]}}}";
+    static const char *const DENIED[] = {"of [mine]/kept", "of [mine]/kept/**", "kept", NULL, NULL, NULL, NULL, "of [mine]/~kept"};
+    static const char *const ALIKE[] = {"/kept", "//kept", "~/kept", "~"};
+    static const char *const LISTS[] = {"denyWrite", "allowRead", "allowWrite", "ask"};
+    write_text(PROJECT "/of [mine]/given.json", GIVEN);
+    outcome came = start(&(launch){.arguments = {"--settings", "of [mine]/given.json"}});
+    const cJSON *sandbox = member(came.settings, "sandbox");
+    const cJSON *paths = member(sandbox, "filesystem");
+    const cJSON *denied = member(paths, "denyRead");
+    for (int index = 0; index < 8; index++) {
+        const char *segments[2] = {PROJECT, DENIED[index] == NULL ? "" : DENIED[index]};
+        char *whole = spisor_path_join(IS_WINDOWS, segments, 2);
+        check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(denied, index))), DENIED[index] == NULL ? ALIKE[index - 3] : whole,
+                   "a path of the sandbox");
+        spisor_memory_release(whole);
+    }
+    CHECK(cJSON_IsNumber(cJSON_GetArrayItem(denied, 8)));
+    const char *kept = or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(denied, 0)));
+    for (size_t index = 0; index < sizeof LISTS / sizeof *LISTS; index++) {
+        check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(paths, LISTS[index]), 0))), kept, LISTS[index]);
+    }
+    check_text(or_unset(json_text(cJSON_GetArrayItem(member(paths, "ask"), 1), "path")), kept, "an entry to ask for");
+    check_text(or_unset(json_text(cJSON_GetArrayItem(member(member(sandbox, "credentials"), "files"), 0), "path")), kept, "a credential");
     forget(&came);
+    CHECK(remove(PROJECT "/of [mine]/given.json") == 0);
+}
+
+/** Claude Code keeps JSON in a file of its temporary folder and reads such a path from there. */
+static void rules_of_json_mean_what_they_did(void) {
+    static const char GIVEN[] = "{\"permissions\": {\"deny\": [\"Read(/secret/**)\"]}}";
+    static const char *const NAMED[] = {"{\"CLAUDE_CODE_TMPDIR\": \"" ROOT "/named\", \"TEMP\": \"" ROOT "/other\", \"TMPDIR\": \"" ROOT "/other\"}",
+                                        "{\"TEMP\": \"" ROOT "/named\", \"TMPDIR\": \"" ROOT "/named\", \"TMP\": \"" ROOT "/other\"}"};
+    char own[64];
+    char folder[512];
+    char expected[1024];
+    snprintf(own, sizeof own, OWN_FOLDER, USER_NUMBER);
+    for (size_t index = 0; index < sizeof NAMED / sizeof *NAMED; index++) {
+        write_as_rule(folder, IS_MAC && index == 1 ? "/tmp" : ROOT "/named", own);
+        snprintf(expected, sizeof expected, "Read(/%s/secret/**)", folder);
+        outcome came = start(&(launch){.variables = NAMED[index], .arguments = {"--settings", GIVEN}});
+        check_text(or_unset(cJSON_GetStringValue(cJSON_GetArrayItem(member(member(came.settings, "permissions"), "deny"), 0))), expected,
+                   NAMED[index]);
+        forget(&came);
+    }
 }
 
 static void one_that_may_be_a_value_is_refused(void) {
@@ -224,6 +287,17 @@ static void ours_stands_first_and_alone(void) {
     expect_arguments(&(launch){.arguments = {"-p", "--", "--settings", "a"}}, "[\"--settings\",\"ours\",\"-p\",\"--\",\"--settings\",\"a\"]");
     expect_arguments(&(launch){.arguments = {"--model", "--", "--settings", "a"}}, "[\"--settings\",\"ours\",\"--model\",\"--\"]");
     expect_arguments(&(launch){.arguments = {"mcp", "list"}}, "[\"--settings\",\"ours\",\"mcp\",\"list\"]");
+}
+
+/** Claude Code refuses one in front of these words, or takes the word for a prompt. */
+static void ours_stands_behind_the_word_of_remote_control(void) {
+    static const char *const WORDS[] = {"remote-control", "rc", "remote", "sync", "bridge"};
+    char expected[256];
+    for (size_t index = 0; index < sizeof WORDS / sizeof *WORDS; index++) {
+        snprintf(expected, sizeof expected, "[\"%s\",\"--settings\",\"ours\",\"--spawn\",\"worktree\"]", WORDS[index]);
+        expect_arguments(&(launch){.arguments = {WORDS[index], "--spawn", "worktree", "--settings", "a"}}, expected);
+    }
+    expect_arguments(&(launch){.arguments = {"-p", "rc"}}, "[\"--settings\",\"ours\",\"-p\",\"rc\"]");
 }
 
 /** Handed the placeholder Claude Code takes no model, proxy and header from its settings, so it gets them as variables. */
@@ -290,7 +364,10 @@ int main(void) {
     every_spelling_of_a_variable_is_replaced_where_it_is_one();
     rules_for_a_path_are_written_out();
     one_that_may_be_a_value_is_refused();
+    rules_of_json_mean_what_they_did();
+    paths_of_the_sandbox_are_written_out();
     ours_stands_first_and_alone();
+    ours_stands_behind_the_word_of_remote_control();
     what_claude_code_no_longer_takes_from_its_settings_is_carried();
     only_the_placeholder_takes_the_settings_say();
     a_hook_that_starts_claude_is_told();
