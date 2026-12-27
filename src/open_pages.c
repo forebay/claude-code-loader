@@ -19,6 +19,8 @@
 
 #define DRAWING_REVISION 1
 #define SIGNAL_CODE 128
+/** Long enough for most plugins to be fetched, and short enough for somebody who waits for a session. */
+#define CHANGE_PATIENCE_MILLISECONDS 60000
 
 /** One time the pages are open: what they are made from, and the terminal they end. */
 typedef struct pages_run {
@@ -34,6 +36,7 @@ typedef struct pages_run {
     char *session_files;
     claude_pages *pages;
     pages_ending *ending;
+    int is_signalled;
 } pages_run;
 
 void pages_ending_free(pages_ending *ending) {
@@ -140,7 +143,8 @@ static int run_terminal(pages_run *run, cJSON **refusal) {
     spisor_status status = run->drawing->run(run->drawing->context, run->terminal, &ending, &why);
     *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
     run->drawing->release_refusal(run->drawing->context, &why);
-    run->ending->code = ending.reason == TERMINAL_REASON_SIGNAL ? SIGNAL_CODE + (int)ending.signal : (int)ending.code;
+    run->is_signalled = ending.reason == TERMINAL_REASON_SIGNAL;
+    run->ending->code = run->is_signalled ? SIGNAL_CODE + (int)ending.signal : (int)ending.code;
     if (status != SPISOR_OK || ending.reason != TERMINAL_REASON_ASKED) {
         pages_ending_free(run->ending);
     }
@@ -148,7 +152,7 @@ static int run_terminal(pages_run *run, cJSON **refusal) {
 }
 
 static void end_run(pages_run *run) {
-    claude_pages_close(run->pages);
+    claude_pages_close(run->pages, run->is_signalled ? 0 : CHANGE_PATIENCE_MILLISECONDS);
     if (run->terminal != NULL) {
         run->drawing->close(run->drawing->context, run->terminal);
     }

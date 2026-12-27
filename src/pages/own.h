@@ -8,6 +8,7 @@
 #include "pages/questions.h"
 #include "pages/table.h"
 #include "pages/texts.h"
+#include "plugins.h"
 #include "spisor/mutex.h"
 
 /** The place in a slot's chain a page was opened for, as the user saw it then. */
@@ -19,6 +20,19 @@ typedef struct slot_place {
     cJSON *seen;
     char *doubt;
 } slot_place;
+
+/** A change of a plugin of Claude Code's (plugin_work.h). */
+typedef struct plugin_work {
+    plugin_change change;
+    /** What a change names it by, NULL while none is planned, and where it is installed. */
+    char *id;
+    char *scope;
+    char *name;
+    /** What its marketplace wants to run first, as CLAUDE_PLUGIN_CHANGE has it; NULL for nothing. */
+    cJSON *command;
+    /** Whether it was started and its end was not told yet. */
+    int is_running;
+} plugin_work;
 
 struct claude_pages {
     const claude_pages_place *place;
@@ -41,6 +55,11 @@ struct claude_pages {
     int has_run_command;
     /** Whether the page of the sessions shows those of the user's folder alone. */
     int is_this_folder_only;
+    plugin_work work;
+    /** The row of the plugin whose details are shown. */
+    char *shown_plugin;
+    /** What was typed for the address of a new marketplace. */
+    char *marketplace;
     /** The row the cursor is to stand on once a page is told, a static text or one of the page's slots; empty for none. */
     char stand[64];
     spisor_mutex lock;
@@ -55,12 +74,21 @@ typedef struct own_page {
     void (*tell)(claude_pages *pages, page_texts *texts);
     /** 0 when memory runs out. */
     int (*chosen)(claude_pages *pages, page_texts *texts, const char *row, const char *key);
+    /** Takes what the user typed into field, 0 as above; NULL for a page without a field. */
+    int (*filled)(claude_pages *pages, const char *field, const char *value);
+    /** What ends with the page once it is left, NULL for nothing. */
+    void (*left)(claude_pages *pages);
 } own_page;
 
 extern const own_page OWN_HOME_PAGE;
 extern const own_page OWN_APPLICATION_PAGE;
 extern const own_page OWN_MODELS_PAGE;
 extern const own_page OWN_SESSIONS_PAGE;
+extern const own_page OWN_PLUGINS_PAGE;
+extern const own_page OWN_PLUGIN_PAGE;
+extern const own_page OWN_REMOVE_PLUGIN_PAGE;
+extern const own_page OWN_RUN_COMMAND_PAGE;
+extern const own_page OWN_MARKETPLACE_PAGE;
 extern const own_page OWN_TAKE_OUT_PAGE;
 
 /** The question before Claude Code is installed or updated. */

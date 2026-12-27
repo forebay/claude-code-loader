@@ -6,6 +6,7 @@
 #include "claude.h"
 #include "pages/paint.h"
 #include "pages/programs.h"
+#include "pages/question.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
@@ -59,13 +60,11 @@ static const char *question_of(const claude_pages *pages, page_texts *texts) {
 }
 
 static void tell(claude_pages *pages, page_texts *texts) {
-    const runtime_pages_definition *questions = pages->place->plugin_pages;
     const command_words *words = is_missing(pages) ? &INSTALLING : &UPDATING;
     const char *command = json_text(member(pages->questions.application, "command"), "text");
     runtime_pages_note notes[MOST_NOTES] = {SPISOR_INIT(runtime_pages_note), SPISOR_INIT(runtime_pages_note),
                                             SPISOR_INIT(runtime_pages_note)};
     runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
-    spisor_refusal why = SPISOR_INIT(spisor_refusal);
     if (command == NULL) {
         pages->writer->back(pages->writer->context);
         return;
@@ -80,12 +79,7 @@ static void tell(claude_pages *pages, page_texts *texts) {
     question.question = question_of(pages, texts);
     question.notes = notes;
     question.note_count = is_missing(pages) ? 3 : 2;
-    spisor_status status = questions->ask(questions->context, pages->writer, &question, &why);
-    if (status == SPISOR_OK) {
-        status = questions->offer_answers(questions->context, pages->writer, "leave it", words->yes, &why);
-    }
-    texts->has_failed |= status != SPISOR_OK;
-    questions->release_refusal(questions->context, &why);
+    page_ask(pages, texts, &question, words->yes);
     pages->writer->key(pages->writer->context, AGAIN_KEY, "look again");
 }
 
@@ -115,18 +109,15 @@ static void run_command(claude_pages *pages, page_texts *texts) {
 }
 
 static int chosen(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
-    const runtime_pages_definition *questions = pages->place->plugin_pages;
-    uint32_t answer = RUNTIME_PAGES_ANSWER_NONE;
+    uint32_t reply = page_reply(pages, row, key);
     if (strcmp(key, AGAIN_KEY) == 0) {
         look_again(pages);
-    } else if (questions->read_answer(questions->context, row, key, &answer) != SPISOR_OK) {
-        return 1;
-    } else if (answer == RUNTIME_PAGES_ANSWER_NO) {
+    } else if (reply == RUNTIME_PAGES_ANSWER_NO) {
         pages->writer->back(pages->writer->context);
-    } else if (answer == RUNTIME_PAGES_ANSWER_YES && is_application_offered(pages)) {
+    } else if (reply == RUNTIME_PAGES_ANSWER_YES && is_application_offered(pages)) {
         run_command(pages, texts);
     }
     return 1;
 }
 
-const own_page OWN_APPLICATION_PAGE = {APPLICATION_PAGE, ASKS(QUESTION_VERSION), tell, chosen};
+const own_page OWN_APPLICATION_PAGE = {APPLICATION_PAGE, ASKS(QUESTION_VERSION), tell, chosen, NULL, NULL};

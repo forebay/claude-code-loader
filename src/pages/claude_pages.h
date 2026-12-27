@@ -16,6 +16,7 @@
 #define HOME_PAGE "home"
 #define MODELS_PAGE "models"
 #define SESSIONS_PAGE "sessions"
+#define CLAUDE_PLUGINS_PAGE "plugins"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 
@@ -57,7 +58,10 @@ const terminal_program *claude_pages_program(const claude_pages *pages);
 /** Has them told with writer, which that answered: 1, or 0 with *refusal set, or with it NULL when memory runs out. */
 int claude_pages_open(claude_pages *pages, const terminal_writer *writer, cJSON **refusal);
 
-/** Ends what they still have running and frees them, before the terminal is closed; nothing for NULL. */
-void claude_pages_close(claude_pages *pages);
+/**
+ * Ends what they still have running and frees them, once the terminal's `run` is over and before it is closed; nothing for
+ * NULL. A change of a plugin is waited for as long as told, which is said on stderr.
+ */
+void claude_pages_close(claude_pages *pages, unsigned patience_milliseconds);
 
 #endif
