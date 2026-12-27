@@ -24,7 +24,7 @@ static const state_words STATES[] = {
     {"connected", "connected", TERMINAL_ROLE_SUCCESS_TEXT, "It answered."},
     {"needs-sign-in", "needs a sign-in", TERMINAL_ROLE_WARNING_TEXT, "It answers once you are signed in to it."},
     {"failed", "failed", TERMINAL_ROLE_DANGER_TEXT, "Why is not known. Claude Code says more with `claude mcp list`."},
-    {"blocked", "blocked", TERMINAL_ROLE_WARNING_TEXT, "Your organization does not allow it."},
+    {"blocked", "blocked", TERMINAL_ROLE_WARNING_TEXT, "Claude Code says it is blocked, so it does not start it."},
     {"waits-for-approval", "waits for approval", TERMINAL_ROLE_WARNING_TEXT,
      "It came with this project. Claude Code asks you about it when it starts here."},
     {"disabled", "off", TERMINAL_ROLE_TEXT_MUTED, "It is switched off for this project, so Claude Code does not start it."},
