@@ -124,8 +124,11 @@ static void more_than_claude_code_shows_is_left_out_by_whole_lines(void) {
     memset(line, 'a', LONG_LINE);
     line[LONG_LINE] = '\0';
     snprintf(told, sizeof told, "[\"%s\",\"%s\",\"%s\",\"b\"]", line, line, line);
-    snprintf(expected, sizeof expected, "{\"systemMessage\":\"%s\\n%s\\n(2 more, shown again when Claude Code ends)\"}", line, line);
+    snprintf(expected, sizeof expected, "{\"systemMessage\":\"%s\\n%s\\n(2 more, which cc wrote before Claude Code started)\"}", line, line);
     expect_told(&world, told, expected, "four lines, of which two fit");
+    snprintf(told, sizeof told, "[\"%.*s\xC3\xA9%s%s\",\"b\"]", LONG_LINE - 1, line, line, line);
+    snprintf(expected, sizeof expected, "{\"systemMessage\":\"%.*s...\\nb\"}", LONG_LINE - 1, line);
+    expect_told(&world, told, expected, "a line too long, cut before a character of two bytes, and the one behind it");
     finish_world(&world);
 }
 
