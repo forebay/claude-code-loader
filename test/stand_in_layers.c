@@ -15,7 +15,7 @@
 /**
  * @file
  * Layers in name only: the front door is what `door.json` says, the plugins are what `offers.json` says, `layers.opening`
- * and `layers.leaving` hold them, and `layers.log` tells what they were asked for.
+ * `layers.noting` and `layers.leaving` hold them, and `layers.log` tells what they were asked for.
  */
 
 #define LOG "layers.log"
@@ -114,6 +114,7 @@ void layers_free_offers(layers_offers *offers) {
 int layers_add_note(cJSON *environment, const cJSON *before) {
     cJSON *names = cJSON_CreateArray();
     const cJSON *variable;
+    (void)hold_while_signalled("layers.noting", NULL, NULL);
     cJSON_ArrayForEach(variable, environment) {
         if (member(before, variable->string) == NULL) {
             cJSON_AddItemToArray(names, cJSON_CreateString(variable->string));

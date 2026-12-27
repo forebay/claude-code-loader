@@ -23,6 +23,9 @@
 #define ASKED_MILLISECONDS 1500
 /** Less than what is left of a question nobody answers, with room for a computer at work. */
 #define STOPPED_MILLISECONDS 5000
+#define HELD_MILLISECONDS 12000
+/** Less than the 3 seconds the front door has to tell sizes, 300 milliseconds of them gone. */
+#define LEARNING_MILLISECONDS 2400
 #define ADDRESS "http://127.0.0.1:1"
 #define ASKED_ADDRESS ADDRESS "/an-entry-nobody-is-told"
 #define FOREIGN "https://gateway.example"
@@ -103,7 +106,7 @@ static void forget_signal(const host_world *world, const char *name) {
 
 static void forget_launch(const host_world *world) {
     static const char *const LEFT[] = {"claude.json", "claude.interrupted", "layers.log", "layers.opening.reached",
-                                       "layers.leaving.reached", "claude.running.reached"};
+                                       "layers.leaving.reached", "layers.noting.reached", "claude.running.reached"};
     for (size_t index = 0; index < sizeof LEFT / sizeof *LEFT; index++) {
         forget_signal(world, LEFT[index]);
     }
@@ -385,18 +388,19 @@ static void leave_fixture(host_world *world, http_fixture *fixture) {
     set_whole_door(world);
 }
 
-/** Waits until the providers were looked for, and a moment more, in which the front door is asked. */
-static void await_question(const host_world *world) {
+/** Waits until the layers noted the providers looked for behind line, and a moment more, in which the front door is asked. */
+static void await_question(const host_world *world, const char *line, long moment) {
     double since = runtime_now_milliseconds();
     int is_noted = 0;
     while (!is_noted && runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
         char *log = exists_in(world->signals, "layers.log") ? text_in(world->signals, "layers.log") : NULL;
-        is_noted = log != NULL && strstr(log, "looked for\n") != NULL;
+        const char *behind = log == NULL ? NULL : strstr(log, line);
+        is_noted = behind != NULL && strstr(behind, "looked for\n") != NULL;
         spisor_memory_release(log);
         runtime_pause_milliseconds(20);
     }
     CHECK(is_noted);
-    runtime_pause_milliseconds(ASKED_MILLISECONDS);
+    runtime_pause_milliseconds(moment);
 }
 
 /** The front door is asked and does not answer while the user stops it. */
@@ -407,7 +411,7 @@ static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *worl
     started_loader started;
     ask_fixture(world, fixture);
     begin(world, &started, BARE, NULL, NULL);
-    await_question(world);
+    await_question(world, "open", ASKED_MILLISECONDS);
     double since = runtime_now_milliseconds();
     interrupt(&started);
     end(world, &started, STOPPED_CODE, "Ctrl+C while the front door is asked");
@@ -416,6 +420,79 @@ static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *worl
     expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
     forget(&started);
     leave_fixture(world, fixture);
+}
+
+/** The last that happens before Claude Code is started. */
+static void a_stop_right_before_the_start_starts_nothing(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "layers.noting", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.noting.reached");
+    interrupt(&started);
+    forget_signal(world, "layers.noting");
+    end(world, &started, STOPPED_CODE, "Ctrl+C right before the start");
+    CHECK(started.claude == NULL);
+    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
+    forget(&started);
+}
+
+/** It listed no model at the start, so it is asked again once Claude Code ended, and then does not answer. */
+static void a_stop_while_the_sizes_are_learned_ends_the_question(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const http_route ROUTES[] = {
+        {"/v1/models", 200, "", "{}", 2, HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 1},
+        {"/v1/models", 200, "", "{}", 2, HTTP_ROUTE_BODY_LENGTH, NULL, NULL, HELD_MILLISECONDS, 0}};
+    http_fixture *fixture = http_fixture_start(ROUTES, sizeof ROUTES / sizeof *ROUTES);
+    started_loader started;
+    ask_fixture(world, fixture);
+    write_in(world->signals, "claude.exit", "7");
+    begin(world, &started, BARE, NULL, NULL);
+    await_question(world, "held for", 300);
+    double since = runtime_now_milliseconds();
+    interrupt(&started);
+    end(world, &started, 7, "Ctrl+C while the sizes are learned");
+    CHECK(runtime_now_milliseconds() - since < LEARNING_MILLISECONDS);
+    forget(&started);
+    forget_signal(world, "claude.exit");
+    leave_fixture(world, fixture);
+}
+
+static int count_said(const started_loader *started, const char *text) {
+    char *said = read_text_file(started->run.err_path);
+    int count = 0;
+    for (const char *at = strstr(said, text); at != NULL; at = strstr(at + 1, text)) {
+        count++;
+    }
+    spisor_memory_release(said);
+    return count;
+}
+
+/** Claude Code draws over the terminal, so what was said is said once more, before the time the layers take to leave. */
+static void the_lines_are_said_again_only_after_claude_code_ran(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    world->terminal_attached = 1;
+    write_in(world->signals, "layers.leaving", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.leaving.reached");
+    CHECK(count_said(&started, "a line of the layers") == 2);
+    forget_signal(world, "layers.leaving");
+    end(world, &started, 0, "what was said, once Claude Code ran");
+    forget(&started);
+    begin(world, &started, BARE, "CLAUDE_CODE_USE_BEDROCK", "1");
+    end(world, &started, 1, "what was said, with a refusal");
+    CHECK(count_said(&started, "a line of the layers") == 1);
+    forget(&started);
+    write_in(world->signals, "layers.noting", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "layers.noting.reached");
+    interrupt(&started);
+    forget_signal(world, "layers.noting");
+    end(world, &started, STOPPED_CODE, "what was said, with a stop");
+    CHECK(count_said(&started, "a line of the layers") == 1);
+    forget(&started);
+    world->terminal_attached = 0;
 }
 
 static void a_stop_while_claude_code_runs_is_claude_codes(host_world *world) {
@@ -535,6 +612,9 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     let_programs_be_interrupted();
     a_stop_while_the_layers_form_starts_nothing(&world);
     a_stop_while_the_front_door_is_asked_starts_nothing(&world);
+    a_stop_right_before_the_start_starts_nothing(&world);
+    a_stop_while_the_sizes_are_learned_ends_the_question(&world);
+    the_lines_are_said_again_only_after_claude_code_ran(&world);
     a_stop_while_claude_code_runs_is_claude_codes(&world);
     a_stop_while_the_layers_leave_ends_their_time(&world);
     without_claude_code_it_says_how_to_get_it(&world);
