@@ -40,9 +40,10 @@ function(claude_pages_test name)
     claude_test(${name})
     target_link_libraries(${name} PRIVATE forebay_objects runtime_objects runtime_secret_store runtime_path_entry)
     target_include_directories(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/runtime/src)
-    target_compile_definitions(${name} PRIVATE RUNTIME_PATH="$<TARGET_FILE:runtime>")
+    target_compile_definitions(${name} PRIVATE RUNTIME_PATH="$<TARGET_FILE:runtime>"
+        FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>")
     target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
-    add_dependencies(${name} runtime)
+    add_dependencies(${name} runtime fake_claude)
 endfunction()
 
 claude_pages_test(pages_test)

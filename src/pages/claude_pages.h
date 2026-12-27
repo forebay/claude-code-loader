@@ -22,7 +22,7 @@
 typedef struct claude_pages_place {
     /** As a start of no arguments finds it, without a front door, and with no `folder` where the user's is gone. */
     const claude_session *session;
-    /** Why nothing can be started here whatever the settings say, a {message, fix}, NULL for nothing. */
+    /** Why nothing can be started here, whatever the settings say and with a Claude Code too; a {message, fix}, NULL for nothing. */
     const cJSON *start_refusal;
     /** The folder of the record of sessions (sessions_seen.h). */
     const char *record;
@@ -34,6 +34,8 @@ typedef struct claude_pages_place {
     const runtime_pages_definition *plugin_pages;
     const forebay_pages_definition *provider_pages;
     void *context;
+    /** claude_find (find_claude.h), asked again whenever the files are read. */
+    int (*find)(void *context, char **binary, cJSON **refusal);
     /** The user wants Claude Code started with words, an array of texts: the pages are to end, and it starts after them. */
     void (*start)(void *context, const cJSON *words);
 } claude_pages_place;

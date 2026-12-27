@@ -5,6 +5,7 @@
 
 #include "pages/facts.h"
 #include "pages/claude_pages.h"
+#include "pages/questions.h"
 #include "pages/table.h"
 #include "pages/texts.h"
 #include "spisor/mutex.h"
@@ -30,9 +31,14 @@ struct claude_pages {
     page_facts facts;
     int are_facts_read;
     slot_place asked;
-    /** What the page of the models says of the last change, and in which terminal_role; NULL for nothing. */
+    page_questions questions;
+    /** What the page of this name says of what the last key came to, and in which terminal_role; NULL for nothing. */
+    const char *news_page;
     char *news;
     uint32_t news_role;
+    /** Whether the user was led to the page that installs or updates Claude Code, and whether they ran its command. */
+    int has_offered_application;
+    int has_run_command;
     /** The row the cursor is to stand on once a page is told, a static text or one of the page's slots; empty for none. */
     char stand[64];
     spisor_mutex lock;
@@ -42,14 +48,36 @@ struct claude_pages {
 /** One of cc's own pages. */
 typedef struct own_page {
     const char *name;
+    /** What of Claude Code's own it shows, ASKS of each question. */
+    unsigned asks;
     void (*tell)(claude_pages *pages, page_texts *texts);
     /** 0 when memory runs out. */
     int (*chosen)(claude_pages *pages, page_texts *texts, const char *row, const char *key);
 } own_page;
 
 extern const own_page OWN_HOME_PAGE;
+extern const own_page OWN_APPLICATION_PAGE;
 extern const own_page OWN_MODELS_PAGE;
 extern const own_page OWN_TAKE_OUT_PAGE;
+
+/** The question before Claude Code is installed or updated. */
+#define APPLICATION_PAGE "claude/get"
+
+/** Whether Claude Code is missing or too old, so that the page has a command of its vendor's to offer. */
+int is_application_offered(const claude_pages *pages);
+
+/**
+ * Has page, one of our names, say text beneath it until it is left or a key is pressed on it, instead of what was said before.
+ *
+ * @implNote News there is no memory for is lost, with nothing said in its place.
+ */
+void pages_set_news(claude_pages *pages, const char *page, const char *text, uint32_t role);
+
+/** pages_set_news of refusal, NULL for memory that ran out. */
+void pages_set_refusal(claude_pages *pages, page_texts *texts, const char *page, const cJSON *refusal);
+
+/** Has the cursor stand on row once a page is told. */
+void pages_stand(claude_pages *pages, const char *row);
 
 /** Has the files read anew before the next page is told. */
 void pages_read_again(claude_pages *pages);
