@@ -110,11 +110,11 @@ static cJSON *plugin(void) {
     return cJSON_Parse("{\"name\": \"" PLUGIN_NAME "\", \"description\": \"" PLUGIN_DESCRIPTION "\"}");
 }
 
-/** Adds the hook that has starter start the host id for event, at the starts matcher names, or at each when it is NULL. */
+/** Adds the hook that has starter start the host id for event, at the starts matcher names. */
 static int add_hook(cJSON *groups, const char *matcher, const char *starter, const char *id, const char *event) {
     const char *words[3] = {id, HOOK_WORD, event};
     cJSON *group = cJSON_CreateObject();
-    int is_whole = group != NULL && (matcher == NULL || add_text(group, "matcher", matcher));
+    int is_whole = group != NULL && add_text(group, "matcher", matcher);
     cJSON *hooks = is_whole ? cJSON_AddArrayToObject(group, "hooks") : NULL;
     cJSON *hook = hooks == NULL ? NULL : cJSON_CreateObject();
     int is_hook = hook != NULL && add_text(hook, "type", "command") && add_text(hook, "command", starter) &&
@@ -128,8 +128,8 @@ static cJSON *hooks_file(const char *starter, const char *id) {
     cJSON *file = cJSON_CreateObject();
     cJSON *events = file == NULL ? NULL : cJSON_AddObjectToObject(file, "hooks");
     cJSON *groups = events == NULL ? NULL : cJSON_AddArrayToObject(events, CLAUDE_START_EVENT);
-    return whole(file, groups != NULL && add_hook(groups, NULL, starter, id, HOOK_SESSION_START) &&
-                           add_hook(groups, CLAUDE_START_ANEW, starter, id, HOOK_TOLD_AT_LAUNCH));
+    return whole(file, groups != NULL && add_hook(groups, CLAUDE_SESSION_STARTS, starter, id, HOOK_SESSION_START) &&
+                           add_hook(groups, CLAUDE_LAUNCH_STARTS, starter, id, HOOK_TOLD_AT_LAUNCH));
 }
 
 static cJSON *marketplace_source(const char *root) {
