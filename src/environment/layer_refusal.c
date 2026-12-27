@@ -3,10 +3,10 @@
 #include "claude.h"
 #include "cli/refusal.h"
 #include "environment/settings_layers.h"
+#include "nothing_started.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
-#define NOT_STARTED ", so nothing was started"
 #define EVERY_ARGUMENT "every " CLAUDE_SETTINGS_ARGUMENT
 
 int may_count(const cJSON *layer) {
@@ -51,14 +51,14 @@ static cJSON *doubtful_refusal(const cJSON *layer, const detour *found) {
                              found->name, found->effect,
                              is_behind ? ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told"
                                        : ", and whether " CLAUDE_LABEL " goes by it cannot be told",
-                             NOT_STARTED};
+                             NOTHING_STARTED};
     return remediable_refusal(message, sizeof message / sizeof *message, found, EVERY_ARGUMENT,
                               is_behind ? ", or leave it out of the prompt" : ", or leave the option cc does not know out");
 }
 
 cJSON *detour_refusal(const cJSON *layer, const detour *found) {
     const char *name = json_text(layer, "name");
-    const char *message[] = {name, " sets ", found->name, found->effect, NOT_STARTED};
+    const char *message[] = {name, " sets ", found->name, found->effect, NOTHING_STARTED};
     return is_managed_layer(layer)    ? managed_detour_refusal(found)
            : is_doubtful_layer(layer) ? doubtful_refusal(layer, found)
                                       : remediable_refusal(message, sizeof message / sizeof *message, found, name, "");

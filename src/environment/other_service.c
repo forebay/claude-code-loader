@@ -5,6 +5,7 @@
 #include "environment/layer_refusal.h"
 #include "environment/settings_layers.h"
 #include "front_door.h"
+#include "nothing_started.h"
 #include "program/environment.h"
 #include "text.h"
 
@@ -22,7 +23,7 @@ static const char *other_service(const cJSON *variables) {
 }
 
 static cJSON *variable_refusal(const char *name) {
-    const char *message[] = {name, " is set" EFFECT ", so nothing was started"};
+    const char *message[] = {name, " is set" EFFECT NOTHING_STARTED};
     const char *fix[] = {"unset ", name, ", or start " CLAUDE_LABEL " with `" CLAUDE_BINARY "`"};
     return refusal_with_fix(message, sizeof message / sizeof *message, fix, sizeof fix / sizeof *fix);
 }
