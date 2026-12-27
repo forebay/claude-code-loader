@@ -24,6 +24,18 @@ static void an_address_is_shown_without_what_may_be_a_key(void) {
     expect_shown("orchard/tools#v1", "orchard/tools");
 }
 
+static void what_follows_the_last_part_of_an_address_with_a_scheme_is_not_shown(void) {
+    expect_shown("https://git.example/orchard/tools;token=key", "https://git.example/orchard/tools");
+    expect_shown("https://git.example/orchard/tools&token=key", "https://git.example/orchard/tools");
+    expect_shown("https://git.example/orchard/tools;token=key&other=key?third#fourth", "https://git.example/orchard/tools");
+    expect_shown("https://git.example;token=key", "https://git.example");
+    expect_shown("https://git.example/a;b/tools", "https://git.example/a;b/tools");
+    expect_shown("https://user:key@git.example/tools;token=key", "https://git.example/tools");
+    expect_shown("git@git.example:orchard/r&d", "git.example:orchard/r&d");
+    expect_shown("orchard/r&d@v1", "orchard/r&d@v1");
+    expect_shown("./r&d;old", "./r&d;old");
+}
+
 static void a_folder_is_shown_whole(void) {
     static const char *const FOLDERS[] = {"./tools", "../c#/tools", "~/tools", "/home/me@work/tools", "C:\\c#\\me@work", "C:/tools", ".", "~"};
     for (size_t index = 0; index < sizeof FOLDERS / sizeof *FOLDERS; index++) {
@@ -63,10 +75,15 @@ static void what_is_said_of_an_address_repeats_no_key(void) {
     expect_hidden("git does not know git@git.example:tools", "git@git.example:tools", "git does not know git.example:tools");
     expect_hidden("not found: orchard/tools", "orchard/tools", "not found: orchard/tools");
     expect_hidden("no such folder", "https://user:k/ey@git.example", NULL);
+    static const char *const SIGNED = "https://git.example/tools;token=key&other=third";
+    expect_hidden("cannot reach https://git.example/tools;token=key&other=third", SIGNED, "cannot reach https://git.example/tools");
+    expect_hidden("the token key is wrong", SIGNED, NULL);
+    expect_hidden("third is wrong", SIGNED, NULL);
 }
 
 int main(void) {
     an_address_is_shown_without_what_may_be_a_key();
+    what_follows_the_last_part_of_an_address_with_a_scheme_is_not_shown();
     a_folder_is_shown_whole();
     where_a_key_ends_in_no_sure_place_nothing_is_shown();
     what_is_said_of_an_address_repeats_no_key();
