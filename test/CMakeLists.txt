@@ -27,7 +27,7 @@ target_compile_definitions(entry_test PRIVATE
 claude_test(fitting_lines_test)
 claude_test(session_file_test)
 
-foreach(environment_part address awaited models other_ways own_environment own_header session_settings settings_layers uncounted_settings unheld_start users_address
+foreach(environment_part address awaited models other_ways own_header session_settings settings_layers uncounted_settings unheld_start users_address
     variables warnings window)
     claude_test(${environment_part}_test)
 endforeach()

@@ -137,6 +137,14 @@ static int hand_settings(cJSON **refusal) {
     return is_answered(session_settings(&session, given_settings, variables, variables, refusal));
 }
 
+static int settle_whom_it_asks(cJSON **refusal) {
+    (void)refusal;
+    cJSON *environment = cJSON_Duplicate(variables, 1);
+    int is_settled = environment != NULL && settle_environment(environment);
+    cJSON_Delete(environment);
+    return is_settled;
+}
+
 static int look_for_uncounted(cJSON **refusal) {
     return is_answered(uncounted_settings(&session, layers, refusal));
 }
@@ -343,7 +351,7 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"logins", read_logins, NULL},
                                        {"a start", start_told, NULL},
                                        {"an emptied token", start_emptied, NULL},
-                                       {"settings handed over", hand_settings, NULL},
+                                       {"settings handed over", hand_settings, NULL}, {"whom Claude Code asks", settle_whom_it_asks, NULL},
                                        {"arguments", hand_arguments, NULL},
                                        {"what does not count", look_for_uncounted, NULL},
                                        {"a broken argument", start_invalid, NULL},
