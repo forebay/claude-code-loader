@@ -93,45 +93,52 @@ static void expect(const told *given, const char *model, const char *mode, const
 }
 
 static void the_file_that_ranks_highest_is_named(void) {
-    expect(&(told){{MODEL("opus"), "{\"other\": 1}"}}, "nothing", "nothing", "the user's alone");
-    expect(&(told){{MODEL("opus"), MODEL("haiku")}}, "haiku/project/.claude/settings.json", "nothing", "the project's");
-    expect(&(told){{NULL, MODEL("haiku"), MODEL("sonnet")}}, "sonnet/project/.claude/settings.local.json", "nothing", "the local one");
-    expect(&(told){{MODE("plan"), MODE("acceptEdits"), NULL, MODE("dontAsk")}}, "nothing", "dontAsk managed/managed/managed-settings.json",
-           "the organization's");
-    expect(&(told){{MODEL("opus"), "{\"model\": null, \"permissions\": {\"defaultMode\": 7}}"}}, "nothing", "nothing", "no text");
+    expect(&(told){.files = {MODEL("opus"), "{\"other\": 1}"}}, "nothing", "nothing", "the user's alone");
+    expect(&(told){.files = {MODEL("opus"), MODEL("haiku")}},
+           "haiku/project/.claude/settings.json", "nothing", "the project's");
+    expect(&(told){.files = {NULL, MODEL("haiku"), MODEL("sonnet")}},
+           "sonnet/project/.claude/settings.local.json", "nothing", "the local one");
+    expect(&(told){.files = {MODE("plan"), MODE("acceptEdits"), NULL, MODE("dontAsk")}},
+           "nothing", "dontAsk managed/managed/managed-settings.json", "the organization's");
+    expect(&(told){.files = {MODEL("opus"), "{\"model\": null, \"permissions\": {\"defaultMode\": 7}}"}},
+           "nothing", "nothing", "no text");
 }
 
 /** Claude Code takes neither from a project, whose repository would lift the user's guard with it. */
 static void a_project_cannot_have_nobody_asked(void) {
-    expect(&(told){{MODE("plan"), MODE("bypassPermissions"), MODE("auto")}}, "nothing", "nothing", "over the user's");
-    expect(&(told){{MODE("plan"), MODE("acceptEdits"), MODE("auto")}}, "nothing", "acceptEdits/project/.claude/settings.json",
-           "over another of the project's");
-    expect(&(told){{MODE("plan"), NULL, NULL, MODE("auto")}}, "nothing", "auto managed/managed/managed-settings.json", "managed");
+    expect(&(told){.files = {MODE("plan"), MODE("bypassPermissions"), MODE("auto")}},
+           "nothing", "nothing", "over the user's");
+    expect(&(told){.files = {MODE("plan"), MODE("acceptEdits"), MODE("auto")}},
+           "nothing", "acceptEdits/project/.claude/settings.json", "over another of the project's");
+    expect(&(told){.files = {MODE("plan"), NULL, NULL, MODE("auto")}},
+           "nothing", "auto managed/managed/managed-settings.json", "managed");
 }
 
 static void a_managed_model_counts_with_a_login_alone(void) {
-    expect(&(told){{MODEL("opus"), NULL, NULL, MODEL("haiku")}}, "nothing", "nothing", "without a login");
-    expect(&(told){{MODEL("opus"), NULL, NULL, MODEL("haiku")}, NULL, 1}, "haiku managed/managed/managed-settings.json", "nothing",
-           "with one");
+    expect(&(told){.files = {MODEL("opus"), NULL, NULL, MODEL("haiku")}}, "nothing", "nothing", "without a login");
+    expect(&(told){.files = {MODEL("opus"), NULL, NULL, MODEL("haiku")}, .has_own_login = 1},
+           "haiku managed/managed/managed-settings.json", "nothing", "with one");
 }
 
 static void a_variable_goes_before_every_setting(void) {
     static const char *const IN_ENVIRONMENT = "{\"ANTHROPIC_MODEL\": \"fable\"}";
-    expect(&(told){{MODEL("opus"), MODEL("haiku")}, IN_ENVIRONMENT}, "fable by ANTHROPIC_MODEL", "nothing", "in the environment");
-    expect(&(told){{NAMED("sonnet"), MODEL("haiku")}, IN_ENVIRONMENT}, "sonnet by ANTHROPIC_MODEL/user/.claude/settings.json", "nothing",
-           "in a file");
-    expect(&(told){{MODEL("opus")}, "{\"ANTHROPIC_MODEL\": \"\"}"}, "nothing", "nothing", "an empty one");
+    expect(&(told){.files = {MODEL("opus"), MODEL("haiku")}, .environment = IN_ENVIRONMENT},
+           "fable by ANTHROPIC_MODEL", "nothing", "in the environment");
+    expect(&(told){.files = {NAMED("sonnet"), MODEL("haiku")}, .environment = IN_ENVIRONMENT},
+           "sonnet by ANTHROPIC_MODEL/user/.claude/settings.json", "nothing", "in a file");
+    expect(&(told){.files = {MODEL("opus")}, .environment = "{\"ANTHROPIC_MODEL\": \"\"}"},
+           "nothing", "nothing", "an empty one");
 }
 
 static void what_is_switched_off_is_no_start(void) {
     static const char NO_AUTO[] = "{\"permissions\": {\"disableAutoMode\": \"disable\"}}";
     static const char NO_BYPASS[] = "{\"permissions\": {\"disableBypassPermissionsMode\": \"disable\"}}";
-    expect(&(told){{MODE("auto"), NO_AUTO}}, "nothing", "off auto/project/.claude/settings.json", "auto");
-    expect(&(told){{MODE("auto"), NO_BYPASS}}, "nothing", "nothing", "auto beside the other switch");
-    expect(&(told){{MODE("bypassPermissions"), NULL, NULL, NO_BYPASS}}, "nothing",
+    expect(&(told){.files = {MODE("auto"), NO_AUTO}}, "nothing", "off auto/project/.claude/settings.json", "auto");
+    expect(&(told){.files = {MODE("auto"), NO_BYPASS}}, "nothing", "nothing", "auto beside the other switch");
+    expect(&(told){.files = {MODE("bypassPermissions"), NULL, NULL, NO_BYPASS}}, "nothing",
            "off bypassPermissions managed/managed/managed-settings.json", "bypass");
-    expect(&(told){{MODE("plan"), NO_AUTO}}, "nothing", "nothing", "a mode nobody switched off");
-    expect(&(told){{"{\"permissions\": {\"defaultMode\": \"auto\", \"disableAutoMode\": \"disable\"}}"}}, "nothing",
+    expect(&(told){.files = {MODE("plan"), NO_AUTO}}, "nothing", "nothing", "a mode nobody switched off");
+    expect(&(told){.files = {"{\"permissions\": {\"defaultMode\": \"auto\", \"disableAutoMode\": \"disable\"}}"}}, "nothing",
            "off auto/user/.claude/settings.json", "by the user's own file");
 }
 
