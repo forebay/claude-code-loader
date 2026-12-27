@@ -45,9 +45,9 @@ static void expect_answers(const char *stored, const char *providers, int has_ow
 #define EVERY(text) (const char *const[]){text, text, text, text}
 
 static void with_nothing_chosen_the_login_answers(void) {
-    expect_answers(NULL, PROVIDERS, 1, EVERY("your Claude login answers"));
-    expect_answers(MAP("\"opus\": []"), PROVIDERS, 1, EVERY("your Claude login answers"));
-    expect_answers(NULL, "[]", 1, EVERY("your Claude login answers"));
+    expect_answers(NULL, PROVIDERS, 1, EVERY("Claude login answers"));
+    expect_answers(MAP("\"opus\": []"), PROVIDERS, 1, EVERY("Claude login answers"));
+    expect_answers(NULL, "[]", 1, EVERY("Claude login answers"));
     expect_answers(NULL, PROVIDERS, 0, EVERY("nobody answers"));
     expect_answers(NULL, "[]", 0, EVERY("nobody answers"));
 }
@@ -55,10 +55,10 @@ static void with_nothing_chosen_the_login_answers(void) {
 static void a_chosen_model_answers_its_tier_and_those_nothing_is_chosen_for(void) {
     expect_answers(MAP("\"sonnet\": [" SMALL "]"), PROVIDERS, 1, EVERY("Small One answers"));
     expect_answers(MAP("\"Opus\": [" BIG "], \"sonnet\": [" LOGIN "]"), PROVIDERS, 1,
-                   (const char *const[]){"Big One answers", "your Claude login answers", "Big One answers", "Big One answers"});
+                   (const char *const[]){"Big One answers", "Claude login answers", "Big One answers", "Big One answers"});
     expect_answers(MAP("\"opus\": [" LOGIN "], \"haiku\": [" SMALL "]"), PROVIDERS, 1,
-                   (const char *const[]){"your Claude login answers", "your Claude login answers", "Small One answers",
-                                         "your Claude login answers"});
+                   (const char *const[]){"Claude login answers", "Claude login answers", "Small One answers",
+                                         "Claude login answers"});
     expect_answers(MAP("\"opus\": [" BIG "], \"default\": [{\"provider\": \"two\", \"model\": \"other\"}]"), PROVIDERS, 1,
                    (const char *const[]){"Big One answers", "other answers", "other answers", "other answers"});
 }
@@ -67,7 +67,7 @@ static void a_model_that_is_gone_is_replaced_by_none_but_the_one_behind_it(void)
     expect_answers(MAP("\"opus\": [" GONE "]"), PROVIDERS, 1, EVERY("nobody answers"));
     expect_answers(MAP("\"opus\": [" GONE ", " SMALL "]"), PROVIDERS, 1, EVERY("Small One answers"));
     expect_answers(MAP("\"opus\": [" GONE ", " LOGIN "], \"haiku\": [" SMALL "]"), PROVIDERS, 1,
-                   (const char *const[]){"your Claude login answers", "nobody answers", "Small One answers", "nobody answers"});
+                   (const char *const[]){"Claude login answers", "nobody answers", "Small One answers", "nobody answers"});
     expect_answers(MAP("\"opus\": [" LOGIN ", " BIG "]"), PROVIDERS, 0, EVERY("Big One answers"));
     expect_answers(MAP("\"opus\": [" BIG "]"), "[]", 1, EVERY("nobody answers"));
     expect_answers(MAP("\"opus\": [" GONE "]"), "[{\"name\": \"one\", \"models\": null}]", 1, EVERY("Old One answers"));
@@ -241,7 +241,7 @@ static void a_change_over_what_the_page_did_not_show_is_not_made(void) {
     set_settings(MAP("\"opus\": [" LOGIN "], \"haiku\": [" BIG "]"));
     cJSON *changed = change_models(&opened.place, &change, &refusal);
     CHECK(changed != NULL && cJSON_IsFalse(member(changed, "isChanged")));
-    expect_answer(member(changed, "choices"), "opus", "your Claude login answers");
+    expect_answer(member(changed, "choices"), "opus", "Claude login answers");
     expect_stored("{\"opus\": [" LOGIN "], \"haiku\": [" BIG "]}", "left alone");
     cJSON_Delete(changed);
     set_settings(MAP("\"opus\": [" BIG "], \"haiku\": [" BIG "]"));

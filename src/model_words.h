@@ -9,7 +9,9 @@
  * say with *is_out_of_memory left as it is, or memory that ran out with it set to 1.
  */
 
-#define MODEL_LOGIN_NAME "your Claude login"
+/** What the user's own login is called in a table, and in a sentence. */
+#define MODEL_LOGIN_LABEL "Claude login"
+#define MODEL_LOGIN_NAME "your " MODEL_LOGIN_LABEL
 
 /** What every change of a model means for the windows that are open. */
 extern const char MODEL_CHANGE_ON_OPEN_WINDOWS[];
@@ -17,7 +19,7 @@ extern const char MODEL_CHANGE_ON_OPEN_WINDOWS[];
 /** What entry of a slot's `chain` is called, one that is gone said to be so. */
 char *model_entry_said(const cJSON *entry, int *is_out_of_memory);
 
-/** Who answers slot now. */
+/** Who answers slot now, for a table. */
 char *model_answer_said(const cJSON *slot, int *is_out_of_memory);
 
 /** Which model chosen for slot is gone, who answers in its place, and what to do where nobody does. */

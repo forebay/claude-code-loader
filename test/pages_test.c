@@ -97,7 +97,7 @@ static void home_tells_what_the_files_know(void) {
                "row Sonnet | Stone One | of Plum, nothing chosen | In auto mode Claude Code has Sonnet check what it is about to do, "
                "and Stone One answers for Sonnet now. You can give Sonnet to your Claude login: parts of the conversation then go to "
                "Anthropic. If you do not, Claude Code may ask you each time instead.\n"
-               "row Haiku | your Claude login | Grain is not there any more | Grain is not there any more, so your Claude login "
+               "row Haiku | gone, now Claude login | Grain is not there any more | Grain is not there any more, so your Claude login "
                "answers, which you put behind it.\n"
                "row Fable | Stone One | of Plum, nothing chosen | " ON_OPEN_WINDOWS "\n"
                "heading \n"
@@ -114,7 +114,7 @@ static void with_nothing_chosen_the_login_answers_each(void) {
     open_at(HOME_PAGE);
     book_expect(&opened.book, "row Start | a new session in this folder\n");
     book_expect(&opened.book, "row Continue | the last session of this folder, if there is one\n");
-    book_expect(&opened.book, "row Opus | your Claude login |  | Nothing is chosen, so your Claude login answers each of them.\n");
+    book_expect(&opened.book, "row Opus | Claude login |  | Nothing is chosen, so your Claude login answers each of them.\n");
     book_expect(&opened.book, "row Providers | 2 on\nrow spisor plugins | 3 on\n");
     book_expect_not(&opened.book, "nobody answers");
     end_book();
@@ -214,7 +214,7 @@ static void providers_that_are_asked_yet_are_told_as_such(void) {
     stand_in.providers[0] = (offered_provider){"Plum", {{"plum:two", "Stone Two", "two"}}};
     CHECK(stand_in.chooser->changed(stand_in.chooser->context) == SPISOR_OK);
     book_wait(&opened.book);
-    book_expect(&opened.book, "row Opus | nobody | Stone One is not there any more | ");
+    book_expect(&opened.book, "row Opus | gone, now nobody | Stone One is not there any more | ");
     end_book();
 }
 
@@ -243,17 +243,17 @@ static void models_tells_every_place_and_how_it_stands(void) {
     sign_in(&opened.scene);
     open_at(MODELS_PAGE);
     book_expect(&opened.book, "row Opus |  | Stone One answers | An open window follows");
-    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
-    book_expect(&opened.book, "row   2 your Claude login |  | behind it | ");
-    book_expect(&opened.book, "row Haiku |  | your Claude login answers | Grain is not there any more, so your Claude login answers, which you put "
-                              "behind it.\nrow   1 Grain | Quince | not there any more | ");
-    book_expect(&opened.book, "row   2 your Claude login |  | there | ");
-    book_expect(&opened.book, "told   nothing chosen\n");
+    book_expect(&opened.book, "row  1 Stone One | Plum | there | ");
+    book_expect(&opened.book, "row  2 Claude login |  | behind it | ");
+    book_expect(&opened.book, "row Haiku |  | Claude login answers | Grain is not there any more, so your Claude login answers, which you put "
+                              "behind it.\nrow  1 Grain | Quince | not there any more | ");
+    book_expect(&opened.book, "row  2 Claude login |  | there | ");
+    book_expect(&opened.book, "told  nothing chosen\n");
     book_expect(&opened.book, "row Sonnet |  | Stone One answers | In auto mode Claude Code has Sonnet check");
-    book_expect_keys(&opened.book, "slot/opus", "enter choose, b one behind it, l your Claude login, d take out");
-    book_expect_keys(&opened.book, "place/opus/0", "enter choose, l your Claude login, d take out");
+    book_expect_keys(&opened.book, "slot/opus", "enter choose, b one behind it, l Claude login, d take out");
+    book_expect_keys(&opened.book, "place/opus/0", "enter choose, l Claude login, d take out");
     book_expect_keys(&opened.book, "place/opus/1", "enter choose, b one behind it, d take out");
-    book_expect_keys(&opened.book, "slot/sonnet", "enter choose, l your Claude login");
+    book_expect_keys(&opened.book, "slot/sonnet", "enter choose, l Claude login");
     end_book();
 }
 
@@ -267,14 +267,14 @@ static void a_picked_model_goes_where_it_was_asked_for(void) {
     book_expect(&opened.book, "title forebay/pick/opus\n");
     book_choose(&opened.book, "picked");
     book_expect(&opened.book, "title Models\n");
-    book_expect(&opened.book, "row   1 Stone Two | Plum | there | ");
+    book_expect(&opened.book, "row  1 Stone Two | Plum | there | ");
     expect_stored("{\"opus\":[{\"provider\":\"Plum\",\"model\":\"two\",\"name\":\"Stone Two\"}]}", "chosen");
     stand_in.picked_provider = "Quince", stand_in.picked_model = "pome", stand_in.picked_name = "Pome";
     book_press(&opened.book, "slot/opus", "b");
     book_choose(&opened.book, "picked");
-    book_expect(&opened.book, "row   2 Pome | Quince | behind it | ");
+    book_expect(&opened.book, "row  2 Pome | Quince | behind it | ");
     book_press(&opened.book, "place/opus/1", "l");
-    book_expect(&opened.book, "row   2 your Claude login |  | behind it | ");
+    book_expect(&opened.book, "row  2 Claude login |  | behind it | ");
     end_book();
 }
 
@@ -284,12 +284,12 @@ static void a_model_is_taken_out_after_a_question_where_that_changes_who_answers
     open_at(MODELS_PAGE);
     book_press(&opened.book, "place/opus/1", "d");
     book_expect(&opened.book, "title Models\n");
-    book_expect_not(&opened.book, "2 your Claude login");
+    book_expect_not(&opened.book, "2 Claude login");
     book_press(&opened.book, "slot/opus", "d");
     book_expect(&opened.book, "title Take Stone One out?\ntext No model is chosen then, so your Claude login answers.\n"
                               "heading \nrow No, leave it\nrow Yes, take it out\n");
     book_choose(&opened.book, "no");
-    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
+    book_expect(&opened.book, "row  1 Stone One | Plum | there | ");
     book_press(&opened.book, "place/opus/0", "d");
     book_choose(&opened.book, "yes");
     book_expect(&opened.book, "title Models\n");
@@ -305,9 +305,9 @@ static void a_choice_changed_from_elsewhere_is_shown_and_not_written_over(void) 
     set_settings(MAP("\"opus\": [" TWO "]"));
     book_press(&opened.book, "slot/opus", "l");
     book_expect(&opened.book, "status What you chose was changed from elsewhere meanwhile, so nothing was changed here.");
-    book_expect(&opened.book, "row   1 Stone Two | Plum | there | ");
+    book_expect(&opened.book, "row  1 Stone Two | Plum | there | ");
     book_press(&opened.book, "slot/opus", "l");
-    book_expect(&opened.book, "row   1 your Claude login |  | there | ");
+    book_expect(&opened.book, "row  1 Claude login |  | there | ");
     book_expect_not(&opened.book, "status ");
     end_book();
 }
@@ -319,7 +319,7 @@ static void a_choice_that_cannot_be_read_is_said_and_read_again(void) {
     book_expect(&opened.book, "row Read it again | Nothing is changed while it is so.\n");
     set_settings(MAP("\"opus\": [" ONE "]"));
     book_choose(&opened.book, "again");
-    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
+    book_expect(&opened.book, "row  1 Stone One | Plum | there | ");
     end_book();
 }
 
