@@ -53,8 +53,14 @@ int is_plugin_changing(const page_questions *questions) {
     return questions->known[QUESTION_PLUGIN_CHANGE].state == CLAUDE_ASKING;
 }
 
+/** Whether a change runs, also where what is known of it was lost for want of memory. */
+static int does_change_run(const page_questions *questions) {
+    claude_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
+    return is_plugin_changing(questions) || (asker != NULL && !claude_wait(asker, 0));
+}
+
 static int take_binary(page_questions *questions, const char *binary) {
-    if (is_same_text(questions->binary, binary) || is_plugin_changing(questions)) {
+    if (is_same_text(questions->binary, binary) || does_change_run(questions)) {
         return 1;
     }
     char *copy = binary == NULL ? NULL : spisor_memory_duplicate_text(binary);
@@ -82,7 +88,8 @@ static int look(page_questions *questions) {
         is_whole &= look_at(questions, index);
     }
     cJSON_Delete(questions->application);
-    questions->application = application_state(questions->binary, questions->known[QUESTION_VERSION].value, questions->at.environment);
+    questions->application = application_state(questions->binary, questions->is_search_refused,
+                                              questions->known[QUESTION_VERSION].value, questions->at.environment);
     return is_whole && questions->application != NULL;
 }
 
@@ -108,13 +115,23 @@ static int ask(page_questions *questions, int index, const cJSON *more) {
     return 1;
 }
 
+/** @implNote What is known is set and not looked at, which takes memory: a change that was started runs whatever fails. */
 int page_questions_change(page_questions *questions, const cJSON *words) {
-    return ask(questions, QUESTION_PLUGIN_CHANGE, words) && look_at(questions, QUESTION_PLUGIN_CHANGE);
+    if (!ask(questions, QUESTION_PLUGIN_CHANGE, words)) {
+        return 0;
+    }
+    claude_free_answer(&questions->known[QUESTION_PLUGIN_CHANGE]);
+    questions->known[QUESTION_PLUGIN_CHANGE].state = CLAUDE_ASKING;
+    return 1;
 }
 
 int page_questions_wait_for_change(page_questions *questions, unsigned milliseconds) {
     claude_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
-    return asker == NULL || (claude_wait(asker, milliseconds) && look_at(questions, QUESTION_PLUGIN_CHANGE));
+    if (asker != NULL && !claude_wait(asker, milliseconds)) {
+        return 0;
+    }
+    (void)look_at(questions, QUESTION_PLUGIN_CHANGE);
+    return 1;
 }
 
 /** Asks what is due of `asks`; 0 when memory runs out. *is_any_asked is set where something was. */
@@ -132,8 +149,9 @@ static int ask_due(page_questions *questions, unsigned asks, int *is_any_asked) 
     return 1;
 }
 
-int page_questions_bring(page_questions *questions, const char *binary, unsigned asks) {
+int page_questions_bring(page_questions *questions, const char *binary, int is_search_refused, unsigned asks) {
     int is_any_asked = 0;
+    questions->is_search_refused = is_search_refused;
     return take_binary(questions, binary) && look(questions) && ask_due(questions, asks, &is_any_asked) &&
            (!is_any_asked || look(questions));
 }

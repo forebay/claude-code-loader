@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "application.h"
 #include "auto_mode.h"
 #include "checkout.h"
 #include "claude.h"
@@ -48,6 +49,19 @@ char *shortened_path(const cJSON *environment, const char *path) {
     return joined_text(parts, 2);
 }
 
+char *claude_places_said(const cJSON *environment) {
+    char *binary = vendors_binary(environment);
+    if (binary == NULL && spisor_program_user_home(environment) == NULL) {
+        return spisor_memory_duplicate_text("on your PATH");
+    }
+    char *place = binary == NULL ? NULL : shortened_path(environment, binary);
+    const char *parts[2] = {"on your PATH or at ", place};
+    char *said = place == NULL ? NULL : joined_text(parts, 2);
+    spisor_memory_release(place);
+    spisor_memory_release(binary);
+    return said;
+}
+
 static char *folder_said(const cJSON *environment, const char *folder) {
     int is_out_of_memory = 0;
     char *root = checkout_root(folder, &is_out_of_memory);
@@ -83,14 +97,22 @@ static int read_login(page_facts *facts, const claude_session *session, const cJ
     return !is_out_of_memory;
 }
 
+static cJSON *missing_refusal(const cJSON *environment) {
+    char *places = claude_places_said(environment);
+    const char *parts[2] = {CLAUDE_LABEL " was not found ", places};
+    cJSON *refusal = places == NULL ? NULL : cli_refusal(parts, 2, "install " CLAUDE_LABEL ", or put it on your PATH");
+    spisor_memory_release(places);
+    return refusal;
+}
+
 /** Looks for Claude Code; without one that is the refusal of a start. */
 static int read_binary(page_facts *facts, const claude_pages_place *place) {
-    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH";
-    if (!place->find(place->context, &facts->binary, &facts->start_refusal)) {
+    if (!place->find(place->context, &facts->binary, &facts->search_refusal)) {
+        facts->start_refusal = cJSON_Duplicate(facts->search_refusal, 1);
         return is_told(facts->start_refusal);
     }
     if (facts->binary == NULL) {
-        facts->start_refusal = cli_refusal(&MISSING, 1, "install " CLAUDE_LABEL ", or put it on your PATH");
+        facts->start_refusal = missing_refusal(place->session->environment);
     }
     return facts->binary != NULL || is_told(facts->start_refusal);
 }
@@ -201,7 +223,8 @@ static int read_servers(page_facts *facts, const claude_pages_place *place) {
         facts->servers_refusal = cJSON_Duplicate(place->start_refusal, 1);
         return is_told(facts->servers_refusal);
     }
-    facts->servers = claude_servers(session, facts->binary == NULL ? "claude" : facts->binary, &facts->servers_refusal);
+    facts->servers = claude_servers(session, facts->binary == NULL ? "claude" : facts->binary, &facts->server_entries,
+                                    &facts->servers_refusal);
     return facts->servers != NULL || is_told(facts->servers_refusal);
 }
 
@@ -382,6 +405,7 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     }
     spisor_memory_release(facts->binary);
     spisor_memory_release(facts->folder);
+    cJSON_Delete(facts->search_refusal);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
     cJSON_Delete(facts->settings_refusal);
@@ -390,6 +414,7 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     cJSON_Delete(facts->overruled);
     cJSON_Delete(facts->uncounted);
     cJSON_Delete(facts->servers);
+    cJSON_Delete(facts->server_entries);
     cJSON_Delete(facts->servers_refusal);
     cJSON_Delete(facts->seen);
     cJSON_Delete(facts->seen_refusal);

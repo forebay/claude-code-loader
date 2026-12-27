@@ -37,6 +37,9 @@ const char *claude_login_said(const claude_pages *pages, page_texts *texts) {
 const char *claude_version_said(const claude_pages *pages, page_texts *texts) {
     const claude_answer *known = &pages->questions.known[QUESTION_VERSION];
     const char *version = json_text(known->value, "version");
+    if (pages->facts.search_refusal != NULL) {
+        return CLAUDE_LABEL ": not known";
+    }
     if (pages->facts.binary == NULL) {
         return CLAUDE_LABEL " is not there";
     }

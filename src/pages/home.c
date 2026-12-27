@@ -82,6 +82,10 @@ static void tell_place(const claude_pages *pages, page_texts *texts) {
                         TERMINAL_ROLE_TEXT_MUTED);
 }
 
+static const char *places_said(const claude_pages *pages, page_texts *texts) {
+    return page_text_taken(texts, claude_places_said(pages->place->session->environment));
+}
+
 /** The way to a Claude Code that can be used, where the vendor's own command is one. */
 static void tell_application(const claude_pages *pages, page_texts *texts) {
     const cJSON *application = pages->questions.application;
@@ -90,7 +94,8 @@ static void tell_application(const claude_pages *pages, page_texts *texts) {
         return;
     }
     const char *too_old = is_missing ? "" : page_text_joined(texts, json_text(application, "version"), " is too old", NULL);
-    const char *needed = is_missing ? "" : page_text_joined(texts, "cc needs ", json_text(application, "lowest"), " or later. ", NULL);
+    const char *needed = is_missing ? page_text_joined(texts, "It was not found ", places_said(pages, texts), ". ", NULL)
+                                    : page_text_joined(texts, "cc needs ", json_text(application, "lowest"), " or later. ", NULL);
     paint_row(pages->writer, &(page_row){.id = APPLICATION_ROW,
                                          .label = is_missing ? "Install " CLAUDE_LABEL : "Update " CLAUDE_LABEL,
                                          .cells = {{is_missing ? "it is not on this computer" : too_old, TERMINAL_ROLE_WARNING_TEXT}},
@@ -105,7 +110,10 @@ static void tell_start(const claude_pages *pages, page_texts *texts, const char 
     int is_of_settings = pages->place->start_refusal == NULL && pages->facts.binary != NULL;
     page_row row = {.id = id, .label = label, .cells = {{said, TERMINAL_ROLE_TEXT}}, .keys = {{PAGE_ENTER, enter}}};
     if (refusal != NULL) {
-        row.cells[0] = (terminal_cell){is_of_settings ? "not possible with your settings" : "not possible here",
+        int is_unknown = pages->place->start_refusal == NULL && pages->facts.search_refusal != NULL;
+        row.cells[0] = (terminal_cell){is_of_settings ? "not possible with your settings"
+                                       : is_unknown   ? "not known"
+                                                      : "not possible here",
                                        TERMINAL_ROLE_WARNING_TEXT};
         row.about = page_text_of_refusal(texts, refusal);
         row.keys[0].label = "look again";
@@ -365,14 +373,6 @@ static void tell_silence(const claude_pages *pages, page_texts *texts) {
     }
 }
 
-/** Leads the user once to the page of a Claude Code that is missing or too old. */
-static void lead_to_application(claude_pages *pages) {
-    if (is_application_offered(pages) && !pages->has_offered_application) {
-        pages->has_offered_application = 1;
-        pages->writer->go(pages->writer->context, APPLICATION_PAGE);
-    }
-}
-
 static void tell(claude_pages *pages, page_texts *texts) {
     pages->writer->title(pages->writer->context, "", claude_version_said(pages, texts));
     tell_place(pages, texts);
@@ -382,7 +382,6 @@ static void tell(claude_pages *pages, page_texts *texts) {
     tell_others(pages, texts);
     tell_keys(pages);
     tell_silence(pages, texts);
-    lead_to_application(pages);
 }
 
 static void look_again(claude_pages *pages) {

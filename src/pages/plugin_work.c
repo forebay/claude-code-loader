@@ -5,6 +5,8 @@
 
 #include "claude.h"
 #include "cli/output.h"
+#include "pages/plugin_rows.h"
+#include "shown_address.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -73,11 +75,18 @@ static int is_same(const char *one, const char *other) {
     return one == NULL || other == NULL ? one == other : strcmp(one, other) == 0;
 }
 
-const char *plugin_work_said(const claude_pages *pages, page_texts *texts, const char *id, const char *scope) {
-    const plugin_work *work = &pages->work;
+static int is_for(const plugin_work *work, const char *id, const char *scope) {
     int is_marketplace = work->change == PLUGIN_ADD_MARKETPLACE;
-    int is_it = id == NULL ? is_marketplace : !is_marketplace && is_same(work->id, id) && is_same(work->scope, scope);
-    return work->is_running && is_it ? page_text_joined(texts, words_of(pages)->runs, "...", NULL) : NULL;
+    return id == NULL ? is_marketplace : !is_marketplace && is_same(work->id, id) && is_same(work->scope, scope);
+}
+
+const char *plugin_work_said(const claude_pages *pages, page_texts *texts, const char *id, const char *scope) {
+    int is_running = pages->work.is_running && is_for(&pages->work, id, scope);
+    return is_running ? page_text_joined(texts, words_of(pages)->runs, "...", NULL) : NULL;
+}
+
+int plugin_work_wants_command(const claude_pages *pages, const char *id, const char *scope) {
+    return pages->work.command != NULL && is_for(&pages->work, id, scope);
 }
 
 const char *plugin_work_purpose(const claude_pages *pages, page_texts *texts) {
@@ -92,21 +101,44 @@ static const char *done_said(const claude_pages *pages, page_texts *texts, const
                             is_kept ? " Sessions that are open go on as before until they are started anew." : "", NULL);
 }
 
-/** Why it is not done, whose command is then asked about on a page of its own or cannot be agreed to. */
+/** text, which Claude Code wrote, without what is not shown of the address of a marketplace; NULL where that is not possible. */
+static const char *without_address(const claude_pages *pages, page_texts *texts, const char *text) {
+    char *shown = NULL;
+    if (pages->work.change != PLUGIN_ADD_MARKETPLACE) {
+        return text;
+    }
+    const char *address = page_text_visible(texts, pages->work.id);
+    int is_out_of_memory = !hide_in_text(text, address, &shown);
+    return page_text_if_any(texts, shown, is_out_of_memory);
+}
+
+static const char *left_out_said(const claude_pages *pages, page_texts *texts) {
+    return page_text_joined(texts, words_of(pages)->is_not_done,
+                            " What " CLAUDE_LABEL " says repeats a part of the address that is not shown, so it is left out.", NULL);
+}
+
+static const char *failure_said(const claude_pages *pages, page_texts *texts, const cJSON *refusal) {
+    const char *said = without_address(pages, texts, page_text_of_refusal(texts, refusal));
+    return said == NULL ? left_out_said(pages, texts) : said;
+}
+
+/** Why it is not done, whose command is then shown on a page of its own or cannot be agreed to. */
 static const char *undone_said(const claude_pages *pages, page_texts *texts, const cJSON *changed) {
     const cJSON *command = member(changed, "command");
     const char *message = json_text(changed, "message");
     const char *undone = words_of(pages)->is_not_done;
     if (json_text(command, "agreement") != NULL) {
-        return page_text_joined(texts, undone, " Its marketplace wants to run a command first, which the page of the plugins asks about.",
-                                NULL);
+        return page_text_joined(texts, undone, " Its marketplace wants to run a command first.", NULL);
     }
     if (cJSON_IsObject(command)) {
         return page_text_joined(texts, undone, " Its marketplace wants to run `", json_text(command, "text"),
                                 "`, which cannot be agreed to from here: use /plugin in " CLAUDE_LABEL ".", NULL);
     }
-    return message == NULL ? page_text_joined(texts, undone, " " CLAUDE_LABEL " does not say why.", NULL)
-                           : page_text_joined(texts, undone, " " CLAUDE_LABEL " says: ", message, NULL);
+    if (message == NULL) {
+        return page_text_joined(texts, undone, " " CLAUDE_LABEL " does not say why.", NULL);
+    }
+    const char *said = without_address(pages, texts, message);
+    return said == NULL ? left_out_said(pages, texts) : page_text_joined(texts, undone, " " CLAUDE_LABEL " says: ", said, NULL);
 }
 
 /** What came of the change that is known by now, in the terminal_role *role. */
@@ -114,12 +146,13 @@ static const char *end_said(const claude_pages *pages, page_texts *texts, uint32
     const claude_answer *known = &pages->questions.known[QUESTION_PLUGIN_CHANGE];
     int is_done = cJSON_IsTrue(member(known->value, "isDone"));
     *role = is_done ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_DANGER_TEXT;
-    return known->state == CLAUDE_FAILED ? page_text_of_refusal(texts, known->refusal)
-           : is_done                     ? done_said(pages, texts, known->value)
-                                         : undone_said(pages, texts, known->value);
+    return known->state == CLAUDE_FAILED     ? failure_said(pages, texts, known->refusal)
+           : known->state != CLAUDE_ANSWERED ? "What came of the change is not known. Look at the plugins again."
+           : is_done                         ? done_said(pages, texts, known->value)
+                                             : undone_said(pages, texts, known->value);
 }
 
-/** Keeps the command of the marketplace, which the user is asked about; 0 when memory runs out. */
+/** Keeps the command of the marketplace, which its row then leads to; 0 when memory runs out. */
 static int keep_command(claude_pages *pages) {
     const cJSON *command = member(pages->questions.known[QUESTION_PLUGIN_CHANGE].value, "command");
     if (json_text(command, "agreement") == NULL) {
@@ -130,13 +163,21 @@ static int keep_command(claude_pages *pages) {
     return pages->work.command != NULL;
 }
 
+/** Where the user finds the command that is kept, nothing for none. */
+static const char *way_to_command(const claude_pages *pages, page_texts *texts) {
+    const char *row = pages->work.change == PLUGIN_ADD_MARKETPLACE ? PLUGINS_MARKETPLACE_LABEL : pages->work.name;
+    return pages->work.command == NULL ? "" : page_text_joined(texts, " Press Enter on ", row, " to see it.", NULL);
+}
+
 int plugin_work_settle(claude_pages *pages, page_texts *texts, const char *page) {
     uint32_t role = TERMINAL_ROLE_TEXT;
     if (!pages->work.is_running || is_plugin_changing(&pages->questions)) {
         return 0;
     }
     const char *said = end_said(pages, texts, &role);
-    if (!keep_command(pages) || texts->has_failed) {
+    int is_kept = keep_command(pages);
+    said = page_text_joined(texts, said, way_to_command(pages, texts), NULL);
+    if (!is_kept || texts->has_failed) {
         texts->has_failed = 1;
         return 0;
     }
