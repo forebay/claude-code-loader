@@ -6,8 +6,8 @@
 
 #include "auto_mode.h"
 #include "claude.h"
-#include "model_words.h"
 #include "pages/claude_state.h"
+#include "pages/login_words.h"
 #include "pages/paint.h"
 #include "pages/question.h"
 #include "pages/settings_rows.h"
@@ -21,6 +21,7 @@
 #define RULES_ROW "rules"
 #define RULE_ROW "rule/"
 #define AGAIN_KEY "r"
+#define GIVE_SONNET "Give Sonnet to "
 
 /** The rules of one kind: their name in what CLAUDE_AUTO_MODE_QUESTION answers, and what becomes of what they are about. */
 typedef struct rule_kind {
@@ -36,12 +37,17 @@ static int is_check_known(const page_facts *facts) {
     return facts->choices != NULL && json_text(facts->choices, "doubt") == NULL;
 }
 
+/** What auto_mode_check answers, login being the user's own. */
+static cJSON *check_now(const page_facts *facts, const model_login *login) {
+    return auto_mode_check(facts->choices, is_login_answering(facts) ? login : NULL);
+}
+
 /** Who answers check, what auto_mode_check answers, without a verb; NULL for nobody. */
-static const char *asked_of(const cJSON *check) {
+static const char *asked_of(const cJSON *check, const model_login *login) {
     const char *by = json_text(check, "answeredBy");
     int is_model = by != NULL && strcmp(by, "model") == 0;
     int is_login = by != NULL && strcmp(by, "login") == 0;
-    return is_model ? json_text(check, "name") : is_login ? MODEL_LOGIN_NAME : NULL;
+    return is_model ? json_text(check, "name") : is_login ? login->name : NULL;
 }
 
 terminal_cell auto_mode_said(const claude_pages *pages, page_texts *texts) {
@@ -52,8 +58,9 @@ terminal_cell auto_mode_said(const claude_pages *pages, page_texts *texts) {
     if (!is_check_known(facts)) {
         return (terminal_cell){"not known", TERMINAL_ROLE_WARNING_TEXT};
     }
-    cJSON *check = auto_mode_check(facts->choices, facts->has_own_login);
-    const char *asked = asked_of(check);
+    model_login login = login_words(facts, texts);
+    cJSON *check = check_now(facts, &login);
+    const char *asked = asked_of(check, &login);
     texts->has_failed |= check == NULL;
     terminal_cell said = {is_login_unknown(facts) ? "not known" : "nobody to ask", TERMINAL_ROLE_WARNING_TEXT};
     if (asked != NULL) {
@@ -71,18 +78,18 @@ static void tell_unknown_check(const claude_pages *pages, page_texts *texts) {
                         TERMINAL_ROLE_WARNING_TEXT);
 }
 
-static void tell_ways(const claude_pages *pages, const cJSON *check) {
+static void tell_ways(const claude_pages *pages, page_texts *texts, const cJSON *check, const model_login *login) {
     static const page_column COLUMNS[] = {{"", 0}};
     paint_gap(pages->writer);
     paint_columns(pages->writer, COLUMNS, 1);
-    if (asked_of(check) == NULL) {
+    if (asked_of(check, login) == NULL) {
         paint_row(pages->writer, &(page_row){.id = CHOOSE_ROW,
                                              .label = "Choose who answers for Sonnet",
                                              .about = "Nobody answers for Sonnet, so nobody can check.",
                                              .keys = {{PAGE_ENTER, "models"}}});
     } else if (json_text(check, "offer") != NULL) {
         paint_row(pages->writer, &(page_row){.id = OFFER_ROW,
-                                             .label = "Give Sonnet to " MODEL_LOGIN_NAME,
+                                             .label = page_text_joined(texts, GIVE_SONNET, login->name, NULL),
                                              .about = "Parts of the conversation then go to Anthropic. If you do not, " CLAUDE_LABEL
                                                       " may ask you each time instead.",
                                              .keys = {{PAGE_ENTER, "choose"}}});
@@ -124,8 +131,9 @@ static void tell_check(const claude_pages *pages, page_texts *texts) {
         tell_unknown_check(pages, texts);
         return;
     }
-    cJSON *check = auto_mode_check(facts->choices, facts->has_own_login);
-    const char *asked = page_text_visible(texts, asked_of(check));
+    model_login login = login_words(facts, texts);
+    cJSON *check = check_now(facts, &login);
+    const char *asked = page_text_visible(texts, asked_of(check, &login));
     int is_anybody = asked[0] != '\0';
     texts->has_failed |= check == NULL;
     if (!is_anybody && is_login_unknown(facts)) {
@@ -136,7 +144,7 @@ static void tell_check(const claude_pages *pages, page_texts *texts) {
     }
     tell_asked(pages, (terminal_cell){is_anybody ? asked : "nobody", is_anybody ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT},
                is_anybody ? "answers for Sonnet" : NULL);
-    tell_ways(pages, check);
+    tell_ways(pages, texts, check, &login);
     cJSON_Delete(check);
 }
 
@@ -270,9 +278,11 @@ const own_page OWN_RULE_PAGE = {RULE_PAGE, ASKS(QUESTION_VERSION), tell_rule, ch
 
 static void tell_giving(claude_pages *pages, page_texts *texts) {
     runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
-    question.title = "Give Sonnet to " MODEL_LOGIN_NAME "?";
-    question.question = "Your " MODEL_LOGIN_LABEL " then answers whatever " CLAUDE_LABEL " asks Sonnet, the check of auto mode too. "
-                        "Parts of the conversation then go to Anthropic.";
+    const char *login = login_words(&pages->facts, texts).name;
+    question.title = page_text_joined(texts, GIVE_SONNET, login, "?", NULL);
+    question.question = page_text_joined(texts, page_text_begun_large(texts, login), " then answers whatever " CLAUDE_LABEL
+                                         " asks Sonnet, the check of auto mode too. Parts of the conversation then go to "
+                                         "Anthropic.", NULL);
     page_ask(pages, texts, &question, "give it");
 }
 

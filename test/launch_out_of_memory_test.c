@@ -342,11 +342,11 @@ static const cJSON *opus(void) {
         char *text = call;                                                                                             \
         return is_said(text, is_out_of_memory);                                                                        \
     }
-SAYING(say_entry, model_entry_said(cJSON_GetArrayItem(member(opus(), "chain"), 0), &is_out_of_memory))
-SAYING(say_answer, model_answer_said(opus(), &is_out_of_memory))
-SAYING(say_gone, model_gone_said(opus(), &is_out_of_memory))
-SAYING(say_change, model_change_said(choices, choices_after, &is_out_of_memory))
-SAYING(say_offer, model_check_offer(choices, 1, &is_out_of_memory))
+SAYING(say_entry, model_entry_said(cJSON_GetArrayItem(member(opus(), "chain"), 0), &MODEL_CLAUDE_LOGIN, &is_out_of_memory))
+SAYING(say_answer, model_answer_said(opus(), &MODEL_CLAUDE_LOGIN, &is_out_of_memory))
+SAYING(say_gone, model_gone_said(opus(), &MODEL_CLAUDE_LOGIN, &is_out_of_memory))
+SAYING(say_change, model_change_said(choices, choices_after, &MODEL_CLAUDE_LOGIN, &is_out_of_memory))
+SAYING(say_offer, model_check_offer(choices, &MODEL_CLAUDE_LOGIN, &is_out_of_memory))
 
 typedef struct subject {
     const char *label;

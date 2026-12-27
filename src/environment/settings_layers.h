@@ -94,6 +94,9 @@ int is_bare_mode(const claude_session *session, const cJSON *settled);
 /** Whether Claude Code gets a key from a helper under layers, in bare mode from that of `--settings` alone. */
 int has_key_helper(const cJSON *layers, int is_bare);
 
+/** The one of layers whose helper that is, borrowed; NULL for none. */
+const cJSON *key_helper_layer(const cJSON *layers, int is_bare);
+
 /** The one of layers that has Claude Code left without a token, borrowed; NULL for none. */
 const cJSON *token_emptying_layer(const cJSON *layers);
 

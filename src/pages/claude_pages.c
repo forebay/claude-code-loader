@@ -105,6 +105,10 @@ static int bring_answers(claude_pages *pages, page_texts *texts, const own_page 
         pages_read_again(pages);
         is_brought = bring_facts(pages);
     }
+    if (is_brought && !page_facts_take_login(&pages->facts, pages->place, page_answer(&pages->questions, QUESTION_LOGIN))) {
+        pages_read_again(pages);
+        is_brought = 0;
+    }
     return is_brought && !texts->has_failed;
 }
 

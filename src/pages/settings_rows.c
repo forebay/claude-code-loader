@@ -57,13 +57,17 @@ const char *path_said(const claude_pages *pages, page_texts *texts, const char *
     return page_text_visible(texts, page_text_taken(texts, shortened_path(pages->place->session->environment, path)));
 }
 
+const char *setting_place(const claude_pages *pages, page_texts *texts, const cJSON *setter) {
+    const char *file = json_text(setter, "file");
+    return file == NULL                                    ? "your environment"
+           : cJSON_IsTrue(member(setter, "isManaged")) ? "your organization's settings"
+                                                           : path_said(pages, texts, file);
+}
+
 const char *setter_said(const claude_pages *pages, page_texts *texts, const cJSON *overruling) {
-    const char *file = json_text(overruling, "file");
     const char *variable = json_text(overruling, "variable");
-    const char *where = file == NULL                                        ? "your environment"
-                        : cJSON_IsTrue(member(overruling, "isManaged")) ? "your organization's settings"
-                                                                            : path_said(pages, texts, file);
-    return page_text_joined(texts, variable == NULL ? "" : variable, variable == NULL ? "" : " in ", where, NULL);
+    return page_text_joined(texts, variable == NULL ? "" : variable, variable == NULL ? "" : " in ",
+                            setting_place(pages, texts, overruling), NULL);
 }
 
 terminal_cell settings_said(const claude_pages *pages, page_texts *texts) {
