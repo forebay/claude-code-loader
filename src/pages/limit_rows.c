@@ -86,22 +86,26 @@ static uint32_t thousandths_of(double used) {
 terminal_bar limit_bar(page_texts *texts, const usage_limit *limit, int64_t now) {
     terminal_bar bar = SPISOR_INIT(terminal_bar);
     int is_over = is_usage_limit_over(limit, now);
+    int is_ahead = is_usage_limit_ahead(limit, now);
     bar.label = window_said(texts, limit->window);
-    bar.is_known = !is_over && limit->used_telling == LIMIT_TOLD;
+    bar.is_known = !is_over && !is_ahead && limit->used_telling == LIMIT_TOLD;
     bar.thousandths = bar.is_known ? thousandths_of(limit->used) : 0;
     bar.role = bar.is_known && limit->used >= NEARLY_ALL ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_ACCENT_TEXT;
-    bar.detail = is_over ? over_said(texts, limit, now) : used_said(texts, limit, now);
+    bar.detail = is_ahead  ? "told at a time that is still to come, so not known"
+                 : is_over ? over_said(texts, limit, now)
+                           : used_said(texts, limit, now);
     return bar;
 }
 
 void tell_week(const terminal_writer *writer, page_texts *texts, const usage_limits *limits) {
     const usage_limit *week = usage_limit_of(limits, LIMIT_WEEK);
     terminal_bar bar = SPISOR_INIT(terminal_bar);
-    if (week == NULL && limits->state != LIMITS_UNREADABLE) {
+    if (week == NULL && (limits->state == LIMITS_UNKNOWN || limits->state == LIMITS_TOLD)) {
         return;
     }
     if (week != NULL) {
         bar = limit_bar(texts, week, now_milliseconds());
+        bar.detail = page_text_joined(texts, "the login that answered last: ", bar.detail, NULL);
     } else {
         bar.label = window_said(texts, LIMIT_WEEK);
         bar.role = TERMINAL_ROLE_ACCENT_TEXT;

@@ -5,16 +5,16 @@
 
 #define NOBODY                                                                                                        \
     "{\"isThere\":false,\"method\":\"none\",\"provider\":\"firstParty\",\"endsAt\":null,"                             \
-    "\"folder\":\"/home/node/.claude\",\"signIn\":[\"auth\",\"login\"]}"
+    "\"folder\":\"/home/node/.claude\",\"keySource\":null,\"signIn\":[\"auth\",\"login\"]}"
 #define INVENTED_TOKEN                                                                                                \
     "{\"isThere\":true,\"method\":\"oauth_token\",\"provider\":\"firstParty\",\"endsAt\":null,"                       \
-    "\"folder\":\"/home/node/.claude\",\"signIn\":[\"auth\",\"login\"]}"
+    "\"folder\":\"/home/node/.claude\",\"keySource\":null,\"signIn\":[\"auth\",\"login\"]}"
 #define KEY_HELPER                                                                                                    \
     "{\"isThere\":true,\"method\":\"api_key_helper\",\"provider\":\"firstParty\",\"endsAt\":null,"                    \
-    "\"folder\":\"/home/node/.claude\",\"signIn\":[\"auth\",\"login\"]}"
+    "\"folder\":\"/home/node/.claude\",\"keySource\":\"apiKeyHelper\",\"signIn\":[\"auth\",\"login\"]}"
 #define ENDS                                                                                                          \
     "{\"isThere\":true,\"method\":\"claude.ai\",\"provider\":null,\"endsAt\":\"2027-01-04T10:00:00.000Z\","           \
-    "\"folder\":null,\"signIn\":[\"auth\",\"login\"]}"
+    "\"folder\":null,\"keySource\":null,\"signIn\":[\"auth\",\"login\"]}"
 
 static claude_answer ask_login(const asking_page *page) {
     return answer_to(page, &CLAUDE_LOGIN_QUESTION, NULL);
