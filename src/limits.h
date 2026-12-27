@@ -15,9 +15,15 @@
 /** The window that `/usage` calls the current week. */
 #define LIMIT_WEEK "7d"
 
+#define MOST_LIMITS 20
+
 /** What the record tells. */
 typedef enum limits_state {
     LIMITS_UNREADABLE = 0,
+    /** It is no record any more, and the next answer writes it anew. */
+    LIMITS_DAMAGED,
+    /** It is whole, and in a format this forebay does not know. */
+    LIMITS_OF_ANOTHER_VERSION,
     /** No answer has told a limit yet. */
     LIMITS_UNKNOWN,
     LIMITS_TOLD
@@ -47,6 +53,8 @@ typedef struct usage_limits {
     limits_state state;
     usage_limit *list;
     size_t count;
+    /** Whether more were told than MOST_LIMITS, of which the first are here. */
+    int is_cut;
 } usage_limits;
 
 /** Reads what the front door keeps in record_file; 0 when memory runs out. For usage_limits_end whatever comes back. */
@@ -63,7 +71,13 @@ int usage_window_units(const char *window, char *unit);
 /** Whether the end that was told of limit came by now, after what is used was told. */
 int was_usage_limit_renewed(const usage_limit *limit, int64_t now);
 
-/** Whether limit has begun anew by now, by that or by its window's length, so that what is known is not of the present. */
+/** Whether limit was told so long after now that a clock was set since, by the ten minutes of forebay's keep_headers. */
+int is_usage_limit_ahead(const usage_limit *limit, int64_t now);
+
+/**
+ * Whether limit has begun anew by now, by that or by its window's length, so that what is known is not of the present. Where
+ * neither is known it is out of date after a day.
+ */
 int is_usage_limit_over(const usage_limit *limit, int64_t now);
 
 #endif

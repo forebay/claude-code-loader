@@ -405,6 +405,7 @@ static void where_the_terminal_is_not_handed_over_nothing_is_started(void) {
 static void a_login_without_an_end_is_told_without_one(void) {
     lay_out(NULL);
     answer_claude("auth-status.out", "{\"loggedIn\": true, \"authMethod\": \"oauth_token\", \"loginExpiresAt\": null}");
+    sign_in(&opened.scene);
     open_home();
     book_expect(&opened.book, "Claude login: there.\n");
     end_book();
@@ -437,6 +438,7 @@ static void a_question_that_fails_is_said_and_asked_again(void) {
     remove_scene_file(CLAUDE_ANSWERS, "auth-status.code");
     remove_scene_file(CLAUDE_ANSWERS, "auth-status.err");
     answer_claude("auth-status.out", SIGNED_IN);
+    sign_in(&opened.scene);
     book_press(&opened.book, "start", "r");
     wait_for_claude();
     while (strstr(opened.book.sheet, "no answer") != NULL) {
@@ -762,6 +764,36 @@ static void home_tells_which_sessions_wait_and_leads_to_them(void) {
     end_book();
 }
 
+/* A folder that says how to sign in. */
+
+#define PROJECTS_FILE "~" SLASH "orchard" SLASH ".claude" SLASH "settings.json"
+#define SETTINGS_FOLDER_OF(place) place "/.claude"
+
+static void set_projects_settings(const char *text) {
+    write_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json", text);
+}
+
+#define LOGIN_BY(method) "{\"loggedIn\": true, \"authMethod\": \"" method "\", \"apiProvider\": \"firstParty\", \"loginExpiresAt\": null}"
+#define BY_BEDROCK "{\"loggedIn\": true, \"authMethod\": \"third_party\", \"apiProvider\": \"bedrock\", \"loginExpiresAt\": null}"
+#define HELPER_SETTINGS "{\"apiKeyHelper\": \"no-such-helper\"}"
+#define BEDROCK_SETTINGS "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}"
+#define INSTEAD "text ~/orchard on main. Instead of a Claude login: "
+#define BY_THIS_FOLDER ", set by this folder's settings, " PROJECTS_FILE ".\n"
+
+/** Lays out a folder whose settings are projects, NULL for none, and a Claude Code that says answer of its login. */
+static void lay_out_login(const char *stored, const char *projects, const char *answer) {
+    lay_out(stored);
+    answer_claude("auth-status.out", answer);
+    if (projects != NULL) {
+        set_projects_settings(projects);
+    }
+}
+
+static void end_login(void) {
+    end_book();
+    remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
+}
+
 /* The limits. */
 
 #define MINUTE 60000.0
@@ -792,6 +824,33 @@ static void keep_nothing_but_hours(void) {
     keep_limits(&(forebay_pair){FIVE_HOURS_HEADER "utilization", "0.3"}, 1, (double)now_milliseconds());
 }
 
+/** said, of the login it is of, as Home has it. */
+static void expect_week_on_home(const char *said) {
+    char whole[256];
+    const char *detail = strrchr(said, '|') + 2;
+    snprintf(whole, sizeof whole, "%.*sthe login that answered last: %s", (int)(detail - said), said, detail);
+    book_expect(&opened.book, whole);
+}
+
+static void home_tells_the_week_only_while_a_claude_login_pays(void) {
+    static const char *const PROJECTS[] = {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}",
+                                           BEDROCK_SETTINGS};
+    char said[128];
+    for (size_t index = 0; index < sizeof PROJECTS / sizeof *PROJECTS; index++) {
+        lay_out_login(NULL, PROJECTS[index], SIGNED_IN);
+        sign_in(&opened.scene);
+        keep_week(0, 0, said);
+        open_home();
+        book_expect_not(&opened.book, "bar ");
+        end_login();
+    }
+    lay_out_login(NULL, NULL, SIGNED_OUT);
+    keep_week(0, 0, said);
+    open_home();
+    book_expect_not(&opened.book, "bar ");
+    end_login();
+}
+
 static void home_tells_the_week_once_it_is_known(void) {
     char said[128];
     lay_out(NULL);
@@ -801,12 +860,12 @@ static void home_tells_the_week_once_it_is_known(void) {
     keep_week(0, 0, said);
     book_press(&opened.book, "start", "r");
     wait_for_claude();
-    book_expect(&opened.book, said);
+    expect_week_on_home(said);
     remove_scene_file(SETTINGS_FOLDER, "limits.json");
     keep_week(120, 1, said);
     book_press(&opened.book, "start", "r");
     wait_for_claude();
-    book_expect(&opened.book, said);
+    expect_week_on_home(said);
     write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
     book_press(&opened.book, "start", "r");
     wait_for_claude();
@@ -859,7 +918,11 @@ static void no_number_an_unreadable_one_and_a_strange_one_are_three_sentences(vo
     book_expect_not(&opened.book, "bar ");
     write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
     book_press(&opened.book, "accounts", "r");
-    book_expect(&opened.book, WHOSE_LIMITS "text The kept numbers cannot be read. The next answer writes them anew.\n");
+    book_expect(&opened.book, WHOSE_LIMITS "text The kept numbers are damaged. The next answer writes them anew.\n");
+    write_scene_file(SETTINGS_FOLDER, "limits.json", "{\"format\": 7, \"headers\": {}}");
+    book_press(&opened.book, "accounts", "r");
+    book_expect(&opened.book, WHOSE_LIMITS "text Another version of forebay wrote the kept numbers, so they cannot be read here.\n");
+    book_expect_not(&opened.book, "writes them anew");
     book_expect_not(&opened.book, "bar ");
     remove_scene_file(SETTINGS_FOLDER, "limits.json");
     keep_limits(&(forebay_pair){WEEK_HEADER "utilization", "much"}, 1, (double)now_milliseconds());
@@ -1578,8 +1641,6 @@ static void what_was_chosen_and_cannot_be_read_is_nobody_s_answer(void) {
 /* Settings. */
 
 #define USERS_FILE "~" SLASH ".claude" SLASH "settings.json"
-#define PROJECTS_FILE "~" SLASH "orchard" SLASH ".claude" SLASH "settings.json"
-#define SETTINGS_FOLDER_OF(place) place "/.claude"
 #define NEXT_SESSION "It counts for the next session. Open ones stay as they are."
 #define NOT_HERE "What you choose is written to your file, but does not count here, as said below."
 #define OPUS_AND_PLAN "{\n  \"theirs\": {\"kept\": [1.0]},\n  \"model\": \"opus\",\n  \"permissions\": {\"defaultMode\": \"plan\", \"deny\": [\"Read(x)\"]}\n}\n"
@@ -1592,10 +1653,6 @@ static void expect_users_settings(const char *expected, const char *label) {
     char *text = read_scene_file(SETTINGS_FOLDER_OF(USER_FOLDER), "settings.json");
     check_text(text == NULL ? "no file" : text, expected, label);
     spisor_memory_release(text);
-}
-
-static void set_projects_settings(const char *text) {
-    write_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json", text);
 }
 
 static void open_settings_page(const char *text) {
@@ -1898,27 +1955,6 @@ static void a_choice_that_is_in_doubt_is_not_said_to_be_none(void) {
 
 /* What Claude Code signs in with. */
 
-#define LOGIN_BY(method) "{\"loggedIn\": true, \"authMethod\": \"" method "\", \"apiProvider\": \"firstParty\", \"loginExpiresAt\": null}"
-#define BY_BEDROCK "{\"loggedIn\": true, \"authMethod\": \"third_party\", \"apiProvider\": \"bedrock\", \"loginExpiresAt\": null}"
-#define HELPER_SETTINGS "{\"apiKeyHelper\": \"no-such-helper\"}"
-#define BEDROCK_SETTINGS "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}"
-#define INSTEAD "text ~/orchard on main. Instead of a Claude login: "
-#define BY_THIS_FOLDER ", set by this folder's settings, " PROJECTS_FILE ".\n"
-
-/** Lays out a folder whose settings are projects, NULL for none, and a Claude Code that says answer of its login. */
-static void lay_out_login(const char *stored, const char *projects, const char *answer) {
-    lay_out(stored);
-    answer_claude("auth-status.out", answer);
-    if (projects != NULL) {
-        set_projects_settings(projects);
-    }
-}
-
-static void end_login(void) {
-    end_book();
-    remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
-}
-
 static void expect_no_claude_login(void) {
     book_expect_not(&opened.book, ". Claude login: ");
     book_expect_not(&opened.book, "your Claude login");
@@ -1978,13 +2014,83 @@ static void a_key_is_told_with_who_sets_it(void) {
     end_login();
 }
 
-static void a_token_the_folder_sets_is_no_claude_login(void) {
-    lay_out_login(NULL, "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}", LOGIN_BY("oauth_token"));
+/** @implNote Claude Code 2.1.358 leaves what the folder's settings set out of what it says of its login, and starts with it all the same. */
+static void what_the_folder_sets_is_told_whatever_claude_says(void) {
+    static const struct {
+        const char *projects;
+        const char *said;
+        const char *row;
+    } CASES[] = {{"{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}", INSTEAD "a token" BY_THIS_FOLDER,
+                  "row Opus | token |  | Nothing is chosen, so the token answers each of them.\n"},
+                 {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", INSTEAD "an API key" BY_THIS_FOLDER,
+                  "row Opus | API key |  | Nothing is chosen, so the API key answers each of them.\n"}};
+    static const char *const ANSWERS[] = {SIGNED_IN, SIGNED_OUT};
+    for (size_t index = 0; index < 4; index++) {
+        lay_out_login(NULL, CASES[index / 2].projects, ANSWERS[index % 2]);
+        open_home();
+        book_expect(&opened.book, CASES[index / 2].said);
+        book_expect(&opened.book, CASES[index / 2].row);
+        book_expect_not(&opened.book, "nobody");
+        expect_no_claude_login();
+        end_login();
+    }
+    lay_out_login(NULL, "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"an-invented-token\"}}", SIGNED_OUT);
     open_home();
-    book_expect(&opened.book, INSTEAD "a token" BY_THIS_FOLDER);
-    book_expect(&opened.book, "row Opus | token |  | Nothing is chosen, so the token answers each of them.\n");
+    book_expect(&opened.book, "text ~/orchard on main. Claude login: there" BY_THIS_FOLDER);
+    book_expect_not(&opened.book, "nobody");
+    end_login();
+}
+
+static void a_token_of_the_user_is_told_apart_from_a_claude_login(void) {
+    lay_out_login(NULL, NULL, LOGIN_BY("oauth_token"));
+    set_scene_variable(&opened.scene, "ANTHROPIC_AUTH_TOKEN", "an-invented-token");
+    open_home();
+    book_expect(&opened.book, INSTEAD "a token, set by your environment.\n");
     expect_no_claude_login();
     end_login();
+    lay_out_login(NULL, NULL, LOGIN_BY("oauth_token"));
+    open_home();
+    book_expect(&opened.book, "Signed in by a way cc does not know: oauth_token");
+    end_login();
+}
+
+static void a_key_claude_keeps_is_told_as_the_one_it_says(void) {
+    lay_out_login(NULL, NULL, "{\"loggedIn\": true, \"authMethod\": \"api_key\", \"apiKeySource\": \"/login managed key\"}");
+    write_scene_file(USER_FOLDER, ".claude.json", "{\"primaryApiKey\": \"an-invented-key\"}");
+    set_scene_variable(&opened.scene, "ANTHROPIC_API_KEY", "an-invented-key");
+    open_home();
+    book_expect(&opened.book, INSTEAD "an API key, which Claude Code keeps.\n");
+    end_login();
+}
+
+static void a_login_a_start_does_not_find_is_told_as_that(void) {
+    lay_out_login(NULL, NULL, SIGNED_IN);
+    open_home();
+    book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest, but cc starts without it.\n");
+    book_expect(&opened.book, "row Opus | nobody |");
+    end_login();
+}
+
+/** The order was measured with Claude Code 2.1.358. */
+static void the_files_tell_who_pays_in_the_order_claude_goes_by(void) {
+    static const struct {
+        const char *projects;
+        const char *state;
+        const char *said;
+    } CASES[] = {{"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}", "{}", INSTEAD "a token"},
+                 {"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{}",
+                  INSTEAD "a key from a helper"},
+                 {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{\"oauthAccount\": {\"a\": 1}}", INSTEAD "an API key" BY_THIS_FOLDER},
+                 {"{}", "{\"primaryApiKey\": \"an-invented-key\", \"oauthAccount\": {\"a\": 1}}", "text ~/orchard on main. Claude login: there.\n"},
+                 {"{}", "{\"primaryApiKey\": \"an-invented-key\"}", INSTEAD "an API key, which Claude Code keeps.\n"}};
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        lay_out_login(NULL, CASES[index].projects, SIGNED_IN);
+        write_scene_file(USER_FOLDER, ".claude.json", CASES[index].state);
+        answer_claude("version.out", "2.1.310 (Claude Code)\n");
+        open_home();
+        book_expect(&opened.book, CASES[index].said);
+        end_login();
+    }
 }
 
 static void another_provider_is_named_and_answers_nothing_here(void) {
@@ -2062,6 +2168,7 @@ static void where_claude_is_not_asked_the_files_tell_how(void) {
 
 int main(void) {
     cJSON *declared = declare_defaults();
+    home_tells_the_week_only_while_a_claude_login_pays();
     home_tells_the_week_once_it_is_known();
     limits_tells_whose_words_the_numbers_are();
     limits_tells_the_window_and_the_model_that_came();
@@ -2155,7 +2262,11 @@ int main(void) {
     a_helper_the_folder_names_is_no_claude_login();
     the_other_pages_name_the_key_of_a_helper_too();
     a_key_is_told_with_who_sets_it();
-    a_token_the_folder_sets_is_no_claude_login();
+    what_the_folder_sets_is_told_whatever_claude_says();
+    a_token_of_the_user_is_told_apart_from_a_claude_login();
+    a_key_claude_keeps_is_told_as_the_one_it_says();
+    a_login_a_start_does_not_find_is_told_as_that();
+    the_files_tell_who_pays_in_the_order_claude_goes_by();
     another_provider_is_named_and_answers_nothing_here();
     a_method_nobody_knows_is_told_as_itself();
     what_claude_says_goes_before_what_the_files_know();

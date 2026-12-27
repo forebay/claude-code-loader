@@ -30,6 +30,9 @@
 #define HELPER_SETTINGS "{\"apiKeyHelper\": \"no-such-helper\"}"
 /** What a project sets that Claude Code, asked in it, says to have another provider. */
 #define ELSEWHERE_SETTINGS "{\"theirs\": true}"
+#define TOKEN_SETTINGS "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}"
+/** Of the last subject, for which the record is damaged. */
+#define DAMAGED_LIMITS "{\"damaged\": true}"
 #define NO_MEMORY_SAID "status Memory ran out. Close something else, then try again.\n"
 
 /** A page, and a key pressed on one of its rows, NULL for the page to be told alone. */
@@ -227,6 +230,13 @@ static const char *login_said_in(const char *projects) {
                                                        : SIGNED_IN;
 }
 
+static void keep_every_limit(void) {
+    const forebay_pair headers[] = {{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", "32503600000"},
+                                    {FIVE_HOURS_HEADER "utilization", "much"},
+                                    {MODELS_HEADER, "{\"others\": {\"a1b2\": {\"utilization\": 0.91, \"resets_at\": \"soon\"}}}"}};
+    keep_limits(headers, 4, (double)now_milliseconds());
+}
+
 static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode) {
     static const subject SUBJECTS[] = {{"the files", HOME_PAGE, NULL, NO_KEY, NULL, 1, PROJECTS_SETTINGS},
                                        {"home", HOME_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
@@ -257,7 +267,9 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"settings with a broken file", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0, "{ no json"},
                                        {"auto mode with a variable", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 1, NAMING_SETTINGS},
                                        {"home with the key of a helper", HOME_PAGE, NULL, NO_KEY, NULL, 1, HELPER_SETTINGS},
-                                       {"home with another provider", HOME_PAGE, NULL, NO_KEY, NULL, 1, ELSEWHERE_SETTINGS}};
+                                       {"home with another provider", HOME_PAGE, NULL, NO_KEY, NULL, 1, ELSEWHERE_SETTINGS},
+                                       {"home with a token of the folder", HOME_PAGE, NULL, NO_KEY, NULL, 1, TOKEN_SETTINGS},
+                                       {"limits of a damaged record", LIMITS_PAGE, NULL, NO_KEY, NULL, 1, DAMAGED_LIMITS}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         static outcome before;
         static outcome whole;
@@ -267,6 +279,11 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
         stand_in.claude = strcmp(SUBJECTS[index].page, APPLICATION_PAGE) == 0 ? NULL : FAKE_CLAUDE_PATH;
         write_scene_file(ORCHARD "/.claude", "settings.json", SUBJECTS[index].projects);
         answer_claude("auth-status.out", login_said_in(SUBJECTS[index].projects));
+        if (strcmp(SUBJECTS[index].projects, DAMAGED_LIMITS) == 0) {
+            write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
+        } else {
+            keep_every_limit();
+        }
         open_pages(SUBJECTS[index].page);
         look_before(&SUBJECTS[index], &before);
         run_with(&SUBJECTS[index], mode, 0, &whole);
@@ -327,13 +344,6 @@ static void a_change_that_was_started_counts_as_running_whatever_fails(allocatio
     close_pages();
 }
 
-static void keep_every_limit(void) {
-    const forebay_pair headers[] = {{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", "32503600000"},
-                                    {FIVE_HOURS_HEADER "utilization", "much"},
-                                    {MODELS_HEADER, "{\"others\": {\"a1b2\": {\"utilization\": 0.91, \"resets_at\": \"soon\"}}}"}};
-    keep_limits(headers, 4, (double)now_milliseconds());
-}
-
 int main(void) {
     spisor_json_use_library_allocator();
     cJSON *declared = declare_defaults();
@@ -344,7 +354,6 @@ int main(void) {
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
     add_servers();
-    keep_every_limit();
     answer_claude("agents.out", THREE_OPEN);
     answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);
