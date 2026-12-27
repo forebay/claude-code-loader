@@ -35,6 +35,13 @@ static void expect_refused(const asking_page *page, const char *binary, const ch
     cJSON_Delete(refusal);
 }
 
+static void a_name_claude_code_finds_no_server_by_is_refused(void) {
+    asking_page page;
+    open_page(&page, "sign-in-lost");
+    expect_refused(&page, page.place.binary, "__proto__", "Claude Code finds no server by the name __proto__");
+    close_page(&page);
+}
+
 static void any_name_is_handed_on_by_a_program(void) {
     asking_page page;
     open_page(&page, "sign-in");
@@ -104,6 +111,7 @@ static void another_batch_file_is_handed_no_name_it_may_act_on(void) {
 #endif
 
 int main(void) {
+    a_name_claude_code_finds_no_server_by_is_refused();
     any_name_is_handed_on_by_a_program();
 #if defined(_WIN32)
     npms_batch_file_is_started_as_its_program();

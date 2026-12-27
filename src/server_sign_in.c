@@ -13,6 +13,8 @@
 #include "cli/windows_line.h"
 #endif
 
+#define LOST_NAME "__proto__"
+
 static cJSON *start_of(const char *binary, const cJSON *words, const cJSON *environment) {
     int is_out_of_memory = 0;
     int may_be_npms = IS_WINDOWS && cli_needs_command_shell(binary);
@@ -65,7 +67,17 @@ static int is_handed_on(const cJSON *start, const char *id, const cJSON *environ
 }
 #endif
 
+/** @implNote Claude Code 2.1.358 keeps its servers in an object of JavaScript, in which this one name is no member. */
+static int is_findable(const char *id) {
+    return strcmp(id, LOST_NAME) != 0;
+}
+
 cJSON *server_sign_in(const char *binary, const cJSON *environment, const char *id, cJSON **refusal) {
+    if (!is_findable(id)) {
+        const char *said = "Claude Code finds no server by the name " LOST_NAME;
+        *refusal = cli_refusal(&said, 1, "give it another name where it is set up");
+        return NULL;
+    }
     const char *const words[] = {"mcp", "login", "--", id};
     cJSON *said = cJSON_CreateStringArray(words, sizeof words / sizeof *words);
     cJSON *start = said == NULL ? NULL : start_of(binary, said, environment);
