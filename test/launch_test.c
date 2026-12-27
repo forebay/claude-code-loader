@@ -785,7 +785,7 @@ static int count_said(const started_loader *started, const char *text) {
 
 /** Claude Code draws over the terminal, so what was said is said once more, before the time the layers take to leave. */
 static void the_lines_are_said_again_only_after_claude_code_ran(host_world *world) {
-    static const char *const BARE[] = {"open", NULL};
+    static const char *const BARE[] = {"open", "--", NULL};
     started_loader started;
     world->terminal_attached = 1;
     write_in(world->signals, "layers.leaving", "");
@@ -856,6 +856,7 @@ static void the_loaders_own_words_start_nothing(host_world *world) {
     static const char *const FAILING[] = {"open", "loader", "action", FRONT_DOOR, "exit-5", NULL};
     static const char *const UNKNOWN[] = {"open", "loader", "sk-not-a-real-key", NULL};
     static const char *const NONE[] = {"open", "loader", NULL};
+    static const char *const MODELS[] = {"open", "loader", "models", NULL};
     static const char *const FOREIGN_WORD[] = {"sk-not-a-real-key", NULL};
     const struct {
         const char *const *words;
@@ -864,8 +865,9 @@ static void the_loaders_own_words_start_nothing(host_world *world) {
     } CASES[] = {{RENDER, 0, "{\"name\":\"value\"}"},
                  {SHOWN, 1, "is a secret, which a command line would show"},
                  {FAILING, 5, ""},
-                 {UNKNOWN, 2, "action with a plugin and its action"},
-                 {NONE, 2, "action with a plugin and its action"},
+                 {UNKNOWN, 2, "loader takes models, providers, accounts, plugins, or action"},
+                 {NONE, 2, "needs a terminal"},
+                 {MODELS, 2, "needs a terminal"},
                  {FOREIGN_WORD, 2, "has no such word"}};
     for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
         started_loader started;
@@ -877,6 +879,76 @@ static void the_loaders_own_words_start_nothing(host_world *world) {
         }
         forget(&started);
     }
+}
+
+/** Starts the loader where a terminal is attached and keys, `<row> <key>` a line, are pressed on its pages. */
+static void show_pages(host_world *world, started_loader *started, const char *const *words, const char *keys,
+                       const char *kind, int code) {
+    forget_signal(world, "pages.log");
+    write_in(world->signals, "pages.keys", keys);
+    world->terminal_attached = 1;
+    begin(world, started, words, "TERM", kind);
+    end(world, started, code, keys);
+    world->terminal_attached = 0;
+}
+
+static void expect_pages(const host_world *world, const char *expected, const char *label) {
+    char *told = text_in(world->signals, "pages.log");
+    check_text(told == NULL ? "no page" : told, expected, label);
+    spisor_memory_release(told);
+}
+
+#define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable providers plugins\n"
+#define MODELS_TOLD "models: slot/opus slot/sonnet slot/haiku slot/fable\n"
+
+static void without_words_it_shows_its_pages(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const LOADER[] = {"open", "loader", NULL};
+    static const char *const MODELS[] = {"open", "loader", "models", NULL};
+    static const char *const CONTINUED[] = {"--continue", NULL};
+    static const char *const NOTHING[] = {NULL};
+    started_loader started;
+    write_in(world->base.root, ".claude/settings.json", "{}");
+    show_pages(world, &started, BARE, "", "xterm", 0);
+    expect_pages(world, HOME_TOLD "closed\n", "cc alone");
+    CHECK(started.claude == NULL && !exists_in(world->signals, "layers.log"));
+    forget(&started);
+    show_pages(world, &started, LOADER, "start m", "xterm", 0);
+    expect_pages(world, HOME_TOLD MODELS_TOLD HOME_TOLD "closed\n", "cc loader, to the models and back");
+    CHECK(started.claude == NULL);
+    forget(&started);
+    show_pages(world, &started, MODELS, "", "xterm", 0);
+    expect_pages(world, MODELS_TOLD "closed\n", "cc loader models");
+    forget(&started);
+    show_pages(world, &started, BARE, "start enter", "xterm", 0);
+    expect_pages(world, HOME_TOLD "closed\n", "the pages are closed before Claude Code starts");
+    expect_arguments(&started, NOTHING, "Start");
+    forget(&started);
+    show_pages(world, &started, BARE, "start c", "xterm", 0);
+    expect_arguments(&started, CONTINUED, "Continue");
+    forget(&started);
+}
+
+static void where_no_page_can_be_seen_claude_code_starts(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const LOADER[] = {"open", "loader", NULL};
+    static const char *const NOTHING[] = {NULL};
+    started_loader started;
+    show_pages(world, &started, BARE, "", "dumb", 0);
+    expect_pages(world, "no page", "a terminal that is dumb");
+    expect_arguments(&started, NOTHING, "a terminal that is dumb");
+    forget(&started);
+    write_in(world->signals, "pages.refuses", "");
+    show_pages(world, &started, BARE, "", "xterm", 0);
+    expect_arguments(&started, NOTHING, "a terminal that is refused");
+    expect_contains(started.run.err, "the pages of cc cannot be shown, so Claude Code starts without them: the terminal is of no kind",
+                    "why no page came");
+    forget(&started);
+    show_pages(world, &started, LOADER, "", "xterm", 1);
+    CHECK(started.claude == NULL);
+    expect_contains(started.run.err, "the terminal is of no kind that can be drawn on", "cc loader in such a terminal");
+    forget(&started);
+    forget_signal(world, "pages.refuses");
 }
 
 static void without_claude_code_it_says_how_to_get_it(host_world *world) {
@@ -1021,6 +1093,8 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     a_stop_while_claude_code_runs_is_claude_codes(&world);
     a_stop_while_the_layers_leave_ends_their_time(&world);
     the_settings_of_a_killed_loader_go_with_the_next(&world);
+    without_words_it_shows_its_pages(&world);
+    where_no_page_can_be_seen_claude_code_starts(&world);
     without_claude_code_it_says_how_to_get_it(&world);
     the_loaders_own_words_start_nothing(&world);
 #if defined(_WIN32)
