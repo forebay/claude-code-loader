@@ -45,7 +45,8 @@ static void write_state(const char *folder, const char *content) {
 }
 
 #define ACCOUNT "{\"oauthAccount\": {\"id\": \"1\"}}"
-#define LOGIN(tokens) "{\"claudeAiOauth\": {" tokens "}}"
+#define LOGIN_WITH(scopes, tokens) "{\"claudeAiOauth\": {\"scopes\": " scopes ", " tokens "}}"
+#define LOGIN(tokens) LOGIN_WITH("[\"user:profile\", \"user:inference\"]", tokens)
 #define SIGNED_IN LOGIN("\"accessToken\": \"a\", \"refreshToken\": \"r\", \"expiresAt\": 1")
 
 /** Expects the token Claude Code starts with, NULL for none, where the user has variables and their folder is home. */
@@ -191,7 +192,11 @@ static void only_tokens_that_can_be_used_are_a_login(void) {
                  {LOGIN("\"accessToken\": \"a\", \"refreshToken\": null, \"expiresAt\": 1"), TOKEN},
                  {LOGIN("\"accessToken\": \"\", \"refreshToken\": \"r\""), TOKEN},
                  {LOGIN("\"accessToken\": 1, \"refreshToken\": \"r\""), TOKEN},
-                 {LOGIN(""), TOKEN},
+                 {"{\"claudeAiOauth\": {}}", TOKEN},
+                 {"{\"claudeAiOauth\": {\"accessToken\": \"a\", \"refreshToken\": \"r\"}}", TOKEN},
+                 {LOGIN_WITH("null", "\"accessToken\": \"a\", \"refreshToken\": \"r\""), TOKEN},
+                 {LOGIN_WITH("[]", "\"accessToken\": \"a\", \"refreshToken\": \"r\""), TOKEN},
+                 {LOGIN_WITH("[\"user:profile\", 1]", "\"accessToken\": \"a\", \"refreshToken\": \"r\""), TOKEN},
                  {"{\"claudeAiOauth\": null}", TOKEN},
                  {"{}", TOKEN},
                  {"[]", TOKEN},

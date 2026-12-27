@@ -41,7 +41,7 @@
 #define TOKEN(token) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"" token "\"}}"
 #define HELPER(helper) "{\"apiKeyHelper\": " helper "}"
 #define EMPTIED_BESIDE(variable) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"\", \"" variable "\": \"mine\"}}"
-#define TOKENS "{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\"}}"
+#define TOKENS "{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\", \"scopes\": [\"user:inference\"]}}"
 #define LOGIN_TOKEN "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"mine\"}}"
 #define NAMED_FILE "the file named by --settings"
 #define MOST_ARGUMENTS 6
@@ -347,7 +347,7 @@ static void a_login_in_any_settings_keeps_the_placeholder_out(void) {
     expect_placeholder(&(launch){.files = {{FILES[0], "{\"env\": {\"ANTHROPIC_API_KEY\": {}}}"}}}, 1, "no text");
 }
 
-/** @implNote Measured with Claude Code 2.1.358 for the project's `settings.json`; its `settings.local.json` was not. */
+/** @implNote Measured with Claude Code 2.1.358. */
 static void a_login_token_of_the_project_is_nobodys(void) {
     static const char *const PROJECTS[] = {PROJECT "/.claude/settings.json", PROJECT "/.claude/settings.local.json"};
     static const char *const OTHERS[] = {USER "/.claude/settings.json", MANAGED "/managed-settings.json"};

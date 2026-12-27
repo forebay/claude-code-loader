@@ -29,6 +29,7 @@
 #define CLAUDE_TOKEN_HOME_VARIABLE "CLAUDE_SECURESTORAGE_CONFIG_DIR"
 #define CLAUDE_TOKEN_FILE ".credentials.json"
 #define CLAUDE_TOKEN_FILE_LOGIN "claudeAiOauth"
+#define CLAUDE_MODEL_SCOPE "user:inference"
 
 /** What Claude Code asks for a tier by, and the variables it reads for its model and for the name it shows. */
 typedef struct claude_tier {
