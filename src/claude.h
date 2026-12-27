@@ -76,6 +76,9 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 /** Where Claude Code keeps what goes on without a window, a folder for each. */
 #define CLAUDE_JOBS_FOLDER "jobs"
 #define CLAUDE_JOB_FILE "state.json"
+/** What each has a session of these go on, the one its next argument calls. */
+#define CLAUDE_WAKING_WORDS {"attach", "respawn"}
+#define CLAUDE_EVERY_JOB_ARGUMENT "--all"
 /** The folder for its own files, in place of the system's for such. */
 #define CLAUDE_TEMPORARY_VARIABLE "CLAUDE_CODE_TMPDIR"
 #define CLAUDE_TEMPORARY_FOLDER "claude"
