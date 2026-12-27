@@ -83,6 +83,7 @@ static const char *page_of_word(const char *word) {
         const char *word;
         const char *page;
     } PAGES[] = {{"models", MODELS_PAGE},
+                 {"sessions", SESSIONS_PAGE},
                  {"providers", PROVIDER_PAGES "providers"},
                  {"accounts", PROVIDER_PAGES "accounts"},
                  {"plugins", PLUGIN_PAGES "plugins"}};
@@ -104,7 +105,7 @@ static int run_loader_words(spisor_program *program, int count, char **words) {
     }
     const char *page = count == 1 ? page_of_word(words[0]) : NULL;
     return page != NULL ? open_page(program, page)
-                        : cli_misuse(LOADER_WORD " takes models, providers, accounts, plugins, or " ACTION_WORD
+                        : cli_misuse(LOADER_WORD " takes models, sessions, providers, accounts, plugins, or " ACTION_WORD
                                                  " with a plugin and its action");
 }
 
