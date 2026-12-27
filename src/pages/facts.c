@@ -119,7 +119,7 @@ static int read_start(page_facts *facts, const claude_pages_place *place) {
     return is_read;
 }
 
-static int is_same_folder(const char *one, const char *other) {
+int is_same_folder(const char *one, const char *other) {
 #if defined(_WIN32)
     return _stricmp(one, other) == 0;
 #else
@@ -127,20 +127,21 @@ static int is_same_folder(const char *one, const char *other) {
 #endif
 }
 
-/** @implNote A record that cannot be read tells of no session, as one that is not there does. */
-static int read_last_session(page_facts *facts, const claude_pages_place *place) {
-    cJSON *seen = place->session->folder == NULL ? NULL : sessions_seen(place->record);
-    const cJSON *session = NULL;
+static const cJSON *last_in(const cJSON *seen, const char *place) {
+    const cJSON *session;
     cJSON_ArrayForEach(session, seen) {
         const char *folder = json_text(session, "folder");
-        if (folder != NULL && is_same_folder(folder, place->session->folder)) {
-            break;
+        if (folder != NULL && is_same_folder(folder, place)) {
+            return session;
         }
     }
-    facts->last_session = session == NULL ? NULL : cJSON_Duplicate(session, 1);
-    int is_read = session == NULL || facts->last_session != NULL;
-    cJSON_Delete(seen);
-    return is_read;
+    return NULL;
+}
+
+static int read_sessions(page_facts *facts, const claude_pages_place *place) {
+    facts->seen = sessions_seen(place->record, &facts->seen_refusal);
+    facts->last_session = place->session->folder == NULL ? NULL : last_in(facts->seen, place->session->folder);
+    return facts->seen != NULL || is_told(facts->seen_refusal);
 }
 
 /* The plugins. */
@@ -309,7 +310,7 @@ static int read_choices(page_facts *facts, const claude_pages_place *place) {
 
 int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
     page_facts_end(facts, place);
-    return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) && read_last_session(facts, place) &&
+    return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) && read_sessions(facts, place) &&
            read_plugins(facts, place) && read_offers(facts, place, providers) && read_choices(facts, place);
 }
 
@@ -321,7 +322,8 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     spisor_memory_release(facts->folder);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
-    cJSON_Delete(facts->last_session);
+    cJSON_Delete(facts->seen);
+    cJSON_Delete(facts->seen_refusal);
     cJSON_Delete(facts->plugins_refusal);
     cJSON_Delete(facts->asked_providers);
     cJSON_Delete(facts->offered);

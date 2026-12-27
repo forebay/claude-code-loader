@@ -43,6 +43,8 @@ typedef struct pages_scene {
     claude_pages *pages;
     /** The words Claude Code was to be started with, NULL while it was not. */
     cJSON *started;
+    /** The folder it was to be started in, empty for the user's. */
+    char started_in[512];
 } pages_scene;
 
 /** What the stand-ins answer, set by a test before it opens the pages. */
@@ -227,7 +229,7 @@ static inline void answer_claude(const char *name, const char *text) {
 /** A Claude Code of today that is signed in, and was asked nothing yet. */
 static inline void answer_as_claude(void) {
     static const char *const ENDINGS[] = {".hang", ".go", ".code", ".err"};
-    static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update"};
+    static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update", "agents", "attach-7c5"};
     for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
         for (size_t ending = 0; ending < sizeof ENDINGS / sizeof *ENDINGS; ending++) {
             char file[64];
@@ -238,7 +240,22 @@ static inline void answer_as_claude(void) {
     remove_scene_file(CLAUDE_ANSWERS, "calls");
     answer_claude("version.out", "2.1.358 (Claude Code)\n");
     answer_claude("auth-status.out", SIGNED_IN);
+    answer_claude("agents.out", "[]\n");
 }
+
+/* The sessions Claude Code and the record of the loader know. */
+
+#define MEADOW USER_FOLDER "/meadow"
+#define AGENT(kind, id, name, folder, rest)                                                                            \
+    "{\"kind\": \"" kind "\", \"sessionId\": \"" id "\", \"name\": \"" name "\", \"cwd\": \"" folder "\", " rest "}"
+#define THREE_OPEN                                                                                                     \
+    "[" AGENT("interactive", "fence", "Paint the fence", MEADOW, "\"status\": \"waiting\", \"waitingFor\": \"permission prompt\"") \
+    ", " AGENT("interactive", "gate", "Fix the gate", ORCHARD, "\"status\": \"busy\"")                               \
+    ", " AGENT("background", "apples", "Count the apples", ORCHARD, "\"id\": \"7c5\", \"state\": \"done\"") "]"
+#define SEEN(id, folder, title) "{\"id\": \"" id "\", \"folder\": \"" folder "\", \"seenAt\": 1000, \"model\": \"opus\", \"title\": " title "}"
+#define RECORDED                                                                                                       \
+    "[" SEEN("gate", ORCHARD, "\"Fix the gate\"") ", " SEEN("quince", ORCHARD, "\"Plant the quince\"") ", "            \
+    SEEN("4f1c9a77", MEADOW, "null") "]"
 
 #define ONE "{\"provider\": \"Plum\", \"model\": \"one\", \"name\": \"Stone One\"}"
 #define TWO "{\"provider\": \"Plum\", \"model\": \"two\", \"name\": \"Stone Two\"}"
@@ -249,10 +266,11 @@ static inline void set_scene_variable(pages_scene *scene, const char *name, cons
     CHECK(cJSON_AddStringToObject(scene->environment, name, value) != NULL);
 }
 
-static inline void scene_start(void *context, const cJSON *words) {
+static inline void scene_start(void *context, const cJSON *words, const char *folder) {
     pages_scene *scene = context;
     cJSON_Delete(scene->started);
     scene->started = cJSON_Duplicate(words, 1);
+    snprintf(scene->started_in, sizeof scene->started_in, "%s", folder == NULL ? "" : folder);
 }
 
 static inline int scene_find(void *context, char **binary, cJSON **refusal) {
@@ -307,6 +325,7 @@ static inline void make_pages(pages_scene *scene) {
     scene->place = (claude_pages_place){.session = &scene->session,
                                         .start_refusal = scene->start_refusal,
                                         .record = RECORD,
+                                        .session_files = WHOLE_SCENE "/session-files",
                                         .flow = forebay_routing_definition_of(),
                                         .config = runtime_config_definition_of(),
                                         .ui = &ui,

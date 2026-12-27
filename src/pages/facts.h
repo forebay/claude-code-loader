@@ -15,8 +15,10 @@ typedef struct page_facts {
     cJSON *start_refusal;
     /** What start_settings answers. */
     cJSON *start;
-    /** The last session of the folder in our record. */
-    cJSON *last_session;
+    /** What sessions_seen answers, and the last one of the folder among them. */
+    cJSON *seen;
+    cJSON *seen_refusal;
+    const cJSON *last_session;
     /** Holds `front_door` and what it points at. */
     runtime_ui_session_answer session;
     const runtime_config_plugin *front_door;
@@ -40,6 +42,9 @@ int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);
 
 void page_facts_end(page_facts *facts, const claude_pages_place *place);
+
+/** Whether both name one folder, by their letters alone. */
+int is_same_folder(const char *one, const char *other);
 
 /** path as the user of environment writes it, with ~ for their own folder, freed; NULL when memory runs out. */
 char *shortened_path(const cJSON *environment, const char *path);

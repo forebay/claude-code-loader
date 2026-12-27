@@ -19,6 +19,12 @@ const char *claude_login_said(const claude_pages *pages, page_texts *texts);
 /** Why neither its version nor its login is known, NULL where nothing failed. */
 const char *claude_silence_said(const claude_pages *pages, page_texts *texts);
 
+/** What stands in place of an answer to question that is not known. */
+const char *claude_absence_said(const claude_pages *pages, page_question question);
+
+/** What a page of the answer to question says at its edge: from when it is, or that it is asked. */
+const char *claude_asked_said(const claude_pages *pages, page_texts *texts, page_question question);
+
 /** Whether there may be no login: Claude Code says so, or what the files know says so and it can still be asked. */
 int is_claude_signed_out(const claude_pages *pages);
 

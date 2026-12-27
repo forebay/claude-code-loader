@@ -898,7 +898,7 @@ static void expect_pages(const host_world *world, const char *expected, const ch
     spisor_memory_release(told);
 }
 
-#define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable providers plugins\n"
+#define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable sessions providers plugins\n"
 #define MODELS_TOLD "models: slot/opus slot/sonnet slot/haiku slot/fable\n"
 
 static void without_words_it_shows_its_pages(host_world *world) {
@@ -927,6 +927,29 @@ static void without_words_it_shows_its_pages(host_world *world) {
     show_pages(world, &started, BARE, "start c", "xterm", 0);
     expect_arguments(&started, CONTINUED, "Continue");
     forget(&started);
+}
+
+/** An earlier session is started in its own folder, and where that is gone nothing is. */
+static void an_earlier_session_goes_on_in_its_folder(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const RESUMED[] = {"--resume", "pear", NULL};
+    char *folder = runtime_joined(world->base.root, "pear-tree");
+    cJSON *record = cJSON_CreateArray();
+    cJSON *session = cJSON_CreateObject();
+    started_loader started;
+    CHECK(spisor_make_directories(folder) == SPISOR_OK);
+    cJSON_AddStringToObject(session, "id", "pear");
+    cJSON_AddStringToObject(session, "folder", folder);
+    cJSON_AddItemToArray(record, session);
+    char *text = cJSON_PrintUnformatted(record);
+    write_in(world->base.state, "hosts/" CLAUDE_LOADER "/sessions.json", text);
+    show_pages(world, &started, BARE, "start s\nearlier/pear enter", "xterm", 0);
+    expect_arguments(&started, RESUMED, "an earlier session");
+    expect_contains(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(started.claude, "folder")), "pear-tree", "where it is started");
+    forget(&started);
+    cJSON_free(text);
+    cJSON_Delete(record);
+    spisor_memory_release(folder);
 }
 
 static void where_no_page_can_be_seen_claude_code_starts(host_world *world) {
@@ -1094,6 +1117,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     a_stop_while_the_layers_leave_ends_their_time(&world);
     the_settings_of_a_killed_loader_go_with_the_next(&world);
     without_words_it_shows_its_pages(&world);
+    an_earlier_session_goes_on_in_its_folder(&world);
     where_no_page_can_be_seen_claude_code_starts(&world);
     without_claude_code_it_says_how_to_get_it(&world);
     the_loaders_own_words_start_nothing(&world);

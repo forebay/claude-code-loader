@@ -6,6 +6,7 @@
 #include "claude.h"
 #include "pages/paint.h"
 #include "pages/programs.h"
+#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 #include "text.h"
@@ -37,11 +38,13 @@ static int is_missing(const claude_pages *pages) {
 /** Where a Claude Code that was not found was looked for. */
 static const char *looked_for(const claude_pages *pages, page_texts *texts) {
     const cJSON *environment = pages->place->session->environment;
+    if (spisor_program_user_home(environment) == NULL) {
+        return "It was looked for on your PATH.";
+    }
     char *binary = vendors_binary(environment);
-    char *shortened = binary == NULL ? NULL : shortened_path(environment, binary);
-    const char *place = shortened == NULL ? NULL : page_text_taken(texts, shortened);
+    const char *place = page_text_taken(texts, binary == NULL ? NULL : shortened_path(environment, binary));
     spisor_memory_release(binary);
-    return page_text_joined(texts, "It was looked for on your PATH", place == NULL ? "." : " and at ", place, NULL);
+    return page_text_joined(texts, "It was looked for on your PATH and at ", place, NULL);
 }
 
 static const char *question_of(const claude_pages *pages, page_texts *texts) {
