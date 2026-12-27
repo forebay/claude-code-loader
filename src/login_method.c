@@ -54,11 +54,11 @@ static int add_kept_key(cJSON *set, const cJSON *environment) {
     return add_new_item(set, KEPT_KEY, whole_or_nothing(kept, kept != NULL && cJSON_AddTrueToObject(kept, "isKept") != NULL));
 }
 
-/** Adds what Claude Code goes by unless it is in bare mode: a login token, an account and the key it keeps. */
+/** Adds what Claude Code goes by unless it is in bare mode: a login token, and the login and the key it keeps. */
 static int add_logins(cJSON *set, const claude_session *session, const cJSON *layers) {
     int is_out_of_memory = 0;
-    int has_account = has_kept_account(session->environment, session->is_on_mac, &is_out_of_memory);
-    return !is_out_of_memory && cJSON_AddBoolToObject(set, "hasAccount", has_account) != NULL &&
+    int is_kept = has_kept_login(session->environment, session->is_on_mac, &is_out_of_memory);
+    return !is_out_of_memory && cJSON_AddBoolToObject(set, "hasKeptLogin", is_kept) != NULL &&
            add_variable_method(set, LOGIN_VARIABLE, CLAUDE_LOGIN_TOKEN_VARIABLE, session, layers) &&
            add_kept_key(set, session->environment);
 }
@@ -95,7 +95,7 @@ static login_method method_by_files(const cJSON *set) {
             return method_set(set, ORDER[index].kind, ORDER[index].name);
         }
     }
-    int is_kept_key = member(set, KEPT_KEY) != NULL && !cJSON_IsTrue(member(set, "hasAccount"));
+    int is_kept_key = member(set, KEPT_KEY) != NULL && !cJSON_IsTrue(member(set, "hasKeptLogin"));
     return is_kept_key ? method_set(set, LOGIN_KEY, KEPT_KEY) : (login_method){LOGIN_CLAUDE, NULL, NULL};
 }
 

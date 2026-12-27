@@ -789,6 +789,15 @@ static void lay_out_login(const char *stored, const char *projects, const char *
     }
 }
 
+static void keep_login(const char *tokens) {
+    write_scene_file(USER_FOLDER "/.claude", ".credentials.json", tokens);
+}
+
+/** Has the user signed in to Claude, by the file Claude Code keeps its tokens in. */
+static void keep_tokens(void) {
+    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\", \"expiresAt\": 1}}");
+}
+
 static void end_login(void) {
     end_book();
     remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
@@ -2034,10 +2043,21 @@ static void what_the_folder_sets_is_told_whatever_claude_says(void) {
         expect_no_claude_login();
         end_login();
     }
-    lay_out_login(NULL, "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"an-invented-token\"}}", SIGNED_OUT);
+}
+
+/** @implNote Claude Code 2.1.358 says "Not logged in" with that alone, and sends its own login where there is one. */
+static void a_login_token_of_the_folder_is_nobodys(void) {
+    const char *projects = "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"an-invented-token\"}}";
+    lay_out_login(NULL, projects, SIGNED_OUT);
     open_home();
-    book_expect(&opened.book, "text ~/orchard on main. Claude login: there" BY_THIS_FOLDER);
-    book_expect_not(&opened.book, "nobody");
+    book_expect(&opened.book, "Claude login: none.\nrow Sign in to Claude | nobody answers yet | ");
+    book_expect(&opened.book, "row Opus | nobody |");
+    end_login();
+    lay_out_login(NULL, projects, SIGNED_IN);
+    keep_tokens();
+    open_home();
+    book_expect(&opened.book, "text ~/orchard on main. Claude login: there, until Jan 14 at the latest.\n");
+    book_expect(&opened.book, "row Opus | Claude login |");
     end_login();
 }
 
@@ -2063,8 +2083,19 @@ static void a_key_claude_keeps_is_told_as_the_one_it_says(void) {
     end_login();
 }
 
-static void a_login_a_start_does_not_find_is_told_as_that(void) {
+static void tokens_without_an_account_are_a_login(void) {
     lay_out_login(NULL, NULL, SIGNED_IN);
+    keep_tokens();
+    open_home();
+    book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest.\n");
+    book_expect(&opened.book, "row Opus | Claude login |");
+    end_login();
+}
+
+/** One that ended and cannot be renewed: Claude Code tells of it all the same, and a start is handed the front door's token. */
+static void a_login_a_start_does_not_go_by_is_told_as_that(void) {
+    lay_out_login(NULL, NULL, SIGNED_IN);
+    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"expiresAt\": 1}}");
     open_home();
     book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest, but cc starts without it.\n");
     book_expect(&opened.book, "row Opus | nobody |");
@@ -2076,21 +2107,35 @@ static void the_files_tell_who_pays_in_the_order_claude_goes_by(void) {
     static const struct {
         const char *projects;
         const char *state;
+        int has_tokens;
         const char *said;
-    } CASES[] = {{"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}", "{}", INSTEAD "a token"},
-                 {"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{}",
+    } CASES[] = {{"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}", "{}", 0, INSTEAD "a token"},
+                 {"{\"apiKeyHelper\": \"no-such-helper\", \"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{}", 0,
                   INSTEAD "a key from a helper"},
-                 {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{\"oauthAccount\": {\"a\": 1}}", INSTEAD "an API key" BY_THIS_FOLDER},
-                 {"{}", "{\"primaryApiKey\": \"an-invented-key\", \"oauthAccount\": {\"a\": 1}}", "text ~/orchard on main. Claude login: there.\n"},
-                 {"{}", "{\"primaryApiKey\": \"an-invented-key\"}", INSTEAD "an API key, which Claude Code keeps.\n"}};
+                 {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{}", 1, INSTEAD "an API key" BY_THIS_FOLDER},
+                 {"{}", "{\"primaryApiKey\": \"an-invented-key\"}", 1, "text ~/orchard on main. Claude login: there.\n"},
+                 {"{}", "{\"primaryApiKey\": \"an-invented-key\"}", 0, INSTEAD "an API key, which Claude Code keeps.\n"}};
     for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
         lay_out_login(NULL, CASES[index].projects, SIGNED_IN);
         write_scene_file(USER_FOLDER, ".claude.json", CASES[index].state);
+        if (CASES[index].has_tokens) {
+            keep_tokens();
+        }
         answer_claude("version.out", "2.1.310 (Claude Code)\n");
         open_home();
         book_expect(&opened.book, CASES[index].said);
         end_login();
     }
+}
+
+static void a_key_goes_before_a_login_token(void) {
+    lay_out_login(NULL, NULL, SIGNED_IN);
+    answer_claude("version.out", "2.1.310 (Claude Code)\n");
+    set_scene_variable(&opened.scene, "ANTHROPIC_API_KEY", "an-invented-key");
+    set_scene_variable(&opened.scene, "CLAUDE_CODE_OAUTH_TOKEN", "an-invented-token");
+    open_home();
+    book_expect(&opened.book, INSTEAD "an API key, set by your environment.\n");
+    end_login();
 }
 
 static void another_provider_is_named_and_answers_nothing_here(void) {
@@ -2263,10 +2308,13 @@ int main(void) {
     the_other_pages_name_the_key_of_a_helper_too();
     a_key_is_told_with_who_sets_it();
     what_the_folder_sets_is_told_whatever_claude_says();
+    a_login_token_of_the_folder_is_nobodys();
+    tokens_without_an_account_are_a_login();
     a_token_of_the_user_is_told_apart_from_a_claude_login();
     a_key_claude_keeps_is_told_as_the_one_it_says();
-    a_login_a_start_does_not_find_is_told_as_that();
+    a_login_a_start_does_not_go_by_is_told_as_that();
     the_files_tell_who_pays_in_the_order_claude_goes_by();
+    a_key_goes_before_a_login_token();
     another_provider_is_named_and_answers_nothing_here();
     a_method_nobody_knows_is_told_as_itself();
     what_claude_says_goes_before_what_the_files_know();

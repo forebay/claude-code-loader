@@ -488,12 +488,18 @@ cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal) {
     return NULL;
 }
 
-/** Sets over environment what variables hold of a login and of bare mode, an emptied one too; 0 when memory runs out. */
-static int set_logins(cJSON *environment, const cJSON *variables) {
+/** What layer has the variable called name as, NULL where it sets none or Claude Code does not go by it. */
+static const char *variable_of(const cJSON *layer, const char *name) {
+    int is_nobodys = is_repositorys_layer(layer) && strcmp(name, CLAUDE_LOGIN_TOKEN_VARIABLE) == 0;
+    return is_nobodys || is_passed_over(layer) ? NULL : spisor_program_variable(member(layer, "env"), name);
+}
+
+/** Sets over environment what layer holds of a login and of bare mode, an emptied one too; 0 when memory runs out. */
+static int set_logins(cJSON *environment, const cJSON *layer) {
     static const char *const LOGINS[] = {CLAUDE_KEY_VARIABLE, CLAUDE_LOGIN_TOKEN_VARIABLE, CLAUDE_TOKEN_VARIABLE,
                                          CLAUDE_BARE_VARIABLE};
     for (size_t index = 0; index < sizeof LOGINS / sizeof *LOGINS; index++) {
-        const char *value = spisor_program_variable(variables, LOGINS[index]);
+        const char *value = variable_of(layer, LOGINS[index]);
         if (value != NULL && !spisor_program_set_variable(environment, LOGINS[index], value)) {
             return 0;
         }
@@ -505,7 +511,7 @@ cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers)
     cJSON *whole = cJSON_Duplicate(environment, 1);
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
-        if (whole != NULL && !is_passed_over(layer) && !set_logins(whole, member(layer, "env"))) {
+        if (whole != NULL && !set_logins(whole, layer)) {
             cJSON_Delete(whole);
             return NULL;
         }
@@ -528,7 +534,7 @@ const char *variable_in_force(const cJSON *environment, const cJSON *layers, con
     const cJSON *layer;
     *setter = NULL;
     cJSON_ArrayForEach(layer, layers) {
-        const char *value = is_passed_over(layer) ? NULL : spisor_program_variable(member(layer, "env"), name);
+        const char *value = variable_of(layer, name);
         if (value != NULL) {
             held = value;
             *setter = layer;
