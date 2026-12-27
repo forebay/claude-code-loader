@@ -865,7 +865,7 @@ static void the_loaders_own_words_start_nothing(host_world *world) {
     } CASES[] = {{RENDER, 0, "{\"name\":\"value\"}"},
                  {SHOWN, 1, "is a secret, which a command line would show"},
                  {FAILING, 5, ""},
-                 {UNKNOWN, 2, "loader takes models, providers, accounts, plugins, or action"},
+                 {UNKNOWN, 2, "loader takes models, sessions, providers, accounts, plugins, or action"},
                  {NONE, 2, "needs a terminal"},
                  {MODELS, 2, "needs a terminal"},
                  {FOREIGN_WORD, 2, "has no such word"}};
@@ -905,6 +905,7 @@ static void without_words_it_shows_its_pages(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
     static const char *const LOADER[] = {"open", "loader", NULL};
     static const char *const MODELS[] = {"open", "loader", "models", NULL};
+    static const char *const SESSIONS[] = {"open", "loader", "sessions", NULL};
     static const char *const CONTINUED[] = {"--continue", NULL};
     static const char *const NOTHING[] = {NULL};
     started_loader started;
@@ -919,6 +920,9 @@ static void without_words_it_shows_its_pages(host_world *world) {
     forget(&started);
     show_pages(world, &started, MODELS, "", "xterm", 0);
     expect_pages(world, MODELS_TOLD "closed\n", "cc loader models");
+    forget(&started);
+    show_pages(world, &started, SESSIONS, "", "xterm", 0);
+    expect_pages(world, "sessions:\nclosed\n", "cc loader sessions");
     forget(&started);
     show_pages(world, &started, BARE, "start enter", "xterm", 0);
     expect_pages(world, HOME_TOLD "closed\n", "the pages are closed before Claude Code starts");
