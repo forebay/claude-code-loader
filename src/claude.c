@@ -9,40 +9,59 @@ const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT] = {
     {"fable", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"},
 };
 
+static const char *const AUTO_MODE_PROMPTLESS[] = {"config", "defaults", "help", "reset", NULL};
+static const char *const SERVERS_PROMPTLESS[] = {"add",    "add-from-claude-desktop", "add-json", "get", "help", "list", "login", "logout",
+                                                 "remove", "reset-project-choices",   NULL};
+static const char *const PLUGINS_PROMPTLESS[] = {
+    "autoremove", "configure", "details", "disable", "enable", "help",   "i",         "init", "install", "list",
+    "marketplace", "new",      "prune",   "remove",  "restore-set-aside", "tag", "uninstall", "update", "validate", NULL};
+
 const claude_word CLAUDE_WORDS[] = {
-    {"accept-program", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"agents", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"attach", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"auth", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"auto-mode", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"bridge", CLAUDE_WORD_BEFORE_SETTINGS},
-    {"daemon", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"doctor", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"gateway", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"import", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"install", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"kill", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"logs", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"mcp", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"plugin", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"plugins", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"project", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"purge", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"rc", CLAUDE_WORD_BEFORE_SETTINGS},
-    {"remote", CLAUDE_WORD_BEFORE_SETTINGS},
-    {"remote-control", CLAUDE_WORD_BEFORE_SETTINGS},
-    {"respawn", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"rm", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"sandbox", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"self-hosted-agent-proxy", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"self-hosted-runner", CLAUDE_WORD_OF_SESSIONS_ELSEWHERE},
-    {"setup-token", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"stop", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"sync", CLAUDE_WORD_BEFORE_SETTINGS},
-    {"ultrareview", CLAUDE_WORD_BEHIND_SETTINGS},
-    {"update", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {"upgrade", CLAUDE_WORD_WITHOUT_SETTINGS},
-    {NULL, CLAUDE_WORD_BEHIND_SETTINGS}};
+    {"accept-program", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"agents", CLAUDE_WORD_BEHIND_SETTINGS, NULL},
+    {"attach", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"auth", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"auto-mode", CLAUDE_WORD_BEHIND_SETTINGS, AUTO_MODE_PROMPTLESS},
+    {"bridge", CLAUDE_WORD_BEFORE_SETTINGS, NULL},
+    {"daemon", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"doctor", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"gateway", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"import", CLAUDE_WORD_BEHIND_SETTINGS, NULL},
+    {"install", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"kill", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"logs", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"mcp", CLAUDE_WORD_BEHIND_SETTINGS, SERVERS_PROMPTLESS},
+    {"plugin", CLAUDE_WORD_BEHIND_SETTINGS, PLUGINS_PROMPTLESS},
+    {"plugins", CLAUDE_WORD_BEHIND_SETTINGS, PLUGINS_PROMPTLESS},
+    {"project", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"purge", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"rc", CLAUDE_WORD_BEFORE_SETTINGS, NULL},
+    {"remote", CLAUDE_WORD_BEFORE_SETTINGS, NULL},
+    {"remote-control", CLAUDE_WORD_BEFORE_SETTINGS, NULL},
+    {"respawn", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"rm", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"sandbox", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"self-hosted-agent-proxy", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"self-hosted-runner", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"setup-token", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"stop", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"sync", CLAUDE_WORD_BEFORE_SETTINGS, NULL},
+    {"ultrareview", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"update", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {"upgrade", CLAUDE_WORD_WITHOUT_SETTINGS, NULL},
+    {NULL, CLAUDE_WORD_BEHIND_SETTINGS, NULL}};
+
+#define NOT_THROUGH_FOREBAY ", not through forebay."
+#define AT_THE_VENDOR "This runs at Anthropic with your own Claude sign-in" NOT_THROUGH_FOREBAY
+
+const claude_elsewhere CLAUDE_ELSEWHERE[] = {
+    {"--cloud", AT_THE_VENDOR},
+    {"--remote", AT_THE_VENDOR},
+    {"ultrareview", AT_THE_VENDOR},
+    {"--environment", "This runs on a self-hosted runner of your organization with your own Claude sign-in" NOT_THROUGH_FOREBAY},
+    {"--desktop", "This opens the Claude Desktop app, which works with its own sign-in" NOT_THROUGH_FOREBAY},
+    {"self-hosted-runner", "This runs cloud sessions of your organization on this computer" NOT_THROUGH_FOREBAY},
+    {NULL, NULL}};
 
 const char *const CLAUDE_VALUED_OPTIONS[] = {
     "--add-dir", "--advisor", "--agent", "--agent-color", "--agent-id", "--agent-name", "--agent-type", "--agents",

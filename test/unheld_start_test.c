@@ -39,30 +39,74 @@ static void a_session_for_the_background_is_refused(void) {
     expect((const char *const[MOST_ARGUMENTS]){NULL}, NULL, NULL);
 }
 
-static void sessions_that_take_no_settings_are_refused(void) {
-    expect((const char *const[MOST_ARGUMENTS]){"self-hosted-runner", "--help"},
-           "self-hosted-runner runs sessions that take no settings from cc and so go past claude-code-proxy, so nothing was started",
-           "start it with `claude self-hosted-runner`");
-    expect((const char *const[MOST_ARGUMENTS]){"-p", "self-hosted-runner"}, NULL, NULL);
+#define AT_ANTHROPIC "This runs at Anthropic with your own Claude sign-in, not through forebay."
+#define ON_A_RUNNER "This runs on a self-hosted runner of your organization with your own Claude sign-in, not through forebay."
+#define IN_THE_APP "This opens the Claude Desktop app, which works with its own sign-in, not through forebay."
+#define FOR_OTHERS "This runs cloud sessions of your organization on this computer, not through forebay."
+
+typedef struct start_case {
+    const char *arguments[MOST_ARGUMENTS];
+    /** What is told of it, NULL for nothing. */
+    const char *told;
+    int is_left;
+} start_case;
+
+static void expect_cases(const start_case *cases, size_t count) {
+    for (size_t index = 0; index < count; index++) {
+        const char *const *arguments = cases[index].arguments;
+        const char *told = told_elsewhere(arguments, count_arguments(arguments));
+        check_text(told == NULL ? "nothing" : told, cases[index].told == NULL ? "nothing" : cases[index].told, arguments[0]);
+        check_text(is_left_to_claude(arguments, count_arguments(arguments)) ? "left" : "held", cases[index].is_left ? "left" : "held",
+                   arguments[0]);
+    }
 }
 
-static void a_word_counts_first_and_as_it_is_spelled(void) {
-    static const struct {
-        const char *arguments[MOST_ARGUMENTS];
-        claude_word_kind place;
-    } CASES[] = {{{"logs", "x"}, CLAUDE_WORD_WITHOUT_SETTINGS},     {{"stop", "x"}, CLAUDE_WORD_WITHOUT_SETTINGS},
-                 {{"attach", "x"}, CLAUDE_WORD_WITHOUT_SETTINGS},   {{"respawn", "x"}, CLAUDE_WORD_WITHOUT_SETTINGS},
-                 {{"rc"}, CLAUDE_WORD_BEFORE_SETTINGS},             {{"agents"}, CLAUDE_WORD_BEHIND_SETTINGS},
-                 {{"--verbose", "logs"}, CLAUDE_WORD_BEHIND_SETTINGS}, {{"Logs"}, CLAUDE_WORD_BEHIND_SETTINGS},
-                 {{"logs of today"}, CLAUDE_WORD_BEHIND_SETTINGS},  {{NULL}, CLAUDE_WORD_BEHIND_SETTINGS}};
-    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
-        CHECK(settings_place(CASES[index].arguments, count_arguments(CASES[index].arguments)) == CASES[index].place);
-    }
+static void work_done_elsewhere_is_told_and_left_to_claude_code(void) {
+    static const start_case CASES[] = {{{"--cloud", "hi"}, AT_ANTHROPIC, 1},
+                                       {{"-p", "--cloud=hi"}, AT_ANTHROPIC, 1},
+                                       {{"--model", "x", "--remote", "hi"}, AT_ANTHROPIC, 1},
+                                       {{"ultrareview", "12"}, AT_ANTHROPIC, 1},
+                                       {{"-p", "hi", "--environment", "ccpool_1"}, ON_A_RUNNER, 1},
+                                       {{"--desktop"}, IN_THE_APP, 1},
+                                       {{"self-hosted-runner", "--help"}, FOR_OTHERS, 1},
+                                       {{"--name", "--cloud"}, NULL, 0},
+                                       {{"-p", "--", "--cloud"}, NULL, 0},
+                                       {{"--of-tomorrow", "--cloud"}, NULL, 0},
+                                       {{"-p", "ultrareview"}, NULL, 0},
+                                       {{"--remote-control"}, NULL, 0},
+                                       {{"remote-control", "--cloud"}, NULL, 0},
+                                       {{"--teleport"}, NULL, 0}};
+    expect_cases(CASES, sizeof CASES / sizeof *CASES);
+}
+
+/** A word counts first alone, spelled so, and one that can send a prompt goes through the front door. */
+static void words_that_send_no_prompt_are_left_to_claude_code(void) {
+    static const start_case CASES[] = {{{"logs", "x"}, NULL, 1},
+                                       {{"stop", "x"}, NULL, 1},
+                                       {{"auth", "logout"}, NULL, 1},
+                                       {{"attach", "x"}, NULL, 1},
+                                       {{"respawn", "x"}, NULL, 1},
+                                       {{"mcp", "list"}, NULL, 1},
+                                       {{"plugin", "install", "x"}, NULL, 1},
+                                       {{"plugins", "list"}, NULL, 1},
+                                       {{"auto-mode", "defaults"}, NULL, 1},
+                                       {{"mcp", "serve"}, NULL, 0},
+                                       {{"plugin", "eval"}, NULL, 0},
+                                       {{"plugin", "of-tomorrow"}, NULL, 0},
+                                       {{"auto-mode", "critique"}, NULL, 0},
+                                       {{"mcp"}, NULL, 0},
+                                       {{"rc"}, NULL, 0},
+                                       {{"agents"}, NULL, 0},
+                                       {{"--verbose", "logs"}, NULL, 0},
+                                       {{"Logs"}, NULL, 0},
+                                       {{"logs of today"}, NULL, 0},
+                                       {{NULL}, NULL, 0}};
+    expect_cases(CASES, sizeof CASES / sizeof *CASES);
 }
 
 int main(void) {
     a_session_for_the_background_is_refused();
-    sessions_that_take_no_settings_are_refused();
-    a_word_counts_first_and_as_it_is_spelled();
+    work_done_elsewhere_is_told_and_left_to_claude_code();
+    words_that_send_no_prompt_are_left_to_claude_code();
     return check_summary("unheld_start_test");
 }

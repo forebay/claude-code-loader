@@ -207,10 +207,10 @@ static session_file *write_settings(const claude_start *start, const cJSON *sett
     return file;
 }
 
-/** Ends file, and says so when a session of this one goes on in the background, which asks nobody any more. */
+/** Ends file, and says so when a session of this one may go on in the background, which asks nobody any more. */
 static void end_settings(claude_start *start, session_file *file) {
     if (session_file_end(file)) {
-        say(&start->voice, "a session of this window goes on in the background, where it asks nobody once cc has ended: "
+        say(&start->voice, "a session of this window may go on in the background, where it asks nobody once cc has ended: "
                            "`claude agents` lists it, and `claude rm` takes it away");
     }
 }
@@ -234,19 +234,6 @@ static int run_with_settings(claude_start *start, const claude_session *session,
     return has_run;
 }
 
-/** Runs a word of Claude Code's that starts no session of its own; 0 with *code as run_unstopped. */
-static int run_as_typed(claude_start *start, cJSON *environment, int *code) {
-    cJSON *ours = add_ours(start, environment);
-    cJSON *arguments = ours == NULL ? NULL : cJSON_CreateStringArray(start->arguments, (int)start->count);
-    int has_run = arguments != NULL && run_unstopped(start, arguments, environment, code);
-    if (arguments == NULL) {
-        *code = refuse_unless_stopped(NULL);
-    }
-    cJSON_Delete(arguments);
-    cJSON_Delete(ours);
-    return has_run;
-}
-
 /** @implNote Asking the front door takes seconds, in which a stop may be asked for; run_unstopped looks for one. */
 static int run_with(claude_start *start, const claude_session *session) {
     claude_models models;
@@ -254,9 +241,7 @@ static int run_with(claude_start *start, const claude_session *session) {
     cJSON *environment = claude_environment(session, &models, &refusal);
     say_lines(&start->voice, start->settings.doubt, models.lines);
     int code = environment == NULL ? refuse_unless_stopped(refusal) : 0;
-    int takes_settings = settings_place(start->arguments, start->count) != CLAUDE_WORD_WITHOUT_SETTINGS;
-    if (environment != NULL && (takes_settings ? run_with_settings(start, session, &models, environment, &code)
-                                               : run_as_typed(start, environment, &code))) {
+    if (environment != NULL && run_with_settings(start, session, &models, environment, &code)) {
         say_again(start);
         learn_sizes(start, &models);
     }
@@ -310,6 +295,25 @@ static int start_claude(spisor_program *program, const char *binary, int count, 
     return code;
 }
 
+/** Runs Claude Code as typed, with what the user has, and says before whom it asks where that is not the front door. */
+static int leave_to_claude(spisor_program *program, const char *binary, int count, char **arguments) {
+    const char *told = told_elsewhere((const char *const *)arguments, (size_t)count);
+    cJSON *environment = layers_users_environment(spisor_program_environment(program));
+    cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
+    cJSON *refusal = NULL;
+    int code = 0;
+    cli_outlive_readers();
+    if (told != NULL) {
+        spisor_program_say(program, told);
+    }
+    if (environment == NULL || typed == NULL || !run_claude(binary, typed, environment, NULL, &code, &refusal)) {
+        code = cli_refuse_printably(refusal);
+    }
+    cJSON_Delete(typed);
+    cJSON_Delete(environment);
+    return code;
+}
+
 static int find_installed(spisor_program *program, char **binary, cJSON **refusal) {
     static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH, so nothing was started";
     if (claude_find(program, binary, refusal) && *binary == NULL) {
@@ -321,9 +325,12 @@ static int find_installed(spisor_program *program, char **binary, cJSON **refusa
 int claude_launch(spisor_program *program, int count, char **arguments) {
     char *binary = NULL;
     cJSON *refusal = NULL;
+    int is_left = is_left_to_claude((const char *const *)arguments, (size_t)count);
     int may_start = is_start_held((const char *const *)arguments, (size_t)count, &refusal) &&
-                    find_installed(program, &binary, &refusal) && claude_finish_registration(program, &refusal);
-    int code = may_start ? start_claude(program, binary, count, arguments) : cli_refuse_printably(refusal);
+                    find_installed(program, &binary, &refusal) && (is_left || claude_finish_registration(program, &refusal));
+    int code = !may_start ? cli_refuse_printably(refusal)
+               : is_left  ? leave_to_claude(program, binary, count, arguments)
+                          : start_claude(program, binary, count, arguments);
     spisor_memory_release(binary);
     return code;
 }
