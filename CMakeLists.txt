@@ -118,7 +118,8 @@ add_library(claude_start_objects OBJECT
     src/launch_settings.c
     src/open.c
     src/run_claude.c
-    src/settings_sources.c)
+    src/settings_sources.c
+    src/users_environment.c)
 target_link_libraries(claude_start_objects PUBLIC claude_objects)
 spisor_strict_warnings(claude_start_objects)
 
