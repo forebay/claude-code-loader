@@ -64,6 +64,11 @@ static spisor_status take_text(void *context, const char *text) {
     return SPISOR_OK;
 }
 
+static spisor_status await_key(void *context, const char *words) {
+    (void)context, (void)words;
+    return SPISOR_OK;
+}
+
 static spisor_status take_two(void *context, const char *one, const char *other) {
     (void)context, (void)one, (void)other;
     return SPISOR_OK;
@@ -101,7 +106,7 @@ static spisor_status open_only(void *context, const terminal_options *options, c
     only.program = program;
     only.log = signal_file("pages.log", "wb");
     only.writer = (terminal_writer){.size = sizeof only.writer, .context = &only, .changed = changed, .go = go, .back = back,
-                                    .hand_over = hand_over, .title = take_two, .text = take_text_in_role, .heading = take_text,
+                                    .hand_over = hand_over, .await_key = await_key, .title = take_two, .text = take_text_in_role, .heading = take_text,
                                     .column = column, .row = row, .search = take_text, .status = take_text_in_role,
                                     .key = take_two, .stand = take_text};
     go(&only, options->page);
