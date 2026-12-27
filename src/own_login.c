@@ -50,22 +50,20 @@ static cJSON *read_joined(const char *const *segments, size_t count, int *is_out
     return held;
 }
 
-static int has_state_folder(const cJSON *environment) {
-    return !is_blank(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE)) || spisor_program_user_home(environment) != NULL;
-}
-
 /** @implNote A folder the user set replaces their home rather than adding a second place to look, as in Claude Code. */
-char *claude_state_file(const cJSON *environment) {
-    const char *configured = spisor_program_variable(environment, CLAUDE_HOME_VARIABLE);
-    const char *segments[2] = {!is_blank(configured) ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
-    return segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
+int claude_state_file(const cJSON *environment, char **path) {
+    const char *configured = filled_text(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE));
+    const char *segments[2] = {configured != NULL ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
+    *path = segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
+    return segments[0] == NULL || *path != NULL;
 }
 
 static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
-    char *path = claude_state_file(environment);
+    char *path = NULL;
     spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
+    int is_found = claude_state_file(environment, &path);
     cJSON *held = path == NULL ? NULL : spisor_read_json_file(path, &state);
-    *is_out_of_memory |= state == SPISOR_JSON_FILE_OUT_OF_MEMORY || (path == NULL && has_state_folder(environment));
+    *is_out_of_memory |= !is_found || state == SPISOR_JSON_FILE_OUT_OF_MEMORY;
     spisor_memory_release(path);
     return held;
 }
@@ -73,8 +71,8 @@ static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
 static cJSON *read_token_file(const cJSON *environment, int *is_out_of_memory) {
     static const char *const FOLDERS[2] = {CLAUDE_TOKEN_HOME_VARIABLE, CLAUDE_HOME_VARIABLE};
     for (size_t index = 0; index < 2; index++) {
-        const char *segments[2] = {spisor_program_variable(environment, FOLDERS[index]), CLAUDE_TOKEN_FILE};
-        if (!is_blank(segments[0])) {
+        const char *segments[2] = {filled_text(spisor_program_variable(environment, FOLDERS[index])), CLAUDE_TOKEN_FILE};
+        if (segments[0] != NULL) {
             return read_joined(segments, 2, is_out_of_memory);
         }
     }
