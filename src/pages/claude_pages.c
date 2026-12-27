@@ -16,7 +16,7 @@ static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAG
                                           &OWN_MARKETPLACE_PAGE, &OWN_SERVERS_PAGE, &OWN_SERVER_PAGE,
                                           &OWN_CHECK_SERVERS_PAGE, &OWN_AUTO_MODE_PAGE, &OWN_RULE_PAGE,
                                           &OWN_GIVE_SONNET_PAGE, &OWN_SETTINGS_PAGE, &OWN_START_MODEL_PAGE,
-                                          &OWN_START_MODE_PAGE, &OWN_BYPASS_PAGE};
+                                          &OWN_START_MODE_PAGE, &OWN_BYPASS_PAGE, &OWN_LIMITS_PAGE};
 
 /** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
 static const own_page *page_named(const char *name) {
