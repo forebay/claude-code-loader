@@ -166,10 +166,11 @@ static void home_tells_what_the_files_know(void) {
                "row Plugins | 0 on\n"
                "row Servers | none added\n"
                "row Auto mode | asks Stone One\n"
+               "row Settings | Opus, plan mode\n"
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmspvaiogr", "the keys of the page");
+    check_text(opened.keys, "cmspvatiogr", "the keys of the page");
     end_book();
 }
 
@@ -228,7 +229,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "mspvaiogr", "no key continues");
+    check_text(opened.keys, "mspvatiogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -1111,6 +1112,199 @@ static void what_was_chosen_and_cannot_be_read_is_nobody_s_answer(void) {
     end_book();
 }
 
+/* Settings. */
+
+#if defined(_WIN32)
+#define SLASH "\\"
+#else
+#define SLASH "/"
+#endif
+#define USERS_FILE "~" SLASH ".claude" SLASH "settings.json"
+#define PROJECTS_FILE "~" SLASH "orchard" SLASH ".claude" SLASH "settings.json"
+#define SETTINGS_FOLDER_OF(place) place "/.claude"
+#define NEXT_SESSION "It counts for the next session. Open ones stay as they are."
+#define NOT_HERE "What you choose is written to your file, but does not count here, as said below."
+#define OPUS_AND_PLAN "{\n  \"theirs\": {\"kept\": [1.0]},\n  \"model\": \"opus\",\n  \"permissions\": {\"defaultMode\": \"plan\", \"deny\": [\"Read(x)\"]}\n}\n"
+
+static void set_users_settings(const char *text) {
+    write_scene_file(SETTINGS_FOLDER_OF(USER_FOLDER), "settings.json", text);
+}
+
+static void expect_users_settings(const char *expected, const char *label) {
+    char *text = read_scene_file(SETTINGS_FOLDER_OF(USER_FOLDER), "settings.json");
+    check_text(text == NULL ? "no file" : text, expected, label);
+    spisor_memory_release(text);
+}
+
+static void set_projects_settings(const char *text) {
+    write_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json", text);
+}
+
+static void open_settings_page(const char *text) {
+    lay_out(NULL);
+    if (text != NULL) {
+        set_users_settings(text);
+    }
+    open_at(SETTINGS_PAGE);
+}
+
+static void settings_tells_what_a_session_starts_with(void) {
+    open_settings_page(OPUS_AND_PLAN);
+    book_expect(&opened.book, "title Settings\n"
+                              "row Model | Opus | " NEXT_SESSION "\n"
+                              "row Mode | Plan | " NEXT_SESSION "\n"
+                              "heading \n"
+                              "text They stand in " USERS_FILE ", for every folder. A project's own settings may say otherwise.\n");
+    book_expect_keys(&opened.book, "model", "enter choose, d let Claude Code decide");
+    end_book();
+    open_settings_page(NULL);
+    book_expect(&opened.book, "row Model | Claude Code decides | " NEXT_SESSION "\nrow Mode | Claude Code decides | " NEXT_SESSION "\n");
+    book_expect_keys(&opened.book, "mode", "enter choose");
+    end_book();
+}
+
+static void a_choice_is_written_and_nothing_beside_it(void) {
+    open_settings_page(OPUS_AND_PLAN);
+    book_choose(&opened.book, "mode");
+    book_expect(&opened.book, "title Mode | now Plan\n"
+                              "row Claude Code decides\nrow Manual\nrow Accept edits\nrow Plan\n"
+                              "row Auto | a model checks instead | The page Auto mode says which model, and by which rules.\n"
+                              "row Don't ask\nrow Bypass permissions | it asks for nothing\n");
+    check_text(opened.stand, "value/plan", "the cursor stands on what holds");
+    book_choose(&opened.book, "value/acceptEdits");
+    expect_users_settings("{\n  \"theirs\": {\"kept\": [1.0]},\n  \"model\": \"opus\",\n"
+                          "  \"permissions\": {\"defaultMode\": \"acceptEdits\", \"deny\": [\"Read(x)\"]}\n}\n",
+                          "a mode chosen");
+    book_expect(&opened.book, "title Settings\nrow Model | Opus | " NEXT_SESSION "\nrow Mode | Accept edits | ");
+    book_press(&opened.book, "mode", "d");
+    book_expect(&opened.book, "row Mode | Claude Code decides | ");
+    book_choose(&opened.book, "model");
+    book_choose(&opened.book, "value/sonnet");
+    book_expect(&opened.book, "row Model | Sonnet | ");
+    book_expect_not(&opened.book, "status ");
+    char *text = read_scene_file(SETTINGS_FOLDER_OF(USER_FOLDER), "settings.json");
+    CHECK(text != NULL && strstr(text, "\"theirs\": {\"kept\": [1.0]}") != NULL && strstr(text, "\"deny\": [\"Read(x)\"]") != NULL &&
+          strstr(text, "defaultMode") == NULL && strstr(text, "\"model\": \"sonnet\"") != NULL);
+    spisor_memory_release(text);
+    end_book();
+}
+
+static void a_model_we_have_no_name_for_is_shown_and_kept(void) {
+    open_settings_page("{\"model\": \"claude-elm-9\"}");
+    book_expect(&opened.book, "row Model | claude-elm-9 | ");
+    book_choose(&opened.book, "model");
+    book_expect(&opened.book, "title Model | now claude-elm-9\nrow claude-elm-9\nrow Claude Code decides\nrow Default\n");
+    check_text(opened.stand, "own", "the cursor stands on it");
+    book_choose(&opened.book, "own");
+    expect_users_settings("{\"model\": \"claude-elm-9\"}", "chosen again");
+    book_expect(&opened.book, "title Settings\n");
+    end_book();
+}
+
+static void a_mode_that_asks_for_nothing_is_asked_about_first(void) {
+    open_settings_page(OPUS_AND_PLAN);
+    book_choose(&opened.book, "mode");
+    book_choose(&opened.book, "value/bypassPermissions");
+    expect_users_settings(OPUS_AND_PLAN, "before the answer");
+    book_expect(&opened.book, "title Bypass permissions?\ntext Claude Code then asks for nothing at all before it does something, "
+                              "in every session that starts with your settings.\n");
+    book_choose(&opened.book, "no");
+    expect_users_settings(OPUS_AND_PLAN, "after a no");
+    book_choose(&opened.book, "value/bypassPermissions");
+    book_choose(&opened.book, "yes");
+    char *text = read_scene_file(SETTINGS_FOLDER_OF(USER_FOLDER), "settings.json");
+    CHECK(text != NULL && strstr(text, "\"defaultMode\": \"bypassPermissions\"") != NULL);
+    spisor_memory_release(text);
+    book_expect(&opened.book, "title Settings\nrow Model | Opus | " NEXT_SESSION "\nrow Mode | Bypass permissions | ");
+    end_book();
+}
+
+static void a_file_changed_meanwhile_is_read_again(void) {
+    static const char THEIRS[] = "{\"model\": \"haiku\"}";
+    open_settings_page(OPUS_AND_PLAN);
+    book_choose(&opened.book, "model");
+    set_users_settings(THEIRS);
+    book_choose(&opened.book, "value/sonnet");
+    expect_users_settings(THEIRS, "what another program wrote");
+    book_expect(&opened.book, "title Settings\nrow Model | Haiku | ");
+    book_expect(&opened.book, "status Not changed: by now the file says something else. Choose again.");
+    set_users_settings(OPUS_AND_PLAN);
+    book_press(&opened.book, "model", "d");
+    expect_users_settings(OPUS_AND_PLAN, "what was not shown yet");
+    end_book();
+}
+
+static void settings_that_cannot_be_read_are_not_written(void) {
+    static const char BROKEN[] = "{ no json";
+    static const char FOREIGN[] = "{\"model\": {\"id\": \"opus\"}}";
+    open_settings_page(BROKEN);
+    book_expect(&opened.book, "settings.json");
+    book_expect(&opened.book, "row Read it again | Nothing is changed while it is so.\n");
+    book_expect_not(&opened.book, "row Model");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Settings | cannot be read\n");
+    book_choose(&opened.book, "settings");
+    set_users_settings(FOREIGN);
+    book_choose(&opened.book, "again");
+    book_expect(&opened.book, "holds something else than text under model");
+    book_expect_not(&opened.book, "row Model");
+    set_users_settings(OPUS_AND_PLAN);
+    book_choose(&opened.book, "again");
+    book_choose(&opened.book, "model");
+    set_users_settings(BROKEN);
+    book_choose(&opened.book, "value/sonnet");
+    expect_users_settings(BROKEN, "broken while it was chosen");
+    book_expect(&opened.book, "title Settings\n");
+    book_expect(&opened.book, "row Read it again");
+    end_book();
+}
+
+static void what_overrules_the_file_is_named(void) {
+    lay_out(NULL);
+    set_users_settings(OPUS_AND_PLAN);
+    set_projects_settings("{\"model\": \"haiku\", \"permissions\": {\"defaultMode\": \"bypassPermissions\"}}");
+    open_at(SETTINGS_PAGE);
+    book_expect(&opened.book, "row Model | Opus | " NOT_HERE "\nrow Mode | Plan | " NEXT_SESSION "\n");
+    book_expect(&opened.book, "text The model of a session here is Haiku: " PROJECTS_FILE " says so.\n");
+    book_expect_not(&opened.book, "The mode of");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Start | with Haiku, in plan mode\n");
+    book_expect(&opened.book, "row Settings | 1 overruled here\n");
+    end_book();
+    lay_out(NULL);
+    set_users_settings(OPUS_AND_PLAN);
+    set_projects_settings("{}");
+    write_scene_file(WHOLE_SCENE "/managed", "managed-settings.json", "{\"permissions\": {\"defaultMode\": \"dontAsk\"}}");
+    opened.scene.session.managed.folder = WHOLE_SCENE "/managed";
+    set_scene_variable(&opened.scene, "ANTHROPIC_MODEL", "fable");
+    open_at(SETTINGS_PAGE);
+    book_expect(&opened.book, "text The model of a session here is Fable: ANTHROPIC_MODEL in your environment says so.\n"
+                              "text The mode of a session here is Don't ask: your organization's settings say so.\n");
+    end_book();
+    lay_out(NULL);
+    set_users_settings("{\"permissions\": {\"defaultMode\": \"auto\"}}");
+    set_projects_settings("{\"permissions\": {\"disableAutoMode\": \"disable\"}}");
+    open_at(SETTINGS_PAGE);
+    book_expect(&opened.book, "text No session here starts in the mode Auto: " PROJECTS_FILE " switches it off.\n");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Start | a new session in this folder\n");
+    end_book();
+    remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
+}
+
+static void what_does_not_count_in_cc_is_told_with_where_it_stands(void) {
+    lay_out(NULL);
+    set_projects_settings("{\"env\": {\"HTTPS_PROXY\": \"http://of-the-user.example\"}}");
+    open_at(SETTINGS_PAGE);
+    book_expect(&opened.book, "heading \nrow HTTPS_PROXY | " PROJECTS_FILE " | no proxy | "
+                              "In " PROJECTS_FILE ". Nothing there is changed: it counts when you start claude itself.\n");
+    book_expect_not(&opened.book, "of-the-user");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Settings | 1 does not count in cc\n");
+    end_book();
+    remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
+}
+
 /* Models. */
 
 static void models_tells_every_place_and_how_it_stands(void) {
@@ -1272,6 +1466,14 @@ int main(void) {
     where_nobody_can_be_asked_the_models_are_offered();
     whom_it_asks_stands_while_the_rules_are_asked_or_fail();
     what_was_chosen_and_cannot_be_read_is_nobody_s_answer();
+    settings_tells_what_a_session_starts_with();
+    a_choice_is_written_and_nothing_beside_it();
+    a_model_we_have_no_name_for_is_shown_and_kept();
+    a_mode_that_asks_for_nothing_is_asked_about_first();
+    a_file_changed_meanwhile_is_read_again();
+    settings_that_cannot_be_read_are_not_written();
+    what_overrules_the_file_is_named();
+    what_does_not_count_in_cc_is_told_with_where_it_stands();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

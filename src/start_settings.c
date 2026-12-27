@@ -43,13 +43,46 @@ typedef struct setting_change {
 
 static cJSON *key_of(start_setting setting) {
     static const char *const MODEL[1] = {"model"};
-    static const char *const MODE[2] = {"permissions", "defaultMode"};
+    static const char *const MODE[2] = {CLAUDE_PERMISSIONS_SETTING, CLAUDE_MODE_SETTING};
     return setting == START_MODEL ? cJSON_CreateStringArray(MODEL, 1) : cJSON_CreateStringArray(MODE, 2);
 }
 
 static const char *value_in(const cJSON *settings, start_setting setting) {
     return setting == START_MODEL ? json_text(settings, "model")
-                                  : json_text(member(settings, "permissions"), "defaultMode");
+                                  : json_text(member(settings, CLAUDE_PERMISSIONS_SETTING), CLAUDE_MODE_SETTING);
+}
+
+static int is_foreign(const cJSON *value) {
+    return value != NULL && !cJSON_IsNull(value) && !cJSON_IsString(value);
+}
+
+/** What settings hold where a start setting belongs that is none this program knows, NULL for nothing. */
+static const char *foreign_in(const cJSON *settings) {
+    const cJSON *permissions = member(settings, CLAUDE_PERMISSIONS_SETTING);
+    if (is_foreign(member(settings, "model"))) {
+        return " holds something else than text under model";
+    }
+    if (permissions != NULL && !cJSON_IsNull(permissions) && !cJSON_IsObject(permissions)) {
+        return " holds something else than settings under " CLAUDE_PERMISSIONS_SETTING;
+    }
+    return is_foreign(member(permissions, CLAUDE_MODE_SETTING))
+               ? " holds something else than text under " CLAUDE_PERMISSIONS_SETTING "." CLAUDE_MODE_SETTING
+               : NULL;
+}
+
+/** Fills *settings, for the caller to free, with what text holds, NULL for nothing; 0 as parse_settings_text. */
+static int parse_known(const char *path, const settings_text *text, cJSON **settings, cJSON **refusal) {
+    if (!parse_settings_text(path, text, settings, refusal)) {
+        return 0;
+    }
+    const char *message[2] = {path, foreign_in(*settings)};
+    if (message[1] == NULL) {
+        return 1;
+    }
+    *refusal = cli_refusal(message, 2, "look at it in an editor");
+    cJSON_Delete(*settings);
+    *settings = NULL;
+    return 0;
 }
 
 static char *settings_path(const cJSON *environment, cJSON **refusal) {
@@ -67,7 +100,7 @@ static cJSON *read_settings(const char *path, cJSON **refusal) {
     if (!read_settings_text(path, &text, refusal)) {
         return NULL;
     }
-    if (parse_settings_text(path, &text, &held, refusal)) {
+    if (parse_known(path, &text, &held, refusal)) {
         settings = cJSON_CreateObject();
         settings = whole_or_nothing(settings, settings != NULL && cJSON_AddStringToObject(settings, "file", path) != NULL &&
                                                   add_optional_text(settings, "model", value_in(held, START_MODEL)) &&
@@ -158,7 +191,7 @@ static settings_edit_outcome make_change(const setting_change *change, const set
 static settings_edit_outcome apply(const void *context, const settings_text *now, settings_text *edited, cJSON **refusal) {
     const setting_change *change = context;
     cJSON *settings = NULL;
-    if (!parse_settings_text(change->path, now, &settings, refusal)) {
+    if (!parse_known(change->path, now, &settings, refusal)) {
         return SETTINGS_REFUSED;
     }
     const char *value = value_in(settings, change->setting);

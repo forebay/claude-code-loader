@@ -15,6 +15,10 @@ typedef struct page_facts {
     cJSON *start_refusal;
     /** What start_settings answers. */
     cJSON *start;
+    cJSON *settings_refusal;
+    /** What start_overruled and uncounted_settings answer, both NULL where the settings speak against a start. */
+    cJSON *overruled;
+    cJSON *uncounted;
     /** What claude_servers answers. */
     cJSON *servers;
     cJSON *servers_refusal;

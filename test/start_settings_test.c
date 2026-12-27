@@ -53,6 +53,8 @@ static void what_is_not_set_is_told_as_unset(void) {
     expect_read(&page, NULL, NULL, "no file");
     write_text(page.folder, "settings.json", "{\"permissions\":{}}");
     expect_read(&page, NULL, NULL, "neither");
+    write_text(page.folder, "settings.json", "{\"model\":null,\"permissions\":{\"defaultMode\":null}}");
+    expect_read(&page, NULL, NULL, "both empty");
     write_text(page.folder, "settings.json", "\xEF\xBB\xBF" USERS);
     expect_read(&page, "opus", "plan", "both, behind a mark");
     close_page(&page);
@@ -205,7 +207,15 @@ static void a_file_that_cannot_be_understood_is_named_and_left(void) {
     open_configured(&page, "damaged", NULL);
     expect_refused(&page, "{\"model\":", START_MODEL, "holds no JSON object");
     expect_refused(&page, "[]", START_MODEL, "holds no JSON object");
-    expect_refused(&page, "{\"permissions\":7}", START_MODE, "cannot change");
+    expect_refused(&page, "{\"permissions\":7}", START_MODE, "holds something else than settings under permissions");
+    expect_refused(&page, "{\"model\":{\"id\":\"opus\"}}", START_MODEL, "holds something else than text under model");
+    expect_refused(&page, "{\"model\":7}", START_MODE, "holds something else than text under model");
+    expect_refused(&page, "{\"permissions\":{\"defaultMode\":[\"plan\"]}}", START_MODE,
+                   "holds something else than text under permissions.defaultMode");
+    write_text(page.folder, "settings.json", "{\"model\":7}");
+    CHECK(start_settings(page.environment, &refusal) == NULL && refusal != NULL);
+    cJSON_Delete(refusal);
+    refusal = NULL;
     write_text(page.folder, "settings.json", "{");
     CHECK(start_settings(page.environment, &refusal) == NULL && refusal != NULL);
     cJSON_Delete(refusal);
