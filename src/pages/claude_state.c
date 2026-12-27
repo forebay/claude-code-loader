@@ -4,33 +4,34 @@
 
 #include "claude.h"
 #include "pages/ago.h"
+#include "pages/login_words.h"
 #include "pages/programs.h"
 #include "text.h"
 
-static const char *there_until(page_texts *texts, const cJSON *login) {
+#define LOGIN_SAID "Claude login: "
+
+static const char *signed_in_said(const claude_pages *pages, page_texts *texts) {
     char day[DAY_SIZE];
-    const char *ends_at = json_text(login, "endsAt");
-    if (!cJSON_IsTrue(member(login, "isThere"))) {
-        return "none";
-    }
-    return ends_at != NULL && day_said(day, ends_at) ? page_text_joined(texts, "there, until ", day, " at the latest", NULL) : "there";
+    const char *ends_at = json_text(page_answer(&pages->questions, QUESTION_LOGIN), "endsAt");
+    return login_sentence(pages, texts, ends_at != NULL && day_said(day, ends_at) ? day : NULL);
 }
 
 /** @implNote While Claude Code cannot be asked, what the files know of a login is told, as they do where it is asked by nobody. */
 const char *claude_login_said(const claude_pages *pages, page_texts *texts) {
     const claude_answer *known = &pages->questions.known[QUESTION_LOGIN];
+    int is_version_asked = pages->questions.known[QUESTION_VERSION].state == CLAUDE_ASKING;
     switch (known->state) {
     case CLAUDE_ANSWERED:
-        return there_until(texts, known->value);
+        return signed_in_said(pages, texts);
     case CLAUDE_FAILED:
-        return PAGE_NO_ANSWER;
+        return LOGIN_SAID PAGE_NO_ANSWER;
     case CLAUDE_ASKING:
-        return known->earlier == NULL ? PAGE_ASKING : page_text_joined(texts, there_until(texts, known->earlier), ", asked again", NULL);
+        return known->earlier == NULL ? LOGIN_SAID PAGE_ASKING
+                                      : page_text_joined(texts, signed_in_said(pages, texts), ", asked again", NULL);
     default:
-        return pages->questions.known[QUESTION_VERSION].state == CLAUDE_ASKING ? PAGE_ASKING
-               : is_login_unknown(&pages->facts)                               ? "cannot be read"
-               : pages->facts.has_own_login                                    ? "there"
-                                                                               : "none";
+        return is_version_asked                  ? LOGIN_SAID PAGE_ASKING
+               : is_login_unknown(&pages->facts) ? LOGIN_SAID "cannot be read"
+                                                 : signed_in_said(pages, texts);
     }
 }
 
@@ -84,10 +85,9 @@ static const cJSON *words_to_sign_in(const claude_pages *pages) {
 }
 
 int is_claude_signed_out(const claude_pages *pages) {
-    const cJSON *login = page_answer(&pages->questions, QUESTION_LOGIN);
+    int is_answered = page_answer(&pages->questions, QUESTION_LOGIN) != NULL;
     int may_be_asked = pages->facts.binary != NULL && !is_application_offered(pages);
-    int is_known_as_none = !pages->facts.has_own_login && !is_login_unknown(&pages->facts);
-    return login != NULL ? !cJSON_IsTrue(member(login, "isThere")) : may_be_asked && is_known_as_none;
+    return page_login(&pages->facts).kind == LOGIN_NONE && (is_answered || (may_be_asked && !is_login_unknown(&pages->facts)));
 }
 
 int can_sign_in_to_claude(const claude_pages *pages) {

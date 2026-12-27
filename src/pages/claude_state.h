@@ -13,7 +13,7 @@
 /** Its name with its version, or with what stands for one. */
 const char *claude_version_said(const claude_pages *pages, page_texts *texts);
 
-/** Whether somebody is signed in and until when, or what stands for that. */
+/** Whether there is a Claude login and until when, what is signed in with in place of one, or what stands for that. */
 const char *claude_login_said(const claude_pages *pages, page_texts *texts);
 
 /** Why neither its version nor its login is known, NULL where nothing failed. */
@@ -25,7 +25,7 @@ const char *claude_absence_said(const claude_pages *pages, page_question questio
 /** What a page of the answer to question says at its edge: from when it is, or that it is asked. */
 const char *claude_asked_said(const claude_pages *pages, page_texts *texts, page_question question);
 
-/** Whether there may be no login: Claude Code says so, or what the files know says so and it can still be asked. */
+/** Whether nothing may be signed in with: Claude Code says so, or what the files know says so and it can still be asked. */
 int is_claude_signed_out(const claude_pages *pages);
 
 /** Whether it is known how to. */

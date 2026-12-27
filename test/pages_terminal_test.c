@@ -48,11 +48,18 @@ typedef struct shown_scene {
 #define OVERRULED "settings-overruled"
 #define PROJECTS_SETTINGS "{\"model\": \"haiku\", \"env\": {\"HTTPS_PROXY\": \"http://proxy.example\"}}"
 
+/** The scene in whose folder a helper gives Claude Code a key. */
+#define HELPED "home-helper"
+
+/** The scene in which Claude Code asks another service. */
+#define REFUSED "home-refused"
+
 static const shown_scene SCENES[] = {
     {"home", HOME_PAGE, CHOSEN, 1, 1, OPUS_AND_PLAN, TODAY, THREE_OPEN, SOME_PLUGINS},
     {"sessions", SESSIONS_PAGE, CHOSEN, 1, 1, "{}", TODAY, THREE_OPEN, SOME_PLUGINS},
     {"home-new", HOME_PAGE, NULL, 0, 0, "{}", TODAY, NULL, NULL},
-    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY, NULL, NULL},
+    {REFUSED, HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY, NULL, NULL},
+    {HELPED, HOME_PAGE, CHOSEN, 0, 1, "{}", TODAY, NULL, NULL},
     {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
     {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL, NULL, NULL},
     {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n", NULL, NULL},
@@ -98,6 +105,17 @@ static void record_earlier_sessions(void) {
     write_scene_file(RECORD, "sessions.json", text);
 }
 
+static const char *projects_settings(const char *name) {
+    return strcmp(name, OVERRULED) == 0 ? PROJECTS_SETTINGS : strcmp(name, HELPED) == 0 ? "{\"apiKeyHelper\": \"no-such-helper\"}" : "{}";
+}
+
+static const char *login_said_in(const shown_scene *shown) {
+    return strcmp(shown->name, HELPED) == 0    ? "{\"loggedIn\": true, \"authMethod\": \"api_key_helper\", \"loginExpiresAt\": null}"
+           : strcmp(shown->name, REFUSED) == 0 ? "{\"loggedIn\": true, \"authMethod\": \"third_party\", \"apiProvider\": \"bedrock\"}"
+           : shown->has_login                  ? SIGNED_IN
+                                               : SIGNED_OUT;
+}
+
 static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     offer_everything();
     stand_in.provider_count = shown->has_providers ? 2 : 0;
@@ -122,9 +140,9 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     answer_claude("plugin-install.hang", "");
     stand_in.claude = shown->version == NULL ? NULL : FAKE_CLAUDE_PATH;
     answer_claude("version.out", shown->version == NULL ? "" : shown->version);
-    answer_claude("auth-status.out", shown->has_login ? SIGNED_IN : SIGNED_OUT);
+    answer_claude("auth-status.out", login_said_in(shown));
     write_scene_file(USER_FOLDER "/.claude", "settings.json", shown->settings);
-    write_scene_file(ORCHARD "/.claude", "settings.json", strcmp(shown->name, OVERRULED) == 0 ? PROJECTS_SETTINGS : "{}");
+    write_scene_file(ORCHARD "/.claude", "settings.json", projects_settings(shown->name));
     make_pages(scene);
     scene->place.start = leave_to_start;
 }
@@ -364,8 +382,8 @@ static void a_first_start_and_a_refused_one_are_told(int columns) {
     static const struct {
         const char *name;
         const char *said;
-    } CASES[] = {{"home-new", "Sign in to Claude"}, {"home-refused", "not possible with"}};
-    for (size_t index = 0; index < 2; index++) {
+    } CASES[] = {{"home-new", "Sign in to Claude"}, {REFUSED, "Amazon Bedrock"}, {HELPED, "a key from a helper"}};
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
         pseudo_terminal terminal;
         terminal_start(&terminal, columns, itself, PROGRAM_MODE, CASES[index].name);
         terminal_wait_for(&terminal, CASES[index].said);

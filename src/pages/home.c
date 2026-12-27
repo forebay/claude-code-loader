@@ -4,10 +4,10 @@
 #include <string.h>
 
 #include "claude.h"
-#include "model_words.h"
 #include "now.h"
 #include "pages/ago.h"
 #include "pages/claude_state.h"
+#include "pages/login_words.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
 #include "pages/plugin_rows.h"
@@ -78,7 +78,7 @@ static int is_unanswered(const page_facts *facts) {
 
 static void tell_place(const claude_pages *pages, page_texts *texts) {
     pages->writer->text(pages->writer->context,
-                        page_text_joined(texts, pages->facts.folder, ". Claude login: ", claude_login_said(pages, texts), ".", NULL),
+                        page_text_joined(texts, pages->facts.folder, ". ", claude_login_said(pages, texts), ".", NULL),
                         TERMINAL_ROLE_TEXT_MUTED);
 }
 
@@ -153,7 +153,7 @@ static void tell_starts(const claude_pages *pages, page_texts *texts) {
     const page_facts *facts = &pages->facts;
     paint_plain_columns(pages->writer);
     tell_application(pages, texts);
-    if (is_unanswered(facts)) {
+    if (is_unanswered(facts) && login_service(facts, texts) == NULL) {
         tell_first_steps(pages);
     }
     tell_start(pages, texts, START_ROW, "Start", start_said(facts, texts), "start");
@@ -243,7 +243,7 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
     int is_gone = model_row_gone(slot) != NULL;
     int is_answered = strcmp(json_text(slot, "answeredBy"), "nobody") != 0;
     int is_replaced = is_model_row_replaced(slot);
-    const char *answerer = model_row_answerer(&pages->facts, slot, MODEL_LOGIN_LABEL);
+    const char *answerer = model_row_answerer(&pages->facts, slot, login_words(&pages->facts, texts).label);
     uint32_t role = is_answered && !is_replaced ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT;
     uint32_t beside_role = is_gone ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT_MUTED;
     paint_row(pages->writer, &(page_row){.id = model_row_id(texts, slot),
@@ -342,6 +342,7 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
 }
 
 static void tell_keys(const claude_pages *pages) {
+    int is_signed_in = page_login(&pages->facts).kind == LOGIN_CLAUDE;
     const struct {
         const char *key;
         const char *label;
@@ -355,7 +356,7 @@ static void tell_keys(const claude_pages *pages) {
                 {SETTINGS_KEY, "settings", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
-                {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
+                {SIGN_IN_KEY, is_signed_in ? "sign in anew" : "sign in", can_sign_in_to_claude(pages)},
                 {AGAIN_KEY, "look again", 1}};
     for (size_t index = 0; index < sizeof keys / sizeof *keys; index++) {
         if (keys[index].is_there) {

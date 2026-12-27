@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
-#include "model_words.h"
+#include "pages/login_words.h"
 #include "text.h"
 
 const char *model_row_id(page_texts *texts, const cJSON *slot) {
@@ -56,16 +56,22 @@ static const char *unchosen_about(const page_facts *facts, page_texts *texts, co
     if (is_model_row_unknown(facts, slot)) {
         return "Nothing is chosen, and whether you have a Claude login cannot be read.";
     }
-    if (strcmp(json_text(slot, "answeredBy"), "nobody") == 0) {
+    int is_nobody = strcmp(json_text(slot, "answeredBy"), "nobody") == 0;
+    const char *service = login_service(facts, texts);
+    if (is_nobody && service != NULL) {
+        return page_text_joined(texts, CLAUDE_LABEL " asks ", service, " here, past cc, so nobody answers.", NULL);
+    }
+    if (is_nobody) {
         return "Nothing is chosen, so nobody answers. Choose a model, or sign in to Claude.";
     }
-    const char *answerer = model_row_answerer(facts, slot, MODEL_LOGIN_NAME);
+    const char *answerer = model_row_answerer(facts, slot, login_words(facts, texts).name);
     return page_text_joined(texts, "Nothing is chosen, so ", answerer, " answers each of them.", NULL);
 }
 
 const char *model_row_about(const page_facts *facts, page_texts *texts, const cJSON *slot) {
     int is_out_of_memory = 0;
-    char *gone = model_gone_said(slot, &is_out_of_memory);
+    model_login login = login_words(facts, texts);
+    char *gone = model_gone_said(slot, &login, &is_out_of_memory);
     if (gone != NULL || is_out_of_memory) {
         return page_text_taken(texts, gone);
     }
@@ -73,6 +79,7 @@ const char *model_row_about(const page_facts *facts, page_texts *texts, const cJ
         return unchosen_about(facts, texts, slot);
     }
     int is_check = strcmp(json_text(slot, "name"), CLAUDE_CHECK_TIER) == 0;
-    char *offer = is_check ? model_check_offer(facts->choices, facts->has_own_login, &is_out_of_memory) : NULL;
+    const model_login *offered = is_login_answering(facts) ? &login : NULL;
+    char *offer = is_check ? model_check_offer(facts->choices, offered, &is_out_of_memory) : NULL;
     return offer == NULL && !is_out_of_memory ? MODEL_CHANGE_ON_OPEN_WINDOWS : page_text_taken(texts, offer);
 }

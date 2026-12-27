@@ -76,7 +76,7 @@ static cJSON *read_auto_mode_check(const claude_place *place, char *said, cJSON 
     spisor_memory_suspend_failures(1);
     cJSON *choices = cJSON_Parse(said);
     spisor_memory_suspend_failures(0);
-    cJSON *check = auto_mode_check(choices, 1);
+    cJSON *check = auto_mode_check(choices, &MODEL_CLAUDE_LOGIN);
     cJSON_Delete(choices);
     return check;
 }
