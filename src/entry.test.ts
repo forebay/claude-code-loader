@@ -12,6 +12,12 @@ const STANDARD = JSON.parse(readFileSync(join(REPOSITORY, "standard.json"), "utf
 /** The entry of version 1.14.0, the last with the command /spisor:ui and the hook that ran it. */
 const ENTRY_WITH_THE_COMMAND = JSON.parse(readFileSync(join(import.meta.dirname, "__fixtures__", "entry.1.14.0.json"), "utf8")) as object;
 
+/** One group of the entry's hooks.json: what Claude Code runs for a session start whose cause the matcher names. */
+interface StartHooks {
+  matcher?: string;
+  hooks: Array<{ args: string[] }>;
+}
+
 type Places = Record<(typeof PLACE_NAMES)[number], string>;
 
 let base: string;
@@ -58,6 +64,13 @@ async function writtenEntry(application: Record<string, unknown> = STANDARD.appl
   }
 }
 
+/** The events the written entry answers when Claude Code starts a session for `cause`; a group without a matcher answers all. */
+function eventsOn(cause: string): string[] {
+  const file = join(places.state, "entries", LOADER_ID, "hooks", "hooks.json");
+  const groups = (JSON.parse(readFileSync(file, "utf8")) as { hooks: { SessionStart: StartHooks[] } }).hooks.SessionStart;
+  return groups.filter(({ matcher }) => matcher === undefined || matcher.split("|").includes(cause)).flatMap(({ hooks }) => hooks.map(({ args }) => args[3]!));
+}
+
 function escapedForJson(path: string): string {
   return JSON.stringify(path).slice(1, -1);
 }
@@ -90,6 +103,17 @@ describe("the entry the loader writes", () => {
     if (existsSync(join(places.state, "entries"))) treeOf(join(places.state, "entries"), "<state>/entries", tree);
     treeOf(places.home, "<home>", tree);
     await expect(JSON.stringify(tree, null, 2)).toMatchFileSnapshot("__snapshots__/entry.written.json");
+  });
+
+  it.each([
+    ["startup", ["session-start", "told-at-launch"]],
+    ["resume", ["session-start", "told-at-launch"]],
+    ["fork", ["session-start", "told-at-launch"]],
+    ["clear", ["session-start"]],
+    ["compact", []],
+  ])("answers a session start for %s with %j, so a compaction, which keeps its session, starts nothing", async (cause, events) => {
+    await writtenEntry();
+    expect(eventsOn(cause)).toEqual(events);
   });
 
   it("has neither the command /spisor:ui nor its hook after an update over a version that had them", async () => {
