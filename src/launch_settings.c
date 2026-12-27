@@ -2,6 +2,7 @@
 
 #include "cli/refusal.h"
 #include "front_door.h"
+#include "nothing_started.h"
 #include "service_refusal.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
@@ -30,7 +31,7 @@ static cJSON *read_manifest(const char *path, cJSON **refusal) {
         const char *parts[3] = {"the description of " FRONT_DOOR_PLUGIN " cannot be read", path == NULL ? "" : " at ",
                                 path == NULL ? "" : path};
         char *message = joined_text(parts, 3);
-        const char *whole[2] = {message, ", so nothing was started"};
+        const char *whole[2] = {message, NOTHING_STARTED};
         *refusal = message == NULL ? NULL : cli_refusal(whole, 2, "install " FRONT_DOOR_PLUGIN " again");
         spisor_memory_release(message);
     }

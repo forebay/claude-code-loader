@@ -9,6 +9,7 @@
 #include "environment/settings_layers.h"
 #include "environment/settings_rules.h"
 #include "environment/variable_names.h"
+#include "nothing_started.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/path.h"
@@ -18,7 +19,7 @@
 
 static cJSON *unsure_refusal(void) {
     static const char *const MESSAGE = "a " CLAUDE_SETTINGS_ARGUMENT " stands behind an option cc does not know, and whether it is that "
-                                       "option's value cannot be told, so nothing was started";
+                                       "option's value cannot be told" NOTHING_STARTED;
     return cli_refusal(&MESSAGE, 1, "put " CLAUDE_SETTINGS_ARGUMENT " right behind `cc`, or leave the option cc does not know out");
 }
 

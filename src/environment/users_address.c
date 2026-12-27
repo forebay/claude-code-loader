@@ -8,11 +8,11 @@
 #include "environment/layer_refusal.h"
 #include "environment/settings_layers.h"
 #include "front_door.h"
+#include "nothing_started.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
-#define NOT_STARTED ", so nothing was started"
 #define MOST_DESCRIPTION_PARTS 3
 
 /**
@@ -42,7 +42,7 @@ static cJSON *untaken_refusal(const read_address *address) {
     const char *message[MOST_DESCRIPTION_PARTS + 2] = {CLAUDE_ADDRESS_VARIABLE " is set to "};
     int has_login = address->kind == ADDRESS_WITH_LOGIN;
     describe(address, message + 1);
-    message[MOST_DESCRIPTION_PARTS + 1] = has_login ? ", which is not taken" NOT_STARTED : NOT_STARTED;
+    message[MOST_DESCRIPTION_PARTS + 1] = has_login ? ", which is not taken" NOTHING_STARTED : NOTHING_STARTED;
     return cli_refusal(message, MOST_DESCRIPTION_PARTS + 2,
                        has_login ? "take the name and password out of " CLAUDE_ADDRESS_VARIABLE ", or unset it"
                                  : "set " CLAUDE_ADDRESS_VARIABLE
@@ -60,7 +60,7 @@ static cJSON *foreign_refusal(const read_address *address, const read_address *u
         instead[0] = is_same_host ? "another path there" : "another address";
         instead[1] = instead[2] = "";
     }
-    instead[MOST_DESCRIPTION_PARTS] = " instead" NOT_STARTED;
+    instead[MOST_DESCRIPTION_PARTS] = " instead" NOTHING_STARTED;
     return cli_refusal(message, 2 * MOST_DESCRIPTION_PARTS + 3,
                        "set " FRONT_DOOR_UPSTREAM " to the same address, or unset " CLAUDE_ADDRESS_VARIABLE);
 }
@@ -86,7 +86,7 @@ static cJSON *layer_refusal(const char *name, const char *const *described, int 
     const char *fix[] = {"take " CLAUDE_ADDRESS_VARIABLE " out of the env in ", name,
                          may_be_passed_on_to ? ", and to go on using that address set " FRONT_DOOR_UPSTREAM " to it" : ""};
     memcpy(message + 2, described, MOST_DESCRIPTION_PARTS * sizeof *described);
-    message[MOST_DESCRIPTION_PARTS + 2] = ", which " CLAUDE_LABEL " goes by and so past " FRONT_DOOR_PLUGIN NOT_STARTED;
+    message[MOST_DESCRIPTION_PARTS + 2] = ", which " CLAUDE_LABEL " goes by and so past " FRONT_DOOR_PLUGIN NOTHING_STARTED;
     char *way_out = joined_text(fix, 3);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, MOST_DESCRIPTION_PARTS + 3, way_out);
     spisor_memory_release(way_out);
@@ -124,8 +124,8 @@ static cJSON *doubtful_refusal(const char *address, int is_behind) {
     }
     describe(&read, message + 1);
     message[MOST_DESCRIPTION_PARTS + 1] =
-        is_behind ? ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told" NOT_STARTED
-                  : ", and whether " CLAUDE_LABEL " goes by it cannot be told" NOT_STARTED;
+        is_behind ? ", and whether " CLAUDE_LABEL " goes by it or takes it for a word of the prompt cannot be told" NOTHING_STARTED
+                  : ", and whether " CLAUDE_LABEL " goes by it cannot be told" NOTHING_STARTED;
     return cli_refusal(message, MOST_DESCRIPTION_PARTS + 2,
                        is_behind ? "put " CLAUDE_SETTINGS_ARGUMENT " before -- and take " CLAUDE_ADDRESS_VARIABLE
                                    " out of it, or leave it out of the prompt"

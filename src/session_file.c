@@ -8,6 +8,7 @@
 #include "cli/refusal.h"
 #include "directory_tree.h"
 #include "folder_names.h"
+#include "nothing_started.h"
 #include "random_value.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -94,7 +95,7 @@ static int draw_name(char name[NAME_SIZE]) {
 }
 
 static cJSON *unwritten_refusal(const char *folder) {
-    const char *message[] = {"the settings of this session cannot be written to ", folder, ", so nothing was started"};
+    const char *message[] = {"the settings of this session cannot be written to ", folder, NOTHING_STARTED};
     const char *fix[] = {"make ", folder, " a folder you may write to, with room on its disk, then start again"};
     char *way_out = joined_text(fix, sizeof fix / sizeof *fix);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, sizeof message / sizeof *message, way_out);
