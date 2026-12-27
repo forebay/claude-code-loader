@@ -102,7 +102,7 @@ static void tell(claude_pages *pages, page_texts *texts) {
     if (cJSON_GetArraySize(servers) > 0) {
         paint_columns(writer, COLUMNS, 4);
         writer->search(writer->context, "servers");
-    } else if (pages->facts.servers != NULL) {
+    } else if (pages->facts.servers != NULL && cJSON_GetArraySize(member(pages->facts.servers, "unreadable")) == 0) {
         writer->text(writer->context, "You added no server, and this project brings none.", TERMINAL_ROLE_TEXT_MUTED);
     }
     cJSON_ArrayForEach(server, servers) {
