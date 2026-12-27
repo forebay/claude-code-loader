@@ -1,0 +1,170 @@
+#include "asking.h"
+#include "now.h"
+#include "sessions_seen.h"
+#include "spisor/lock.h"
+#include "thread.h"
+
+/** @file Our record of sessions, written from what Claude Code 2.1.358 told a hook at each way a session starts. */
+
+#define RECORDED                                                                                                       \
+    "[{\"id\":\"0b7e1811-ddd6-4e61-b6f8-4601278dac9e\",\"folder\":\"/home/node/orchard\",\"seenAt\":4,"                 \
+    "\"model\":\"claude-opus-5-6\",\"title\":\"named\"},"                                                               \
+    "{\"id\":\"c796a0d9-fcc2-4b87-b533-d85fdc212012\",\"folder\":\"/home/node/orchard\",\"seenAt\":3,"                 \
+    "\"model\":null,\"title\":null},"                                                                                  \
+    "{\"id\":\"38d19816-3865-4d2d-bf55-b91d9ef8bbbc\",\"folder\":\"/home/node/orchard\",\"seenAt\":0,"                 \
+    "\"model\":\"claude-opus-5-6\",\"title\":null}]"
+
+static void see(const char *folder, const char *told, int64_t seen_at) {
+    cJSON *json = cJSON_Parse(told);
+    CHECK(json != NULL);
+    see_session(folder, json, seen_at);
+    cJSON_Delete(json);
+}
+
+static void expect_seen(const char *folder, const char *expected, const char *label) {
+    cJSON *sessions = sessions_seen(folder);
+    expect_json(sessions, expected, label);
+    cJSON_Delete(sessions);
+}
+
+static void what_claude_code_tells_is_recorded_without_the_rest(void) {
+    char *folder = new_folder("seen");
+    char *inside = below(folder, "not-there-yet");
+    char *hooks = read_text(RECORDED_FOLDER, "hook.jsonl");
+    int64_t seen_at = 0;
+    CHECK(hooks != NULL);
+    expect_seen(inside, "[]", "no record");
+    for (char *line = strtok(hooks, "\r\n"); line != NULL; line = strtok(NULL, "\r\n")) {
+        see(inside, line, seen_at++);
+    }
+    CHECK(seen_at == 5);
+    expect_seen(inside, RECORDED, "each way a session starts");
+    char *record = read_text(inside, "sessions.json");
+    CHECK(record != NULL && strstr(record, "transcript") == NULL && strstr(record, "SessionStart") == NULL);
+    spisor_memory_release(record);
+    spisor_memory_release(hooks);
+    spisor_memory_release(inside);
+    spisor_memory_release(folder);
+}
+
+static void one_taken_up_again_keeps_its_model_and_never_gets_a_prompt(void) {
+    char *folder = new_folder("again");
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\",\"model\":\"opus\",\"session_title\":\"pears\"}", 1);
+    see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\",\"prompt\":\"my secret\"}", 2);
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/two\",\"source\":\"resume\",\"prompt\":\"my secret\"}", 3);
+    expect_seen(folder,
+                "[{\"id\":\"a\",\"folder\":\"/two\",\"seenAt\":3,\"model\":\"opus\",\"title\":\"pears\"},"
+                "{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":2,\"model\":null,\"title\":null}]",
+                "taken up again");
+    char *record = read_text(folder, "sessions.json");
+    CHECK(record != NULL && strstr(record, "secret") == NULL);
+    see(folder, "{\"cwd\":\"/three\"}", 4);
+    char *after = read_text(folder, "sessions.json");
+    check_text(after, record, "one without an id");
+    spisor_memory_release(after);
+    spisor_memory_release(record);
+    spisor_memory_release(folder);
+}
+
+static void a_damaged_record_is_begun_anew(void) {
+    static const char *const DAMAGED[] = {"[{\"id\":\"a\"", "", "{\"id\":\"a\"}", "[1,\"a\",{},{\"id\":7},{\"id\":\"\"}]"};
+    char *folder = new_folder("damaged");
+    for (size_t index = 0; index < sizeof DAMAGED / sizeof *DAMAGED; index++) {
+        write_text(folder, "sessions.json", DAMAGED[index]);
+        expect_seen(folder, "[]", DAMAGED[index]);
+        see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\"}", 5);
+        expect_seen(folder, "[{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":5,\"model\":null,\"title\":null}]",
+                    DAMAGED[index]);
+    }
+    spisor_memory_release(folder);
+}
+
+static void the_newest_200_are_kept(void) {
+    char told[64];
+    char *folder = new_folder("many");
+    for (int index = 0; index < 203; index++) {
+        snprintf(told, sizeof told, "{\"session_id\":\"s%d\",\"cwd\":\"/one\"}", index);
+        see(folder, told, index);
+    }
+    cJSON *sessions = sessions_seen(folder);
+    CHECK(cJSON_GetArraySize(sessions) == 200);
+    check_text(json_text(cJSON_GetArrayItem(sessions, 0), "id"), "s202", "the newest");
+    check_text(json_text(cJSON_GetArrayItem(sessions, 199), "id"), "s3", "the oldest");
+    cJSON_Delete(sessions);
+    spisor_memory_release(folder);
+}
+
+typedef struct hook_run {
+    const char *folder;
+    const char *name;
+} hook_run;
+
+static void see_ten(void *argument) {
+    const hook_run *run = argument;
+    char told[64];
+    for (int index = 0; index < 10; index++) {
+        snprintf(told, sizeof told, "{\"session_id\":\"%s%d\",\"cwd\":\"/one\"}", run->name, index);
+        see(run->folder, told, index);
+    }
+}
+
+static void two_hooks_at_once_lose_nothing(void) {
+    char *folder = new_folder("two");
+    hook_run runs[2] = {{folder, "a"}, {folder, "b"}};
+    runtime_thread threads[2];
+    for (int index = 0; index < 2; index++) {
+        CHECK(runtime_thread_start(&threads[index], see_ten, &runs[index]));
+    }
+    for (int index = 0; index < 2; index++) {
+        runtime_thread_join(&threads[index]);
+    }
+    cJSON *sessions = sessions_seen(folder);
+    CHECK(cJSON_GetArraySize(sessions) == 20);
+    cJSON_Delete(sessions);
+    spisor_memory_release(folder);
+}
+
+static void a_record_someone_holds_is_left_soon(void) {
+    char *folder = new_folder("held");
+    char *path = below(folder, "sessions.lock");
+    spisor_lock *lock = NULL;
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\"}", 1);
+    CHECK(spisor_lock_file(path, &lock) == SPISOR_OK);
+    int64_t before = now_milliseconds();
+    see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\"}", 2);
+    int64_t took = now_milliseconds() - before;
+    CHECK(took >= 100 && took < 2000);
+    spisor_unlock(lock);
+    expect_seen(folder, "[{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]", "as it was");
+    spisor_memory_release(path);
+    spisor_memory_release(folder);
+}
+
+/** @implNote A hook that is ended while it writes leaves the file it wrote to. */
+static void what_a_hook_that_was_ended_left_is_taken_away(void) {
+    static const char *const LEFT[] = {"sessions.json.0000abcd00000001.tmp", "sessions.json.0000abce00000001.tmp"};
+    static const char *const OTHERS[] = {"sessions.json.old", "other.0000abcd00000001.tmp", "sessions.json.pears.tmp"};
+    char *folder = new_folder("left");
+    for (size_t index = 0; index < 2; index++) {
+        write_text(folder, LEFT[index], "[{\"id\":");
+    }
+    for (size_t index = 0; index < 3; index++) {
+        write_text(folder, OTHERS[index], "kept");
+    }
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\"}", 1);
+    CHECK(!has_file(folder, LEFT[0]) && !has_file(folder, LEFT[1]));
+    CHECK(has_file(folder, OTHERS[0]) && has_file(folder, OTHERS[1]) && has_file(folder, OTHERS[2]));
+    expect_seen(folder, "[{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]", "the record");
+    spisor_memory_release(folder);
+}
+
+int main(void) {
+    what_claude_code_tells_is_recorded_without_the_rest();
+    one_taken_up_again_keeps_its_model_and_never_gets_a_prompt();
+    a_damaged_record_is_begun_anew();
+    the_newest_200_are_kept();
+    two_hooks_at_once_lose_nothing();
+    a_record_someone_holds_is_left_soon();
+    what_a_hook_that_was_ended_left_is_taken_away();
+    return check_summary("sessions_seen_test");
+}

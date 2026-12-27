@@ -1,0 +1,9 @@
+Checking MCP server health…
+
+good: node C:\orchard\seeds.js --key=secret-argument - ✔ Connected
+gone: C:\no\such\program.exe - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+ends: cmd /c exit - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+signin: http://127.0.0.1:47813/mcp (HTTP) - ! Needs authentication
+closed: http://127.0.0.1:9/mcp (HTTP) - ✘ Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+off: cmd /c exit - ⊘ Disabled for this project (re-enable via /mcp)
+proj: program - ⏸ Pending approval (run `claude` here and approve when asked)

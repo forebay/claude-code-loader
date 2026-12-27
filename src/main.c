@@ -2,10 +2,13 @@
 
 #include "cli/output.h"
 #include "cli/words.h"
+#include "hook.h"
+#include "hook_events.h"
 #include "loader_id.h"
 #include "open.h"
 #include "program/program.h"
 #include "register.h"
+#include "spisor/json_allocation.h"
 
 #if defined(_WIN32)
 #include <wchar.h>
@@ -34,6 +37,10 @@ static int run(int count, char **arguments) {
     spisor_program *program = NULL;
     cJSON *refusal = NULL;
     cli_speak_for(&SPEAKER);
+    if (count > 1 && strcmp(arguments[1], HOOK_WORD) == 0) {
+        claude_hook(count - 2, arguments + 2);
+        return CLI_EXIT_DONE;
+    }
     if (!spisor_program_open(&program, count - 1, arguments + 1, &refusal)) {
         return cli_refuse(refusal);
     }
@@ -46,6 +53,7 @@ static int run(int count, char **arguments) {
 #if defined(_WIN32)
 
 int wmain(int count, wchar_t **wide) {
+    spisor_json_use_library_allocator();
     char **arguments = cli_utf8_arguments(count, wide);
     int code = arguments == NULL ? CLI_EXIT_MISUSED : run(count, arguments);
     cli_free_arguments(arguments, count);
@@ -55,6 +63,7 @@ int wmain(int count, wchar_t **wide) {
 #else
 
 int main(int count, char **arguments) {
+    spisor_json_use_library_allocator();
     return run(count, arguments);
 }
 

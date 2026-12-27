@@ -162,7 +162,7 @@ const char *session_file_path(const session_file *file) {
 }
 
 /** Removes the file and what stands beside it but its lock. */
-static void remove_file(const session_file *file) {
+static void remove_settings_file(const session_file *file) {
     char *jobs_path = path_in(file->folder, file->name, JOBS_ENDING);
     (void)runtime_remove_file_entry(file->path);
     if (jobs_path != NULL) {
@@ -178,7 +178,7 @@ int session_file_end(session_file *file) {
     int is_kept = file->lock != NULL && is_named(file->folder, file->name);
     if (file->lock != NULL) {
         if (!is_kept) {
-            remove_file(file);
+            remove_settings_file(file);
         }
         spisor_unlock(file->lock);
         (void)runtime_remove_file_entry(file->lock_path);

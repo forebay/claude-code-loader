@@ -50,11 +50,24 @@ static cJSON *read_joined(const char *const *segments, size_t count, int *is_out
     return held;
 }
 
+static int has_state_folder(const cJSON *environment) {
+    return !is_blank(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE)) || spisor_program_user_home(environment) != NULL;
+}
+
 /** @implNote A folder the user set replaces their home rather than adding a second place to look, as in Claude Code. */
-static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
+char *claude_state_file(const cJSON *environment) {
     const char *configured = spisor_program_variable(environment, CLAUDE_HOME_VARIABLE);
     const char *segments[2] = {!is_blank(configured) ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
-    return segments[0] == NULL ? NULL : read_joined(segments, 2, is_out_of_memory);
+    return segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
+}
+
+static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
+    char *path = claude_state_file(environment);
+    spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
+    cJSON *held = path == NULL ? NULL : spisor_read_json_file(path, &state);
+    *is_out_of_memory |= state == SPISOR_JSON_FILE_OUT_OF_MEMORY || (path == NULL && has_state_folder(environment));
+    spisor_memory_release(path);
+    return held;
 }
 
 static cJSON *read_token_file(const cJSON *environment, int *is_out_of_memory) {

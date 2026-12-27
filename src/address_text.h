@@ -15,6 +15,9 @@ typedef struct read_address {
     int has_path;
 } read_address;
 
+/** Whether text begins with scheme, in small letters, in letters of either size. */
+int begins_with_scheme(const char *text, const char *scheme);
+
 /** Reads text; 0 when memory runs out. ADDRESS_WITH_LOGIN is one that would be whole without its user part. */
 int address_read(const char *text, read_address *address);
 
