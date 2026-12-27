@@ -3,6 +3,8 @@
 
 #include "cJSON.h"
 
+#define PAGE_NO_MEMORY "Memory ran out, so nothing was changed. Close something else, then try again."
+
 /** The texts a page is told with, which live until it was told; `has_failed` once memory ran out for one of them. */
 typedef struct page_texts {
     cJSON *kept;

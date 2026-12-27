@@ -20,8 +20,6 @@
 #define OUT_KEY "d"
 #define AGAIN_KEY "r"
 
-static const char *const NO_MEMORY = "Memory ran out, so nothing was changed. Close something else, then try again.";
-
 static const cJSON *slot_named(const page_facts *facts, const char *name) {
     const cJSON *slot;
     cJSON_ArrayForEach(slot, member(facts->choices, "slots")) {
@@ -40,15 +38,6 @@ static int is_text(const cJSON *object, const char *name, const char *expected) 
 /** What entry is called where the user's own login is called login. */
 static const char *entry_name(const cJSON *entry, const char *login) {
     return cJSON_IsTrue(member(entry, "isOwnLogin")) ? login : json_text(entry, "name");
-}
-
-/* What the page says of the last change. */
-
-/** @implNote News that cannot be kept for want of memory is that nothing is known to have changed. */
-static void set_news(claude_pages *pages, const char *text, uint32_t role) {
-    spisor_memory_release(pages->news);
-    pages->news = text == NULL ? NULL : spisor_memory_duplicate_text(text);
-    pages->news_role = role;
 }
 
 /* The place a page was opened for. */
@@ -91,11 +80,11 @@ static int change_place(claude_pages *pages, page_texts *texts, const cJSON *ent
     model_change change = change_to(pages, entry);
     cJSON *changed = pages->facts.choices == NULL ? NULL : change_models(&place, &change, &refusal);
     if (changed != NULL && !cJSON_IsTrue(member(changed, "isChanged"))) {
-        set_news(pages, "What you chose was changed from elsewhere meanwhile, so nothing was changed here. "
-                        "Look again, then choose.",
-                 TERMINAL_ROLE_WARNING_TEXT);
+        pages_set_news(pages, MODELS_PAGE, "What you chose was changed from elsewhere meanwhile, so nothing was changed here. "
+                                           "Look again, then choose.",
+                       TERMINAL_ROLE_WARNING_TEXT);
     } else if (changed == NULL) {
-        set_news(pages, refusal == NULL ? NO_MEMORY : page_text_of_refusal(texts, refusal), TERMINAL_ROLE_DANGER_TEXT);
+        pages_set_refusal(pages, texts, MODELS_PAGE, refusal);
     }
     int is_said = changed != NULL || pages->news != NULL;
     cJSON_Delete(changed);
@@ -227,9 +216,6 @@ static void tell(claude_pages *pages, page_texts *texts) {
         tell_slots(pages, texts);
         pages->writer->key(pages->writer->context, AGAIN_KEY, "look again");
     }
-    if (pages->news != NULL) {
-        pages->writer->status(pages->writer->context, pages->news, pages->news_role);
-    }
 }
 
 /* The keys. */
@@ -316,7 +302,6 @@ static int choose_for(claude_pages *pages, page_texts *texts, const cJSON *slot,
 static int chosen(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
     size_t at = 0;
     const cJSON *slot = slot_of_row(&pages->facts, row, &at);
-    set_news(pages, NULL, TERMINAL_ROLE_TEXT);
     if (strcmp(key, AGAIN_KEY) == 0 || strcmp(row, AGAIN_ROW) == 0) {
         pages_read_again(pages);
         return 1;
@@ -324,7 +309,7 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
     return slot == NULL || choose_for(pages, texts, slot, at, key);
 }
 
-const own_page OWN_MODELS_PAGE = {MODELS_PAGE, tell, chosen};
+const own_page OWN_MODELS_PAGE = {MODELS_PAGE, 0, tell, chosen};
 
 /* The question before a model is taken out. */
 
@@ -366,4 +351,4 @@ static int answer_taking_out(claude_pages *pages, page_texts *texts, const char 
     return is_done;
 }
 
-const own_page OWN_TAKE_OUT_PAGE = {TAKE_OUT_PAGE, tell_taking_out, answer_taking_out};
+const own_page OWN_TAKE_OUT_PAGE = {TAKE_OUT_PAGE, 0, tell_taking_out, answer_taking_out};

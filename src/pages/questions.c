@@ -1,0 +1,125 @@
+#include "pages/questions.h"
+
+#include <string.h>
+
+#include "application.h"
+#include "login.h"
+#include "spisor/allocation.h"
+#include "text.h"
+#include "version.h"
+
+static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION};
+
+static void have_all_due(page_questions *questions) {
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        questions->is_due[index] = 1;
+    }
+}
+
+void page_questions_start(page_questions *questions, const claude_session *session, void *context, void (*changed)(void *context)) {
+    memset(questions, 0, sizeof *questions);
+    questions->at = (claude_place){.environment = session->environment, .directory = session->folder, .context = context,
+                                   .changed = changed};
+    have_all_due(questions);
+}
+
+static void forget_known(page_questions *questions) {
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        claude_free_answer(&questions->known[index]);
+    }
+    cJSON_Delete(questions->application);
+    questions->application = NULL;
+}
+
+static void close_askers(page_questions *questions) {
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        claude_close_asker(questions->askers[index]);
+        questions->askers[index] = NULL;
+    }
+}
+
+static int is_same_text(const char *one, const char *other) {
+    return one == NULL || other == NULL ? one == other : strcmp(one, other) == 0;
+}
+
+static int take_binary(page_questions *questions, const char *binary) {
+    if (is_same_text(questions->binary, binary)) {
+        return 1;
+    }
+    char *copy = binary == NULL ? NULL : spisor_memory_duplicate_text(binary);
+    if (binary != NULL && copy == NULL) {
+        return 0;
+    }
+    close_askers(questions);
+    forget_known(questions);
+    have_all_due(questions);
+    spisor_memory_release(questions->binary);
+    questions->binary = copy;
+    questions->at.binary = copy;
+    return 1;
+}
+
+static int look_at(page_questions *questions, int index) {
+    claude_answer *known = &questions->known[index];
+    claude_free_answer(known);
+    return questions->askers[index] == NULL || claude_look(questions->askers[index], known);
+}
+
+static int look(page_questions *questions) {
+    int is_whole = 1;
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        is_whole &= look_at(questions, index);
+    }
+    cJSON_Delete(questions->application);
+    questions->application = application_state(questions->binary, questions->known[QUESTION_VERSION].value, questions->at.environment);
+    return is_whole && questions->application != NULL;
+}
+
+/** @implNote An older Claude Code may read the words of a question as something else, so only its version is asked before. */
+static int is_askable(const page_questions *questions, int index) {
+    const char *state = json_text(questions->application, "state");
+    return questions->binary != NULL && (index == QUESTION_VERSION || strcmp(state, "usable") == 0);
+}
+
+/** Asks what is due of `asks`; 0 when memory runs out. *is_any_asked is set where something was. */
+static int ask_due(page_questions *questions, unsigned asks, int *is_any_asked) {
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        if (!questions->is_due[index] || (asks & ASKS(index)) == 0 || !is_askable(questions, index)) {
+            continue;
+        }
+        if (questions->askers[index] == NULL) {
+            questions->askers[index] = claude_open_asker(&questions->at, QUESTIONS[index]);
+        }
+        if (questions->askers[index] == NULL) {
+            return 0;
+        }
+        (void)claude_ask(questions->askers[index], NULL);
+        questions->is_due[index] = 0;
+        *is_any_asked = 1;
+    }
+    return 1;
+}
+
+int page_questions_bring(page_questions *questions, const char *binary, unsigned asks) {
+    int is_any_asked = 0;
+    return take_binary(questions, binary) && look(questions) && ask_due(questions, asks, &is_any_asked) &&
+           (!is_any_asked || look(questions));
+}
+
+void page_questions_ask_again(page_questions *questions, unsigned asks) {
+    for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
+        questions->is_due[index] |= (asks & ASKS(index)) != 0;
+    }
+}
+
+const cJSON *page_answer(const page_questions *questions, page_question question) {
+    const claude_answer *known = &questions->known[question];
+    return known->value != NULL ? known->value : known->earlier;
+}
+
+void page_questions_end(page_questions *questions) {
+    close_askers(questions);
+    forget_known(questions);
+    spisor_memory_release(questions->binary);
+    questions->binary = NULL;
+}

@@ -1,0 +1,129 @@
+#include "pages/own.h"
+
+#include <string.h>
+
+#include "application.h"
+#include "claude.h"
+#include "pages/paint.h"
+#include "pages/programs.h"
+#include "spisor/allocation.h"
+#include "spisor/definition.h"
+#include "text.h"
+
+#define AGAIN_KEY "r"
+#define MOST_NOTES 3
+
+/** What is said of a command of the vendor's before it is run. */
+typedef struct command_words {
+    const char *title;
+    const char *yes;
+    /** What it does on this computer. */
+    const char *does;
+} command_words;
+
+static const command_words INSTALLING = {"Install " CLAUDE_LABEL "?", "run it in this terminal",
+                                         "It fetches a program from claude.ai and runs it."};
+static const command_words UPDATING = {"Update " CLAUDE_LABEL "?", "run it in this terminal",
+                                       CLAUDE_LABEL " then fetches its newest version and puts it in place of this one."};
+
+int is_application_offered(const claude_pages *pages) {
+    return cJSON_IsObject(member(pages->questions.application, "command"));
+}
+
+static int is_missing(const claude_pages *pages) {
+    return pages->facts.binary == NULL;
+}
+
+/** Where a Claude Code that was not found was looked for. */
+static const char *looked_for(const claude_pages *pages, page_texts *texts) {
+    const cJSON *environment = pages->place->session->environment;
+    char *binary = vendors_binary(environment);
+    char *shortened = binary == NULL ? NULL : shortened_path(environment, binary);
+    const char *place = shortened == NULL ? NULL : page_text_taken(texts, shortened);
+    spisor_memory_release(binary);
+    return page_text_joined(texts, "It was looked for on your PATH", place == NULL ? "." : " and at ", place, NULL);
+}
+
+static const char *question_of(const claude_pages *pages, page_texts *texts) {
+    const cJSON *application = pages->questions.application;
+    const char *ended = pages->has_run_command ? "The command ended, and " : "";
+    const char *still = pages->has_run_command ? "still " : "";
+    if (is_missing(pages)) {
+        return page_text_joined(texts, ended, CLAUDE_LABEL " is ", still, "not on this computer. Its vendor installs it with:", NULL);
+    }
+    return page_text_joined(texts, ended, CLAUDE_LABEL " is ", still, json_text(application, "version"), ". cc needs ",
+                            json_text(application, "lowest"), " or later. Its vendor updates it with:", NULL);
+}
+
+static void tell(claude_pages *pages, page_texts *texts) {
+    const runtime_pages_definition *questions = pages->place->plugin_pages;
+    const command_words *words = is_missing(pages) ? &INSTALLING : &UPDATING;
+    const char *command = json_text(member(pages->questions.application, "command"), "text");
+    runtime_pages_note notes[MOST_NOTES] = {SPISOR_INIT(runtime_pages_note), SPISOR_INIT(runtime_pages_note),
+                                            SPISOR_INIT(runtime_pages_note)};
+    runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    if (command == NULL) {
+        pages->writer->back(pages->writer->context);
+        return;
+    }
+    notes[0].text = command;
+    notes[0].role = TERMINAL_ROLE_ACCENT_TEXT;
+    notes[1].text = words->does;
+    notes[1].role = TERMINAL_ROLE_TEXT_MUTED;
+    notes[2].text = is_missing(pages) ? looked_for(pages, texts) : NULL;
+    notes[2].role = TERMINAL_ROLE_TEXT_MUTED;
+    question.title = words->title;
+    question.question = question_of(pages, texts);
+    question.notes = notes;
+    question.note_count = is_missing(pages) ? 3 : 2;
+    spisor_status status = questions->ask(questions->context, pages->writer, &question, &why);
+    if (status == SPISOR_OK) {
+        status = questions->offer_answers(questions->context, pages->writer, "leave it", words->yes, &why);
+    }
+    texts->has_failed |= status != SPISOR_OK;
+    questions->release_refusal(questions->context, &why);
+    pages->writer->key(pages->writer->context, AGAIN_KEY, "look again");
+}
+
+static void look_again(claude_pages *pages) {
+    pages_read_again(pages);
+    page_questions_ask_again(&pages->questions, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN));
+}
+
+/** @implNote What the vendor's command says last may be what the user has to do about their PATH, so it stands for a key. */
+static void run_command(claude_pages *pages, page_texts *texts) {
+    const cJSON *command = member(pages->questions.application, "command");
+    const cJSON *environment = pages->place->session->environment;
+    cJSON *refusal = NULL;
+    int exit_code = 0;
+    if (!pages_hand_over(pages, APPLICATION_PAGE)) {
+        return;
+    }
+    pages->has_run_command = run_application_command(command, json_text(command, "text"), environment, &exit_code, &refusal);
+    if (pages->has_run_command) {
+        pages_await_key(pages);
+    } else {
+        pages_set_refusal(pages, texts, APPLICATION_PAGE, refusal);
+    }
+    cJSON_Delete(refusal);
+    pages_stand(pages, "no");
+    look_again(pages);
+}
+
+static int chosen(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
+    const runtime_pages_definition *questions = pages->place->plugin_pages;
+    uint32_t answer = RUNTIME_PAGES_ANSWER_NONE;
+    if (strcmp(key, AGAIN_KEY) == 0) {
+        look_again(pages);
+    } else if (questions->read_answer(questions->context, row, key, &answer) != SPISOR_OK) {
+        return 1;
+    } else if (answer == RUNTIME_PAGES_ANSWER_NO) {
+        pages->writer->back(pages->writer->context);
+    } else if (answer == RUNTIME_PAGES_ANSWER_YES && is_application_offered(pages)) {
+        run_command(pages, texts);
+    }
+    return 1;
+}
+
+const own_page OWN_APPLICATION_PAGE = {APPLICATION_PAGE, ASKS(QUESTION_VERSION), tell, chosen};

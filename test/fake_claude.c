@@ -119,6 +119,9 @@ static void name_call(char *name, size_t size, int count, char **arguments) {
         }
         const char *word = arguments[index] + strspn(arguments[index], "-");
         length += (size_t)snprintf(name + length, size - length, "%s%s", length == 0 ? "" : "-", word);
+        if (word != arguments[index]) {
+            return;
+        }
     }
 }
 

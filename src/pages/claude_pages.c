@@ -1,5 +1,6 @@
 #include "pages/own.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "program/environment.h"
@@ -7,7 +8,7 @@
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 
-static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_MODELS_PAGE, &OWN_TAKE_OUT_PAGE};
+static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAGE, &OWN_MODELS_PAGE, &OWN_TAKE_OUT_PAGE};
 
 /** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
 static const own_page *page_named(const char *name) {
@@ -21,6 +22,31 @@ static const own_page *page_named(const char *name) {
 
 void pages_read_again(claude_pages *pages) {
     pages->are_facts_read = 0;
+}
+
+static void forget_news(claude_pages *pages) {
+    spisor_memory_release(pages->news);
+    pages->news = NULL;
+}
+
+static int has_news(const claude_pages *pages, const char *name) {
+    return pages->news != NULL && strcmp(pages->news_page, name) == 0;
+}
+
+void pages_set_news(claude_pages *pages, const char *page, const char *text, uint32_t role) {
+    forget_news(pages);
+    pages->news = spisor_memory_duplicate_text(text);
+    pages->news_page = page;
+    pages->news_role = role;
+}
+
+void pages_set_refusal(claude_pages *pages, page_texts *texts, const char *page, const cJSON *refusal) {
+    const char *text = refusal == NULL ? PAGE_NO_MEMORY : page_text_of_refusal(texts, refusal);
+    pages_set_news(pages, page, text, TERMINAL_ROLE_DANGER_TEXT);
+}
+
+void pages_stand(claude_pages *pages, const char *row) {
+    snprintf(pages->stand, sizeof pages->stand, "%s", row);
 }
 
 static int take_offer_news(claude_pages *pages) {
@@ -45,6 +71,12 @@ static int bring_facts(claude_pages *pages) {
     return pages->are_facts_read;
 }
 
+static void tell_news(const claude_pages *pages, const char *name) {
+    if (has_news(pages, name)) {
+        pages->writer->status(pages->writer->context, pages->news, pages->news_role);
+    }
+}
+
 static spisor_status tell(void *context, const char *name) {
     claude_pages *pages = context;
     const own_page *page = page_named(name);
@@ -52,10 +84,11 @@ static spisor_status tell(void *context, const char *name) {
     if (page == NULL) {
         return SPISOR_MALFORMED;
     }
-    if (!bring_facts(pages)) {
+    if (!bring_facts(pages) || !page_questions_bring(&pages->questions, pages->facts.binary, page->asks)) {
         return SPISOR_OUT_OF_MEMORY;
     }
     page->tell(pages, &texts);
+    tell_news(pages, page->name);
     if (pages->stand[0] != '\0') {
         pages->writer->stand(pages->writer->context, pages->stand);
         pages->stand[0] = '\0';
@@ -72,6 +105,9 @@ static spisor_status chosen(void *context, const char *name, const char *row, co
     if (page == NULL) {
         return SPISOR_MALFORMED;
     }
+    if (has_news(pages, name)) {
+        forget_news(pages);
+    }
     int is_done = page->chosen(pages, &texts, row, key) && !texts.has_failed;
     page_texts_end(&texts);
     return is_done ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
@@ -85,9 +121,8 @@ static spisor_status filled(void *context, const char *name, const char *field, 
 
 static spisor_status left(void *context, const char *name) {
     claude_pages *pages = context;
-    if (strcmp(name, MODELS_PAGE) == 0) {
-        spisor_memory_release(pages->news);
-        pages->news = NULL;
+    if (has_news(pages, name)) {
+        forget_news(pages);
     }
     return SPISOR_OK;
 }
@@ -110,6 +145,12 @@ static spisor_status take_changed_offers(void *context) {
     return pages->writer->changed(pages->writer->context);
 }
 
+/** @implNote Told on the thread of a question; what came of it is looked at when the page is told. */
+static void take_answer(void *context) {
+    const claude_pages *pages = context;
+    pages->writer->changed(pages->writer->context);
+}
+
 claude_pages *claude_pages_make(const claude_pages_place *place) {
     claude_pages *pages = spisor_memory_allocate_zeroed(1, sizeof *pages);
     if (pages == NULL) {
@@ -120,6 +161,7 @@ claude_pages *claude_pages_make(const claude_pages_place *place) {
     pages->own = (terminal_program){(uint32_t)sizeof pages->own, pages, tell, chosen, filled, left, draw};
     pages->chooser = (forebay_pages_chooser){(uint32_t)sizeof pages->chooser, pages, take_choice, take_changed_offers};
     pages_table_start(&pages->table);
+    page_questions_start(&pages->questions, place->session, pages, take_answer);
     return pages;
 }
 
@@ -188,8 +230,9 @@ void claude_pages_close(claude_pages *pages) {
     if (pages->plugin_pages != NULL) {
         place->plugin_pages->close(place->plugin_pages->context, pages->plugin_pages);
     }
+    page_questions_end(&pages->questions);
     page_facts_end(&pages->facts, place);
     models_forget_place(pages);
-    spisor_memory_release(pages->news);
+    forget_news(pages);
     spisor_memory_release(pages);
 }
