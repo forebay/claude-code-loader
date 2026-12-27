@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "folder_names.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -51,17 +52,23 @@ static cJSON *read_joined(const char *const *segments, size_t count, int *is_out
     return held;
 }
 
-/** Whether path is a file that can be read and is not empty; 0 with *is_out_of_memory set to 1 when memory runs out. */
-static int has_content(const char *path, int *is_out_of_memory) {
+/** Whether path is a file that is not empty, or may be, as it cannot be read; 0 with *is_out_of_memory set to 1 when memory runs out. */
+static int may_have_content(const char *path, int *is_out_of_memory) {
     size_t length = 0;
     spisor_read_outcome outcome = SPISOR_READ_FAILED;
     uint8_t *content = spisor_read_file_reporting(path, &length, &outcome);
     *is_out_of_memory |= outcome == SPISOR_READ_OUT_OF_MEMORY;
     spisor_memory_release(content);
-    return content != NULL && length > 0;
+    if (content != NULL || *is_out_of_memory) {
+        return content != NULL && length > 0;
+    }
+    spisor_file_presence presence = spisor_probe_file(path);
+    *is_out_of_memory = presence == SPISOR_FILE_OUT_OF_MEMORY;
+    int may_be_file = presence != SPISOR_FILE_MISSING && !*is_out_of_memory && !is_folder(path, is_out_of_memory);
+    return may_be_file && !*is_out_of_memory;
 }
 
-/** The older state file where Claude Code goes by it, freed; NULL for none, or as has_content. */
+/** The older state file where Claude Code goes by it, freed; NULL for none, or as may_have_content. */
 static char *older_state_file(const char *configured, const char *home, int *is_out_of_memory) {
     const char *in_configured[2] = {configured, CLAUDE_OLDER_STATE_FILE};
     const char *in_home[3] = {home, CLAUDE_HOME_FOLDER, CLAUDE_OLDER_STATE_FILE};
@@ -70,7 +77,7 @@ static char *older_state_file(const char *configured, const char *home, int *is_
     }
     char *path = configured != NULL ? spisor_path_join(IS_WINDOWS, in_configured, 2) : spisor_path_join(IS_WINDOWS, in_home, 3);
     *is_out_of_memory |= path == NULL;
-    if (path == NULL || has_content(path, is_out_of_memory)) {
+    if (path == NULL || may_have_content(path, is_out_of_memory)) {
         return path;
     }
     spisor_memory_release(path);
@@ -88,6 +95,12 @@ int claude_state_file(const cJSON *environment, char **path) {
     const char *segments[2] = {configured != NULL ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
     *path = segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
     return segments[0] == NULL || *path != NULL;
+}
+
+int is_older_state_file(const char *path) {
+    size_t length = strlen(path);
+    size_t name_length = strlen(CLAUDE_OLDER_STATE_FILE);
+    return length >= name_length && strcmp(path + length - name_length, CLAUDE_OLDER_STATE_FILE) == 0;
 }
 
 static cJSON *read_state_file(const cJSON *environment, int *is_out_of_memory) {
