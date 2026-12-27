@@ -6,6 +6,7 @@
 #include "claude.h"
 #include "cli/refusal.h"
 #include "environment/inner_claude.h"
+#include "environment/layer_refusal.h"
 #include "environment/managed_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_files.h"
@@ -44,15 +45,15 @@ typedef struct layer_origin {
     const char *name;
 } layer_origin;
 
-static cJSON *managed_refusal(const char *name, const char *said) {
+static cJSON *managed_source_refusal(const char *name, const char *said) {
     const char *message[] = {"Your organization manages " CLAUDE_LABEL " here, and ", name, said};
-    return cli_refusal(message, 3, MANAGED_ASK);
+    return managed_refusal(message, 3, MANAGED_ASK);
 }
 
 /** @implNote Claude Code itself does not start either beside managed settings that are no JSON. */
 static cJSON *invalid_refusal(const layer_origin *origin) {
     const char *message[] = {origin->name, UNREAD};
-    return origin->kind >= USER_POLICY_LAYER ? managed_refusal(origin->name, " is not valid JSON")
+    return origin->kind >= USER_POLICY_LAYER ? managed_source_refusal(origin->name, " is not valid JSON")
                                              : cli_refusal(message, 2, INVALID_JSON);
 }
 
@@ -60,7 +61,7 @@ static cJSON *unreadable_refusal(const layer_origin *origin) {
     const char *message[] = {origin->name, UNREAD};
     const char *fix[] = {"make ", origin->name, " a file you may read, or remove it"};
     if (origin->kind >= USER_POLICY_LAYER) {
-        return managed_refusal(origin->name, UNREAD);
+        return managed_source_refusal(origin->name, UNREAD);
     }
     if (origin->kind != FILE_LAYER && origin->kind != PROJECT_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
@@ -131,6 +132,29 @@ static int add_key_helper(cJSON *layer, const cJSON *settings) {
                            : cJSON_AddBoolToObject(layer, "hasKeyHelper", helper[0] != '\0')) != NULL;
 }
 
+/** The setting of settings that has the user sign in to a gateway where Claude Code goes by it, in kind; NULL for none. */
+static const char *gateway_setting(layer_kind kind, const cJSON *settings) {
+    const char *method = json_text(settings, CLAUDE_LOGIN_METHOD_SETTING);
+    int may_name = kind == FILE_LAYER || kind == MANAGED_FILE_LAYER || kind == MACHINE_POLICY_LAYER;
+    if (may_name && method != NULL && strcmp(method, CLAUDE_GATEWAY_METHOD) == 0) {
+        return CLAUDE_LOGIN_METHOD_SETTING;
+    }
+    return may_name && filled_text(json_text(settings, CLAUDE_GATEWAY_SETTING)) != NULL ? CLAUDE_GATEWAY_SETTING : NULL;
+}
+
+/** Adds the names of the settings of a model that settings has; 0 when memory runs out. */
+static int add_model_settings(cJSON *layer, const cJSON *settings) {
+    static const char *const MODELS[] = CLAUDE_MODEL_SETTINGS;
+    cJSON *names = cJSON_AddArrayToObject(layer, "modelSettings");
+    int are_added = names != NULL;
+    for (size_t index = 0; index < sizeof MODELS / sizeof *MODELS; index++) {
+        const cJSON *setting = member(settings, MODELS[index]);
+        int is_set = setting != NULL && !cJSON_IsNull(setting);
+        are_added = are_added && (!is_set || add_text_to(names, MODELS[index]));
+    }
+    return are_added;
+}
+
 /** Keeps a copy of all the settings of `--settings`, which are handed on in this program's own; 0 when memory runs out. */
 static int keep_whole(cJSON *layer, const layer_origin *origin, const cJSON *settings) {
     cJSON *copy = origin->kind == ARGUMENT_LAYER && settings != NULL ? cJSON_Duplicate(settings, 1) : NULL;
@@ -153,7 +177,9 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
         cJSON_AddNumberToObject(layer, "kind", origin->kind) != NULL &&
         cJSON_AddBoolToObject(layer, "isPolicy", is_policy(settings)) != NULL &&
         cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings) &&
-        cJSON_AddBoolToObject(layer, "startsClaude", starts_claude_in_hook(settings)) != NULL && keep_whole(layer, origin, settings)) {
+        cJSON_AddBoolToObject(layer, "startsClaude", starts_claude_in_hook(settings)) != NULL &&
+        add_optional_text(layer, "gatewaySetting", gateway_setting(origin->kind, settings)) && add_model_settings(layer, settings) &&
+        keep_whole(layer, origin, settings)) {
         return layer;
     }
     cJSON_Delete(layer);
@@ -312,7 +338,7 @@ static int add_registry_value(cJSON *layers, const managed_registry_key *key, la
 }
 
 static cJSON *unlisted_refusal(const char *folder) {
-    return managed_refusal(folder, " holds a folder managed-settings.d that cannot be listed");
+    return managed_source_refusal(folder, " holds a folder managed-settings.d that cannot be listed");
 }
 
 static int add_managed_files(cJSON *layers, const char *folder, cJSON **refusal) {

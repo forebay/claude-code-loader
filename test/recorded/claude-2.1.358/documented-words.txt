@@ -1,0 +1,36 @@
+| `claude "query"` |
+| `claude -p "query"` |
+| `claude -c` |
+| `claude -c -p "query"` |
+| `claude -r "<session>" "query"` |
+| `claude update` |
+| `claude gateway` |
+| `claude install [version]` |
+| `claude auth login` |
+| `claude auth logout` |
+| `claude auth status` |
+| `claude agents` |
+| `claude attach <id\|name>` |
+| `claude auto-mode defaults` |
+| `claude auto-mode reset` |
+| `claude daemon logs` |
+| `claude daemon run` |
+| `claude daemon status` |
+| `claude daemon stop --any` |
+| `claude doctor` |
+| `claude import [source]` |
+| `claude logs <id\|name>` |
+| `claude mcp` |
+| `claude mcp add --web <name> <url>` |
+| `claude mcp login <name>` |
+| `claude mcp logout <name>` |
+| `claude plugin` |
+| `claude purge [path]` |
+| `claude remote-control` |
+| `claude respawn <id>` |
+| `claude rm <id>` |
+| `claude self-hosted-agent-proxy` |
+| `claude self-hosted-runner` |
+| `claude setup-token` |
+| `claude stop <id>` |
+| `claude ultrareview [target]` |

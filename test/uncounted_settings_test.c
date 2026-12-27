@@ -33,13 +33,24 @@ static void write_settings(const char *path, const char *variables) {
     CHECK(spisor_replace_file(whole, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
 }
 
+/** Writes settings as they are given, not their variables alone. */
+static void write_whole(const char *path, const char *text) {
+    char whole[512];
+    snprintf(whole, sizeof whole, ROOT "%s", path);
+    CHECK(spisor_replace_file(whole, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
+}
+
 /** What does not count with variables set where settings, "/user/..." below ROOT, are; before a start with is_before. */
 static cJSON *look(const char *environment, const char *settings, const char *variables, int is_before, cJSON **refusal) {
     static const char *const PLACES[] = {USERS, PROJECTS, MANAGED};
     cJSON *users = json_of(environment, strlen(environment));
     cJSON_AddStringToObject(users, IS_WINDOWS ? "USERPROFILE" : "HOME", ROOT "/user");
     for (size_t index = 0; index < sizeof PLACES / sizeof *PLACES; index++) {
-        write_settings(PLACES[index], strcmp(PLACES[index], settings) == 0 ? variables : "");
+        int is_set = strcmp(PLACES[index], settings) == 0;
+        write_settings(PLACES[index], is_set && variables[0] != '{' ? variables : "");
+        if (is_set && variables[0] == '{') {
+            write_whole(PLACES[index], variables);
+        }
     }
     claude_session session = {.environment = users, .folder = PROJECT, .managed = {.folder = ROOT "/managed"}, .loader_id = "claude-code-loader"};
     if (!is_before) {
@@ -67,7 +78,8 @@ static void expect_uncounted(const char *environment, const char *settings, cons
         size_t length = strlen(found);
         snprintf(found + length, sizeof found - length, "%s%s: %s", length == 0 ? "" : "; ", json_text(entry, "name"), instead);
         CHECK(strlen(instead) <= MOST_INSTEAD);
-        CHECK(strstr(json_text(entry, "file"), "settings") != NULL);
+        CHECK(strstr(json_text(entry, "file"), settings[0] == '\0' ? "your environment" : "settings") != NULL);
+        CHECK(cJSON_IsTrue(member(entry, "isManaged")) == (strcmp(settings, MANAGED) == 0));
     }
     check_text(found, expected, variables);
     char *text = cJSON_PrintUnformatted(uncounted);
@@ -110,6 +122,29 @@ static void what_does_not_count_is_listed_with_what_holds(void) {
     expect_uncounted("{}", PROJECTS, SET("NO_PROXY"), 0, "");
 }
 
+/** Told that a host decides, Claude Code takes no model from an organization, and with a login of the user's own it does. */
+static void models_an_organization_sets_are_listed(void) {
+    static const char MODELS[] = "{\"model\": \"" SECRET "\", \"fallbackModel\": [\"" SECRET "\"], \"modelPicker\": {}, "
+                                 "\"modelOverrides\": {}, \"availableModels\": [\"" SECRET "\"]}";
+    static const char HELD[] = "model: the models cc starts with; fallbackModel: the models cc starts with; "
+                               "modelPicker: the models cc starts with; modelOverrides: the models cc starts with";
+    expect_uncounted("{}", MANAGED, MODELS, 0, HELD);
+    expect_uncounted("{}", MANAGED, MODELS, 1, "");
+    expect_uncounted("{" SET("ANTHROPIC_API_KEY") "}", MANAGED, MODELS, 0, "");
+    expect_uncounted("{}", USERS, MODELS, 0, "");
+}
+
+static void a_login_by_profile_or_federation_is_listed(void) {
+    static const char TOKEN[] = "ANTHROPIC_PROFILE: the front door's token";
+    static const char *const FEDERATED = "{" SET("ANTHROPIC_FEDERATION_RULE_ID") ", " SET("ANTHROPIC_ORGANIZATION_ID") "}";
+    expect_uncounted("{" SET("ANTHROPIC_PROFILE") "}", "", "", 0, TOKEN);
+    expect_uncounted("{" SET("ANTHROPIC_PROFILE") "}", "", "", 1, "");
+    expect_uncounted("{" SET("ANTHROPIC_PROFILE") ", " SET("ANTHROPIC_API_KEY") "}", "", "", 0, "");
+    expect_uncounted(FEDERATED, "", "", 0, "ANTHROPIC_FEDERATION_RULE_ID: the front door's token");
+    expect_uncounted("{}", PROJECTS, SET("ANTHROPIC_PROFILE"), 0, TOKEN);
+    expect_uncounted("{}", USERS, EMPTIED("ANTHROPIC_PROFILE"), 0, "");
+}
+
 static void before_a_start_what_depends_on_it_is_left_out(void) {
     expect_uncounted("{}", USERS, EMPTIED("ANTHROPIC_AUTH_TOKEN"), 1, "");
     expect_uncounted("{}", PROJECTS, SET("HTTPS_PROXY"), 1, "");
@@ -127,9 +162,24 @@ static void settings_that_start_nothing_are_refused_and_told_apart(void) {
     expect_refused(MANAGED, EMPTIED("ANTHROPIC_AUTH_TOKEN"), 0, 1);
 }
 
+/** Its token goes before every other login, so nobody signed in there asks the front door. */
+static void a_sign_in_to_a_gateway_starts_nothing(void) {
+    static const char *const SET_SO[] = {"{\"forceLoginMethod\": \"gateway\"}", "{\"forceLoginGatewayUrl\": \"https://gateway.example\"}"};
+    for (size_t index = 0; index < sizeof SET_SO / sizeof *SET_SO; index++) {
+        expect_refused(MANAGED, SET_SO[index], 0, 1);
+        expect_refused(MANAGED, SET_SO[index], 1, 1);
+        expect_refused(USERS, SET_SO[index], 0, 0);
+        expect_uncounted("{}", PROJECTS, SET_SO[index], 0, "");
+    }
+    expect_uncounted("{}", MANAGED, "{\"forceLoginMethod\": \"console\", \"forceLoginGatewayUrl\": \"\"}", 0, "");
+}
+
 int main(void) {
     what_does_not_count_is_listed_with_what_holds();
+    models_an_organization_sets_are_listed();
+    a_login_by_profile_or_federation_is_listed();
     before_a_start_what_depends_on_it_is_left_out();
     settings_that_start_nothing_are_refused_and_told_apart();
+    a_sign_in_to_a_gateway_starts_nothing();
     return check_summary("uncounted_settings_test");
 }

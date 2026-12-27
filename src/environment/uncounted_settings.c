@@ -8,16 +8,50 @@
 #include "text.h"
 #include "told_lines.h"
 
+#define DOORS_TOKEN "the front door's token"
+#define USERS_ENVIRONMENT "your environment"
+
+/** Adds what layer, NULL for the user's environment, sets under name. */
 static int add_uncounted(cJSON *uncounted, const char *name, const cJSON *layer, const char *instead) {
     cJSON *entry = cJSON_CreateObject();
-    const char *file = is_managed_layer(layer) ? "your organization's settings" : json_text(layer, "name");
+    int is_managed = layer != NULL && is_managed_layer(layer);
+    const char *file = layer == NULL ? USERS_ENVIRONMENT : is_managed ? "your organization's settings" : json_text(layer, "name");
     if (entry != NULL && cJSON_AddStringToObject(entry, "name", name) != NULL &&
         cJSON_AddStringToObject(entry, "file", file) != NULL && cJSON_AddStringToObject(entry, "instead", instead) != NULL &&
-        cJSON_AddItemToArray(uncounted, entry)) {
+        cJSON_AddBoolToObject(entry, "isManaged", is_managed) != NULL && cJSON_AddItemToArray(uncounted, entry)) {
         return 1;
     }
     cJSON_Delete(entry);
     return 0;
+}
+
+/** Whether variable chooses a login Claude Code does not go by once it is handed the placeholder. */
+static int is_other_login(const cJSON *variable) {
+    static const char *const LOGINS[] = CLAUDE_OTHER_LOGINS;
+    int is_login = 0;
+    for (size_t index = 0; index < sizeof LOGINS / sizeof *LOGINS; index++) {
+        is_login = is_login || is_variable(variable->string, LOGINS[index]);
+    }
+    return is_login && !is_blank(cJSON_GetStringValue(variable));
+}
+
+static int add_other_logins(cJSON *uncounted, const cJSON *environment) {
+    int are_added = 1;
+    const cJSON *variable;
+    cJSON_ArrayForEach(variable, environment) {
+        are_added = are_added && (!is_other_login(variable) || add_uncounted(uncounted, variable->string, NULL, DOORS_TOKEN));
+    }
+    return are_added;
+}
+
+/** Adds the models an organization sets, which Claude Code leaves to the program that says it decides. */
+static int add_managed_models(cJSON *uncounted, const cJSON *layer) {
+    int are_added = 1;
+    const cJSON *name;
+    cJSON_ArrayForEach(name, member(layer, "modelSettings")) {
+        are_added = are_added && add_uncounted(uncounted, name->valuestring, layer, "the models cc starts with");
+    }
+    return are_added;
 }
 
 /** Whether the user names a proxy where a project's is not taken. */
@@ -36,8 +70,8 @@ static const char *holding_instead(const cJSON *variable, const cJSON *layer, in
     if (is_variable(variable->string, TOLD_LINES_VARIABLE) || is_variable(variable->string, CLAUDE_HOST_VARIABLE)) {
         return "what cc sets itself";
     }
-    if (is_placeholder && is_variable(variable->string, CLAUDE_TOKEN_VARIABLE)) {
-        return "the front door's token";
+    if (is_placeholder && (is_variable(variable->string, CLAUDE_TOKEN_VARIABLE) || is_other_login(variable))) {
+        return DOORS_TOKEN;
     }
     if (is_untaken && is_proxy_variable(variable->string) && filled_text(variable->valuestring) != NULL) {
         return is_proxied ? "the proxy you set yourself" : "no proxy";
@@ -47,12 +81,15 @@ static const char *holding_instead(const cJSON *variable, const cJSON *layer, in
 
 cJSON *uncounted_by(const settled_start *start, const cJSON *environment, const cJSON *layers) {
     cJSON *uncounted = cJSON_CreateArray();
-    int are_added = uncounted != NULL;
+    int are_added = uncounted != NULL && (!start->is_placeholder || add_other_logins(uncounted, environment));
     int is_proxied = has_own_proxy(environment, layers);
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
         const cJSON *variables = is_passed_over(layer) ? NULL : member(layer, "env");
         const cJSON *variable;
+        if (start->is_placeholder && is_managed_layer(layer) && !is_passed_over(layer)) {
+            are_added = are_added && add_managed_models(uncounted, layer);
+        }
         cJSON_ArrayForEach(variable, variables) {
             const char *instead = holding_instead(variable, layer, start->is_placeholder, is_proxied);
             are_added = are_added && (instead == NULL || add_uncounted(uncounted, variable->string, layer, instead));
