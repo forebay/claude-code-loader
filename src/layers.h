@@ -61,7 +61,10 @@ typedef struct layers_offers {
 
 typedef struct session_layers session_layers;
 
-/** environment without what a launch around this one set, freed by the caller; NULL when memory runs out. */
+/**
+ * environment as the user has it, freed by the caller; NULL when memory runs out: each variable the note of a launch around
+ * this one names (layers_add_note) that still holds what that set is as it was before it, or gone where the user had none.
+ */
 cJSON *layers_users_environment(const cJSON *environment);
 
 /**
@@ -84,8 +87,8 @@ int layers_look(session_layers *layers, const char *capability, layers_offers *o
 void layers_free_offers(layers_offers *offers);
 
 /**
- * Adds to environment what layers_users_environment of a launch inside this one goes by: what it holds that before, the
- * user's own, does not; 0 when memory runs out.
+ * Adds to environment the note layers_users_environment of a launch inside this one goes by: every variable it holds that
+ * before, the user's own, has not or has otherwise, with its value there; 0 when memory runs out.
  */
 int layers_add_note(cJSON *environment, const cJSON *before);
 

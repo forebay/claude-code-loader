@@ -5,6 +5,8 @@
 #endif
 #endif
 
+#include <ctype.h>
+
 #include "native_host_fixture.h"
 
 #include "claude_world.h"
@@ -134,25 +136,38 @@ static void await_signal(const host_world *world, const char *name) {
     }
 }
 
-/** Starts the loader with the NULL-ended words and variable, NULL for none, set to value; not detached, so Ctrl+C reaches it. */
-static void begin(host_world *world, started_loader *started, const char *const *words, const char *variable,
-                  const char *value) {
+static void set_variable(cJSON *environment, const char *name, const char *value) {
+    if (IS_WINDOWS) {
+        cJSON_DeleteItemFromObject(environment, name);
+    } else {
+        cJSON_DeleteItemFromObjectCaseSensitive(environment, name);
+    }
+    cJSON_AddStringToObject(environment, name, value);
+}
+
+/** Starts the loader with the NULL-ended words in environment; not detached, so Ctrl+C reaches it. */
+static void begin_in(host_world *world, started_loader *started, const char *const *words, const cJSON *environment) {
     char streams[32];
     char *path = loader_path(world);
-    cJSON *environment = world_environment(world);
     cJSON *list = strings_of(words);
     forget_launch(world);
     started->claude = NULL;
-    if (variable != NULL) {
-        cJSON_DeleteItemFromObject(environment, variable);
-        cJSON_AddStringToObject(environment, variable, value);
-    }
     snprintf(streams, sizeof streams, "launch-%d", ++world->runs);
     prepare_program(&started->run, world->streams, streams);
     program_start(&started->run, path, list, environment, world->base.root, 0);
     cJSON_Delete(list);
-    cJSON_Delete(environment);
     spisor_memory_release(path);
+}
+
+/** begin_in with variable, NULL for none, set to value. */
+static void begin(host_world *world, started_loader *started, const char *const *words, const char *variable,
+                  const char *value) {
+    cJSON *environment = world_environment(world);
+    if (variable != NULL) {
+        set_variable(environment, variable, value);
+    }
+    begin_in(world, started, words, environment);
+    cJSON_Delete(environment);
 }
 
 /** Waits for the loader and expects it to end with code; what Claude Code was started with is in started then. */
@@ -277,7 +292,6 @@ static void it_goes_by_the_settings_of_the_user(host_world *world) {
     expect_refused(world, &started, FOREIGN, "upstream", "an address the front door does not pass on to");
     write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
     expect_variable(world, "ANTHROPIC_BASE_URL", FOREIGN, "ANTHROPIC_BASE_URL", ASKED_ADDRESS, "once the user has it do so");
-    expect_variable(world, "OF_THE_OUTER_LAUNCH", "1", "OF_THE_OUTER_LAUNCH", NULL, "what a launch around it set");
     write_in(world->base.portable, "plugins/" FRONT_DOOR "/config.json",
              "{\"routing\": {\"modelMap\": {\"opus\": [{\"provider\": \"one\", \"model\": \"big\"}]}}}");
     expect_variable(world, NULL, NULL, "ANTHROPIC_DEFAULT_OPUS_MODEL", "opus", "a model the user chose");
@@ -316,6 +330,78 @@ static void what_is_ours_alone_no_settings_replace(host_world *world) {
     check_text(set_for(&started, "STAND_IN_NOTE"), variable_of(&started, "STAND_IN_NOTE"), "the note for a launch inside");
     forget(&started);
     write_in(world->base.root, ".claude/settings.json", "{}");
+}
+
+static int compare_names(const void *first, const void *other) {
+    return strcmp((*(cJSON *const *)first)->string, (*(cJSON *const *)other)->string);
+}
+
+/** environment as text for cJSON_free, by name, since the order of an environment says nothing. */
+static char *sorted_text(const cJSON *environment) {
+    cJSON *variables = cJSON_Duplicate(environment, 1);
+    size_t count = (size_t)cJSON_GetArraySize(variables);
+    const cJSON **list = calloc(count + 1, sizeof *list);
+    cJSON *sorted = cJSON_CreateObject();
+    size_t index = 0;
+    const cJSON *variable;
+    cJSON_ArrayForEach(variable, variables) {
+        for (char *letter = variable->string; IS_WINDOWS && *letter != '\0'; letter++) {
+            *letter = (char)toupper((unsigned char)*letter);
+        }
+        list[index++] = variable;
+    }
+    qsort(list, count, sizeof *list, compare_names);
+    for (index = 0; index < count; index++) {
+        cJSON_AddStringToObject(sorted, list[index]->string, list[index]->valuestring);
+    }
+    char *text = cJSON_Print(sorted);
+    cJSON_Delete(sorted);
+    cJSON_Delete(variables);
+    free(list);
+    return text;
+}
+
+/** What a program inside the session of started finds: Claude Code hands on its variables, those of its settings over them. */
+static cJSON *environment_inside(const started_loader *started) {
+    cJSON *inside = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(started->claude, "environment"), 1);
+    const cJSON *settings = cJSON_GetObjectItemCaseSensitive(started->claude, "settings");
+    const cJSON *variable;
+    cJSON_ArrayForEach(variable, cJSON_GetObjectItemCaseSensitive(settings, "env")) {
+        set_variable(inside, variable->string, variable->valuestring);
+    }
+    return inside;
+}
+
+/** A page asks Claude Code who is signed in, which has to answer of the user and not of the session around it. */
+static void inside_a_session_the_users_own_login_is_asked_for(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const STATUS[] = {"open", "auth", "status", NULL};
+    started_loader outside;
+    started_loader around;
+    started_loader inside;
+    cJSON *users = world_environment(world);
+    set_variable(users, "NO_PROXY", "a.example");
+    set_variable(users, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1");
+    write_in(world->signals, "offers.json", "[{\"id\": \"one\", \"standing\": 0}]");
+    begin_in(world, &outside, STATUS, users);
+    end(world, &outside, 0, "the login, outside a session");
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "the session");
+    check_text(variable_of(&around, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"), "1", "what would hide the login");
+    cJSON *found = environment_inside(&around);
+    begin_in(world, &inside, STATUS, found);
+    end(world, &inside, 0, "the login, inside it");
+    char *expected = sorted_text(cJSON_GetObjectItemCaseSensitive(outside.claude, "environment"));
+    char *handed = sorted_text(cJSON_GetObjectItemCaseSensitive(inside.claude, "environment"));
+    check_text(handed, expected, "the user's own, inside a session");
+    cJSON_free(handed);
+    cJSON_free(expected);
+    cJSON_Delete(found);
+    cJSON_Delete(users);
+    forget(&inside);
+    forget(&around);
+    forget(&outside);
+    forget_signal(world, "offers.json");
 }
 
 /** Killed, the loader can remove nothing, so the next one does. */
@@ -841,6 +927,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     it_goes_by_the_settings_of_the_user(&world);
     settings_written_meanwhile_lead_nowhere_else(&world);
     what_is_ours_alone_no_settings_replace(&world);
+    inside_a_session_the_users_own_login_is_asked_for(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);
     a_lost_map_is_told(&world);
