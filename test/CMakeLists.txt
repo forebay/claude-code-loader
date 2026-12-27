@@ -66,6 +66,18 @@ set_target_properties(launch_out_of_memory_test PROPERTIES SPISOR_TEST_ONLY TRUE
 spisor_strict_warnings(launch_out_of_memory_test)
 add_test(NAME launch_out_of_memory_test COMMAND launch_out_of_memory_test)
 
+add_executable(pages_out_of_memory_test pages_out_of_memory_test.c)
+target_link_libraries(pages_out_of_memory_test PRIVATE claude_objects forebay_objects runtime_objects runtime_secret_store
+    runtime_path_entry spisor_allocator_counting ${CMAKE_DL_LIBS})
+target_include_directories(pages_out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test
+    ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/runtime/src)
+target_compile_definitions(pages_out_of_memory_test PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}"
+    RUNTIME_PATH="$<TARGET_FILE:runtime>" FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>")
+set_target_properties(pages_out_of_memory_test PROPERTIES SPISOR_TEST_ONLY TRUE)
+spisor_strict_warnings(pages_out_of_memory_test)
+add_dependencies(pages_out_of_memory_test runtime fake_claude)
+add_test(NAME pages_out_of_memory_test COMMAND pages_out_of_memory_test)
+
 function(claude_front_door_test name)
     claude_test(${name})
     target_sources(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test/http_fixture.c)
