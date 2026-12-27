@@ -1,7 +1,7 @@
 #include "environment/emptied_token.h"
 
 #include "claude.h"
-#include "cli/refusal.h"
+#include "environment/layer_refusal.h"
 #include "environment/lines.h"
 #include "environment/settings_layers.h"
 #include "text.h"
@@ -11,11 +11,11 @@
 #define YOUR_ORGANIZATION "Your organization"
 #define KEY_IN_BARE_MODE "set " CLAUDE_KEY_VARIABLE ", since " CLAUDE_LABEL " goes by no account in bare mode"
 
-static cJSON *managed_refusal(int is_bare) {
+static cJSON *managed_token_refusal(int is_bare) {
     const char *message = YOUR_ORGANIZATION EMPTIES_TOKEN ", and " CLAUDE_LABEL " has no login of its own, so " MANAGED_END;
-    return cli_refusal(&message, 1,
-                       is_bare ? KEY_IN_BARE_MODE ", or " MANAGED_ASK
-                               : "sign in to " CLAUDE_LABEL " itself with `" CLAUDE_BINARY "`, or " MANAGED_ASK);
+    return managed_refusal(&message, 1,
+                           is_bare ? KEY_IN_BARE_MODE ", or " MANAGED_ASK
+                                   : "sign in to " CLAUDE_LABEL " itself with `" CLAUDE_BINARY "`, or " MANAGED_ASK);
 }
 
 int is_token_or_login_left(const cJSON *layers, int is_without_login, int is_bare, cJSON *lines, cJSON **refusal) {
@@ -28,7 +28,7 @@ int is_token_or_login_left(const cJSON *layers, int is_without_login, int is_bar
         return 1;
     }
     if (is_without_login) {
-        *refusal = managed_refusal(is_bare);
+        *refusal = managed_token_refusal(is_bare);
         return 0;
     }
     return add_line(lines, line, 2);

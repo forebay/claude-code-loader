@@ -30,9 +30,18 @@ static cJSON *remediable_refusal(const char *const *message, size_t count, const
     return refusal_with_fix(message, count, fix, sizeof fix / sizeof *fix);
 }
 
-static cJSON *managed_refusal(const detour *found) {
+cJSON *managed_refusal(const char *const *message, size_t count, const char *fix) {
+    cJSON *refusal = cli_refusal(message, count, fix);
+    if (refusal != NULL && cJSON_AddTrueToObject(refusal, "isManaged") == NULL) {
+        cJSON_Delete(refusal);
+        return NULL;
+    }
+    return refusal;
+}
+
+static cJSON *managed_detour_refusal(const detour *found) {
     const char *message[] = {"Your organization sets ", found->name, found->effect, ", so " MANAGED_END};
-    return cli_refusal(message, sizeof message / sizeof *message, MANAGED_WAY_OUT);
+    return managed_refusal(message, sizeof message / sizeof *message, MANAGED_WAY_OUT);
 }
 
 static cJSON *doubtful_refusal(const cJSON *layer, const detour *found) {
@@ -50,7 +59,7 @@ static cJSON *doubtful_refusal(const cJSON *layer, const detour *found) {
 cJSON *detour_refusal(const cJSON *layer, const detour *found) {
     const char *name = json_text(layer, "name");
     const char *message[] = {name, " sets ", found->name, found->effect, NOT_STARTED};
-    return is_managed_layer(layer)    ? managed_refusal(found)
+    return is_managed_layer(layer)    ? managed_detour_refusal(found)
            : is_doubtful_layer(layer) ? doubtful_refusal(layer, found)
                                       : remediable_refusal(message, sizeof message / sizeof *message, found, name, "");
 }

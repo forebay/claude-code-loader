@@ -40,6 +40,8 @@ add_library(claude_objects OBJECT
     src/environment/session_settings.c
     src/environment/settings_files.c
     src/environment/settings_rules.c
+    src/environment/settled_start.c
+    src/environment/uncounted_settings.c
     src/environment/variable_names.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c
