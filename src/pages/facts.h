@@ -6,8 +6,9 @@
 
 /** How Claude Code stands, as files alone tell it. What is NULL is not known, and the refusal beside it says why. */
 typedef struct page_facts {
-    /** Claude Code's path. Where it is NULL `start_refusal` says why. */
+    /** Claude Code's path, NULL where it was not found and where the search was refused, which `search_refusal` then says. */
     char *binary;
+    cJSON *search_refusal;
     /** The user's folder with its branch, as they are told it. */
     char *folder;
     /** What the files and the environment tell of one; where some settings cannot be read, 0 is not none (is_login_unknown). */
@@ -24,8 +25,9 @@ typedef struct page_facts {
     cJSON *uncounted;
     /** What auto_mode_named answers. */
     cJSON *check_named;
-    /** What claude_servers answers. */
+    /** What claude_servers answers, and its entries, which hold keys. */
     cJSON *servers;
+    cJSON *server_entries;
     cJSON *servers_refusal;
     /** What sessions_seen answers, and the last one of the folder among them. */
     cJSON *seen;
@@ -66,5 +68,8 @@ int is_same_folder(const char *one, const char *other);
 
 /** path as the user of environment writes it, with ~ for their own folder, freed; NULL when memory runs out. */
 char *shortened_path(const cJSON *environment, const char *path);
+
+/** `on your PATH or at ~/.local/bin/claude`, where claude_find looks, freed; NULL when memory runs out. */
+char *claude_places_said(const cJSON *environment);
 
 #endif

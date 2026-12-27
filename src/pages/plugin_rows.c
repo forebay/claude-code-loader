@@ -81,6 +81,9 @@ terminal_cell plugin_standing(const claude_pages *pages, page_texts *texts, cons
     if (changing != NULL) {
         return (terminal_cell){changing, TERMINAL_ROLE_ACCENT_TEXT};
     }
+    if (plugin_work_wants_command(pages, json_text(plugin, "id"), json_text(plugin, "scope"))) {
+        return (terminal_cell){PLUGINS_COMMAND_WANTED, TERMINAL_ROLE_WARNING_TEXT};
+    }
     if (!is_plugin_installed(plugin)) {
         return (terminal_cell){"on offer", TERMINAL_ROLE_TEXT_MUTED};
     }
