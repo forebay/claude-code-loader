@@ -4,6 +4,7 @@
 #include "check.h"
 #include "environment/environment.h"
 #include "environment/managed_settings.h"
+#include "held_file.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -666,6 +667,45 @@ static void an_older_state_file_counts_in_place_of_the_other(void) {
     expect_gateway(&(launch){.files = {configured}, .variables = "{\"CLAUDE_CONFIG_DIR\": \"" PROJECT "/of-the-user\"}"}, native(configured.path));
 }
 
+/** Something else has it open for a moment, and Claude Code reads it a moment later. */
+static void a_state_file_nobody_can_read_starts_nothing(void) {
+    static const char *const FILES[] = {USER "/.claude.json", USER "/.claude/.config.json"};
+    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
+        char message[1024];
+        char fix[1024];
+        held_file held;
+        write_text(FILES[index], GATEWAY);
+        snprintf(message, sizeof message, "%s" UNSURE, native(FILES[index]));
+        snprintf(fix, sizeof fix, "close what has %s open, or make it a file you may read, then try again", native(FILES[index]));
+        if (hold_file(&held, FILES[index])) {
+            expect(&(launch){.arguments = {"--restricted"}}, message, fix, "held for long");
+        }
+        let_go_soon(&held);
+        expect_gateway(&(launch){.arguments = {"--verbose"}}, native(FILES[index]));
+        await_letting_go(&held);
+        CHECK(remove(FILES[index]) == 0);
+    }
+}
+
+/** Claude Code stops at a broken older state file, and sets only the other aside. */
+static void a_broken_older_state_file_starts_nothing(void) {
+    settings_place older = {USER "/.claude/.config.json", "{\"env\""};
+    settings_place configured = {PROJECT "/of-the-user/.config.json", "{\"env\""};
+    expect_invalid(&(launch){.files = {older}}, native(older.path));
+    expect_invalid(&(launch){.files = {configured}, .variables = "{\"CLAUDE_CONFIG_DIR\": \"" PROJECT "/of-the-user\"}"}, native(configured.path));
+    older.text = " \n";
+    expect_started(&(launch){.files = {older}}, "one of blanks, which Claude Code goes by as one that sets nothing");
+}
+
+static void a_folder_in_place_of_a_state_file_is_none(void) {
+    static const char *const FOLDERS[] = {USER "/.claude.json", USER "/.claude/.config.json"};
+    for (size_t index = 0; index < sizeof FOLDERS / sizeof *FOLDERS; index++) {
+        CHECK(spisor_make_directories(FOLDERS[index]) == SPISOR_OK);
+        expect_started(&(launch){.arguments = {"--verbose"}}, FOLDERS[index]);
+        CHECK(REMOVE_FOLDER(FOLDERS[index]) == 0);
+    }
+}
+
 /** The project's settings files are those of the folder the option names, and no longer those of the start folder. */
 static void the_project_may_be_configured_elsewhere(void) {
     static const char *const FILES[] = {"settings.json", "settings.local.json"};
@@ -694,6 +734,9 @@ int main(void) {
     a_token_the_settings_empty_is_told_or_not_missed();
     the_state_file_counts_below_every_other();
     an_older_state_file_counts_in_place_of_the_other();
+    a_state_file_nobody_can_read_starts_nothing();
+    a_broken_older_state_file_starts_nothing();
+    a_folder_in_place_of_a_state_file_is_none();
     the_project_may_be_configured_elsewhere();
     a_key_helper_is_a_login_and_is_not_run();
     what_an_organization_empties_is_told_as_its_doing();

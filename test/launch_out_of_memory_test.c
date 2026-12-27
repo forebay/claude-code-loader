@@ -18,6 +18,7 @@
 #include "spisor/json_value.h"
 #include "system.h"
 #include "text.h"
+#include "users_environment.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -50,6 +51,8 @@ static const char *const ARGUMENTS[] = {"--setting-sources", "user,project,local
 
 static cJSON *variables;
 static cJSON *layers;
+/** What Claude Code was started with. */
+static cJSON *handed_environment;
 static cJSON *given_settings;
 static cJSON *providers;
 static cJSON *choices;
@@ -270,6 +273,38 @@ static int look_at_providers(cJSON **refusal) {
     return is_known;
 }
 
+/** What the layers answer without a launch around this one. */
+cJSON *layers_users_environment(const cJSON *environment) {
+    return cJSON_Duplicate(environment, 1);
+}
+
+int layers_add_note(cJSON *environment, const cJSON *before) {
+    char *text = cJSON_PrintUnformatted(before);
+    int is_added = text != NULL && cJSON_AddStringToObject(environment, "NOTE", text) != NULL;
+    cJSON_free(text);
+    return is_added;
+}
+
+static int find_users_environment(cJSON **refusal) {
+    (void)refusal;
+    cJSON *users = users_environment(handed_environment);
+    if (users != NULL) {
+        check_text(json_text(users, "ANTHROPIC_CUSTOM_HEADERS"), "x-mine: 1", "the user's headers");
+    }
+    return is_answered(users);
+}
+
+static int add_note(cJSON **refusal) {
+    (void)refusal;
+    cJSON *environment = cJSON_Duplicate(handed_environment, 1);
+    int is_added = environment != NULL && add_note_without_secrets(environment, variables);
+    if (is_added) {
+        CHECK(json_text(environment, "NOTE") != NULL);
+    }
+    cJSON_Delete(environment);
+    return is_added;
+}
+
 static void expect_whole_map(void) {
     const cJSON *stored = member(stored_routing, "modelMap");
     cJSON *before = cJSON_Parse(MAP_WITH(""));
@@ -367,7 +402,9 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"settings", read_launch_settings, NULL},
                                        {"no manifest", refuse_a_manifest, NULL},
                                        {"folder", find_folder, NULL},
-                                       {"providers", look_at_providers, NULL}};
+                                       {"providers", look_at_providers, NULL},
+                                       {"the user's environment", find_users_environment, NULL},
+                                       {"note", add_note, NULL}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         int failures = check_failures;
         uint64_t attempt = 1;
@@ -387,6 +424,8 @@ static void open_session(void) {
     write_text(MANAGED "/managed-settings.d/a.json", "{}");
     variables = cJSON_CreateObject();
     cJSON_AddStringToObject(variables, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
+    handed_environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\":\"\",\"ANTHROPIC_BASE_URL\":\"" DOOR "\",\"HTTPS_PROXY\":\"p\","
+                           "\"ANTHROPIC_CUSTOM_HEADERS\":\"x-mine: 1\\nx-claude-code-proxy-upstream: u\"}");
     session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 6,
                                .managed = {.folder = MANAGED}, .address = DOOR, .door = {DOOR, "Bearer placeholder"},
                                .loader_id = "claude-code-loader", .cache = ROOT "/cache"};
@@ -472,6 +511,7 @@ int main(void) {
     cJSON_Delete(chosen);
     cJSON_Delete(seen);
     cJSON_Delete(providers);
+    cJSON_Delete(handed_environment);
     cJSON_Delete(variables);
     cJSON_Delete(stored_routing);
     cJSON_Delete(chosen_text);
