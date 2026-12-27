@@ -18,6 +18,7 @@
 #include "sessions_seen.h"
 #include "settled_login.h"
 #include "spisor/allocation.h"
+#include "spisor/path.h"
 #include "start_overruled.h"
 #include "start_settings.h"
 #include "system.h"
@@ -263,6 +264,33 @@ static spisor_status read_session_at(page_facts *facts, const claude_pages_place
     return place->ui->session(place->ui->context, &argument, &facts->session, why);
 }
 
+/** The file the front door keeps the limits in, freed; NULL with *status saying why. */
+static char *limits_record(const claude_pages_place *place, const runtime_places_answer *places, spisor_status *status) {
+    runtime_plugin_places at = {(uint32_t)sizeof at, places->portable, places->cache};
+    runtime_paths_resolve_argument argument = SPISOR_INIT(runtime_paths_resolve_argument);
+    runtime_paths_answer folders = SPISOR_INIT(runtime_paths_answer);
+    argument.home = places->home;
+    argument.plugin = FRONT_DOOR_PLUGIN;
+    argument.places = &at;
+    *status = place->paths->resolve(place->paths->context, &argument, &folders, NULL);
+    const char *segments[] = {folders.portable, FRONT_DOOR_LIMITS_FILE};
+    char *record = *status == SPISOR_OK ? spisor_path_join(IS_WINDOWS, segments, 2) : NULL;
+    *status = *status == SPISOR_OK && record == NULL ? SPISOR_OUT_OF_MEMORY : *status;
+    place->paths->release_answer(place->paths->context, &folders);
+    return record;
+}
+
+/** @implNote Limits that were not read count as unreadable, which is what the facts begin with. */
+static spisor_status read_limits(page_facts *facts, const claude_pages_place *place, const runtime_places_answer *places) {
+    spisor_status status;
+    char *record = limits_record(place, places, &status);
+    if (record != NULL && !usage_limits_read(place->flow, record, &facts->limits)) {
+        status = SPISOR_OUT_OF_MEMORY;
+    }
+    spisor_memory_release(record);
+    return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
+}
+
 static int read_plugins(page_facts *facts, const claude_pages_place *place) {
     runtime_places_resolve_argument argument = SPISOR_INIT(runtime_places_resolve_argument);
     runtime_places_answer places = SPISOR_INIT(runtime_places_answer);
@@ -271,6 +299,9 @@ static int read_plugins(page_facts *facts, const claude_pages_place *place) {
     argument.environment = variables;
     spisor_status status = variables == NULL ? SPISOR_OUT_OF_MEMORY
                                              : place->places->resolve(place->places->context, &argument, &places, &why);
+    if (status == SPISOR_OK) {
+        status = read_limits(facts, place, &places);
+    }
     if (status == SPISOR_OK) {
         status = read_session_at(facts, place, &places, variables, argument.environment_count, &why);
     }
@@ -431,6 +462,7 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     }
     spisor_memory_release(facts->binary);
     spisor_memory_release(facts->folder);
+    usage_limits_end(&facts->limits);
     cJSON_Delete(facts->search_refusal);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->login_methods);
