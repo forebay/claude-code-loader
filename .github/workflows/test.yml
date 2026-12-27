@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm install --global @anthropic-ai/claude-code@2.1.358
       - run: sudo apt-get update && sudo apt-get install --yes bubblewrap socat && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: for profile in $(grep -l bwrap /etc/apparmor.d/* 2>/dev/null); do echo "$profile"; sudo apparmor_parser --remove "$profile" || true; done
       - name: Ask in a network of its own, which has nothing but this computer
         run: |
           sudo unshare --net bash -c "ip link set lo up && sudo -u $USER env PATH='$PATH' sh -c 'claude --version && python3 measure/screen.py'"
