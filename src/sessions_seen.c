@@ -23,7 +23,7 @@
 #define LOCK_MILLISECONDS 200
 #define LOCK_PAUSE_MILLISECONDS 10
 
-typedef enum record_state { RECORD_READ, RECORD_UNREADABLE, RECORD_OUT_OF_MEMORY } record_state;
+typedef enum record_state { RECORD_READ, RECORD_DAMAGED, RECORD_UNREADABLE, RECORD_OUT_OF_MEMORY } record_state;
 
 /** The state of a record that gave no text, with what reading it came to. */
 static record_state state_without_text(const char *path, spisor_read_outcome outcome) {
@@ -33,7 +33,7 @@ static record_state state_without_text(const char *path, spisor_read_outcome out
                                                  : RECORD_UNREADABLE;
 }
 
-/** Reads what stands in the record of folder into *record, whatever it is, NULL for none and for one that is no JSON. */
+/** Reads the list that stands in the record of folder into *record, NULL for none and for one that is damaged. */
 static record_state read_record(const char *folder, cJSON **record) {
     char *path = path_in(folder, RECORD_FILE);
     size_t length = 0;
@@ -44,7 +44,12 @@ static record_state read_record(const char *folder, cJSON **record) {
     *record = bytes == NULL ? NULL : spisor_parse_json_text(bytes, length, &state);
     spisor_memory_release(bytes);
     spisor_memory_release(path);
-    return state == SPISOR_JSON_FILE_OUT_OF_MEMORY ? RECORD_OUT_OF_MEMORY : read;
+    if (state == SPISOR_JSON_FILE_OUT_OF_MEMORY || outcome != SPISOR_READ_DONE || cJSON_IsArray(*record)) {
+        return state == SPISOR_JSON_FILE_OUT_OF_MEMORY ? RECORD_OUT_OF_MEMORY : read;
+    }
+    cJSON_Delete(*record);
+    *record = NULL;
+    return RECORD_DAMAGED;
 }
 
 static const char *filled_member(const cJSON *object, const char *name) {
@@ -81,11 +86,16 @@ static cJSON *unreadable_refusal(void) {
     return cli_refusal(&UNREADABLE, 1, "look whether another program holds it");
 }
 
+static cJSON *damaged_refusal(void) {
+    static const char *const DAMAGED = "the record of your earlier sessions is damaged";
+    return cli_refusal(&DAMAGED, 1, "the next session that starts begins it anew");
+}
+
 cJSON *sessions_seen(const char *folder, cJSON **refusal) {
     cJSON *record = NULL;
     record_state state = read_record(folder, &record);
     cJSON *sessions = state == RECORD_READ ? cJSON_CreateArray() : NULL;
-    *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : NULL;
+    *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : state == RECORD_DAMAGED ? damaged_refusal() : NULL;
     sessions = whole_or_nothing(sessions, sessions != NULL && add_recorded(sessions, record, NULL));
     cJSON_Delete(record);
     return sessions;
@@ -131,7 +141,8 @@ static void write_record(const char *folder, const cJSON *sessions) {
 static void renew_record(const char *folder, const cJSON *told, int64_t seen_at) {
     const char *id = json_text(told, "session_id");
     cJSON *record = NULL;
-    cJSON *sessions = read_record(folder, &record) == RECORD_READ ? cJSON_CreateArray() : NULL;
+    record_state state = read_record(folder, &record);
+    cJSON *sessions = state == RECORD_READ || state == RECORD_DAMAGED ? cJSON_CreateArray() : NULL;
     if (sessions != NULL && add_list_item(sessions, told_session(told, recorded_as(record, id), seen_at)) &&
         add_recorded(sessions, record, id)) {
         write_record(folder, sessions);
