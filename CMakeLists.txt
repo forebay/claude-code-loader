@@ -77,18 +77,23 @@ add_library(claude_objects OBJECT
     src/now.c
     src/own_login.c
     src/pages/ago.c
+    src/pages/application_page.c
     src/pages/claude_pages.c
+    src/pages/claude_state.c
     src/pages/facts.c
     src/pages/home.c
     src/pages/model_rows.c
     src/pages/models.c
     src/pages/paint.c
+    src/pages/programs.c
+    src/pages/questions.c
     src/pages/table.c
     src/pages/texts.c
     src/path_in.c
     src/plugins.c
     src/real_folder.c
     src/register.c
+    src/run_claude.c
     src/said.c
     src/server_address.c
     src/server_check.c
@@ -128,7 +133,6 @@ add_library(claude_start_objects OBJECT
     src/launch_settings.c
     src/open.c
     src/open_pages.c
-    src/run_claude.c
     src/settings_sources.c
     src/users_environment.c)
 target_link_libraries(claude_start_objects PUBLIC claude_objects)

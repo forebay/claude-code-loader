@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "checkout.h"
+#include "claude.h"
 #include "cli/refusal.h"
 #include "environment/settings_layers.h"
 #include "environment/uncounted_settings.h"
@@ -25,12 +26,11 @@
 
 /* The folder. */
 
-/** folder as the user writes it, freed; NULL when memory runs out. */
-static char *shortened_folder(const cJSON *environment, const char *folder) {
+char *shortened_path(const cJSON *environment, const char *path) {
     const char *home = spisor_program_user_home(environment);
     size_t length = home == NULL ? 0 : strlen(home);
-    int is_below = length > 0 && strncmp(folder, home, length) == 0 && strchr("/\\", folder[length]) != NULL;
-    const char *parts[2] = {is_below ? "~" : "", is_below ? folder + length : folder};
+    int is_below = length > 0 && strncmp(path, home, length) == 0 && strchr("/\\", path[length]) != NULL;
+    const char *parts[2] = {is_below ? "~" : "", is_below ? path + length : path};
     return joined_text(parts, 2);
 }
 
@@ -38,7 +38,7 @@ static char *folder_said(const cJSON *environment, const char *folder) {
     int is_out_of_memory = 0;
     char *root = checkout_root(folder, &is_out_of_memory);
     char *branch = root == NULL ? NULL : checkout_branch(root, &is_out_of_memory);
-    char *shortened = shortened_folder(environment, folder);
+    char *shortened = shortened_path(environment, folder);
     const char *parts[3] = {shortened, root == NULL ? ", no git here" : branch == NULL ? ", on no branch" : " on ",
                             branch == NULL ? "" : branch};
     char *said = shortened == NULL || is_out_of_memory ? NULL : joined_text(parts, 3);
@@ -69,26 +69,49 @@ static int read_login(page_facts *facts, const claude_session *session, const cJ
     return !is_out_of_memory;
 }
 
-/** Reads what of the settings speaks against a start, unless place does already. */
-static int read_refusal(page_facts *facts, const claude_pages_place *place, cJSON **layers) {
-    if (place->start_refusal != NULL) {
-        facts->start_refusal = cJSON_Duplicate(place->start_refusal, 1);
-        return facts->start_refusal != NULL;
-    }
-    *layers = claude_settings_layers(place->session, &facts->start_refusal);
-    if (*layers == NULL) {
+/** Looks for Claude Code; without one that is the refusal of a start. */
+static int read_binary(page_facts *facts, const claude_pages_place *place) {
+    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH";
+    if (!place->find(place->context, &facts->binary, &facts->start_refusal)) {
         return is_told(facts->start_refusal);
     }
-    cJSON *uncounted = uncounted_settings(place->session, *layers, &facts->start_refusal);
-    int is_read = uncounted != NULL || is_told(facts->start_refusal);
+    if (facts->binary == NULL) {
+        facts->start_refusal = cli_refusal(&MISSING, 1, "install " CLAUDE_LABEL ", or put it on your PATH");
+    }
+    return facts->binary != NULL || is_told(facts->start_refusal);
+}
+
+/** Reads what of the settings speaks against a start; *refusal is that, NULL for nothing. */
+static int read_refusal(const claude_session *session, cJSON **layers, cJSON **refusal) {
+    *layers = claude_settings_layers(session, refusal);
+    if (*layers == NULL) {
+        return is_told(*refusal);
+    }
+    cJSON *uncounted = uncounted_settings(session, *layers, refusal);
+    int is_read = uncounted != NULL || is_told(*refusal);
     cJSON_Delete(uncounted);
     return is_read;
+}
+
+/** What speaks against a start: the folder before the settings, and those before a Claude Code that is not there. */
+static int read_start_refusal(page_facts *facts, const claude_pages_place *place, cJSON **layers) {
+    cJSON *refusal = NULL;
+    if (place->start_refusal != NULL) {
+        refusal = cJSON_Duplicate(place->start_refusal, 1);
+    } else if (!read_refusal(place->session, layers, &refusal)) {
+        return 0;
+    }
+    if (refusal != NULL) {
+        cJSON_Delete(facts->start_refusal);
+        facts->start_refusal = refusal;
+    }
+    return refusal != NULL || place->start_refusal == NULL;
 }
 
 static int read_start(page_facts *facts, const claude_pages_place *place) {
     cJSON *layers = NULL;
     cJSON *refusal = NULL;
-    int is_read = read_refusal(facts, place, &layers) && read_login(facts, place->session, layers);
+    int is_read = read_start_refusal(facts, place, &layers) && read_login(facts, place->session, layers);
     cJSON_Delete(layers);
     facts->start = is_read ? start_settings(place->session->environment, &refusal) : NULL;
     is_read = is_read && (facts->start != NULL || is_told(refusal));
@@ -286,7 +309,7 @@ static int read_choices(page_facts *facts, const claude_pages_place *place) {
 
 int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
     page_facts_end(facts, place);
-    return read_folder(facts, place->session) && read_start(facts, place) && read_last_session(facts, place) &&
+    return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) && read_last_session(facts, place) &&
            read_plugins(facts, place) && read_offers(facts, place, providers) && read_choices(facts, place);
 }
 
@@ -294,6 +317,7 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     if (facts->session.size != 0) {
         place->ui->release_session_answer(place->ui->context, &facts->session);
     }
+    spisor_memory_release(facts->binary);
     spisor_memory_release(facts->folder);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
