@@ -37,7 +37,8 @@ target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects
     runtime_path_entry)
 
 add_executable(launch_out_of_memory_test launch_out_of_memory_test.c ${PROJECT_SOURCE_DIR}/src/current_folder.c
-    ${PROJECT_SOURCE_DIR}/src/launch_providers.c ${PROJECT_SOURCE_DIR}/src/launch_settings.c)
+    ${PROJECT_SOURCE_DIR}/src/launch_providers.c ${PROJECT_SOURCE_DIR}/src/launch_settings.c
+    ${PROJECT_SOURCE_DIR}/src/users_environment.c)
 target_link_libraries(launch_out_of_memory_test PRIVATE claude_objects forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry spisor_allocator_counting)
 target_include_directories(launch_out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)

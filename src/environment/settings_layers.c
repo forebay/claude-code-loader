@@ -10,6 +10,7 @@
 #include "environment/managed_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_files.h"
+#include "folder_names.h"
 #include "own_login.h"
 #include "program/environment.h"
 #include "settings_file.h"
@@ -61,14 +62,15 @@ static cJSON *invalid_refusal(const layer_origin *origin) {
 
 static cJSON *unreadable_refusal(const layer_origin *origin) {
     const char *message[] = {origin->name, UNREAD};
-    const char *fix[] = {"make ", origin->name, " a file you may read, or remove it"};
+    const char *settings_fix[] = {"make ", origin->name, " a file you may read, or remove it"};
+    const char *state_fix[] = {"close what has ", origin->name, " open, or make it a file you may read, then try again"};
     if (origin->kind >= USER_POLICY_LAYER) {
         return managed_source_refusal(origin->name, UNREAD);
     }
-    if (origin->kind == STATE_LAYER || origin->kind > LOCAL_FILE_LAYER) {
+    if (origin->kind > LOCAL_FILE_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
     }
-    char *way_out = joined_text(fix, 3);
+    char *way_out = joined_text(origin->kind == STATE_LAYER ? state_fix : settings_fix, 3);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, 2, way_out);
     spisor_memory_release(way_out);
     return refusal;
@@ -204,10 +206,10 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
     return NULL;
 }
 
-/** @implNote What is broken in the part of the registry the user may write does not stop Claude Code, which sets a broken
- * state file aside, and a word nobody can read is none it would go by. */
+/** @implNote What is broken in the part of the registry the user may write does not stop Claude Code, and a word nobody can
+ * read is none it would go by. */
 static int is_broken_one_passed_by(layer_kind kind) {
-    return kind == USER_POLICY_LAYER || kind == STATE_LAYER || is_doubtful(kind);
+    return kind == USER_POLICY_LAYER || is_doubtful(kind);
 }
 
 /** Adds what settings, which is freed, sets; 0 with *refusal set, or with it NULL when memory runs out. */
@@ -257,6 +259,22 @@ static cJSON *variables_alone(cJSON *settings) {
     return alone;
 }
 
+/**
+ * Whether a state file without settings, which state says why, is one Claude Code finds nothing in; 0 with *refusal set, or
+ * with it NULL when memory runs out.
+ *
+ * @implNote It sets a broken one aside, but stops at a broken one under the older name.
+ */
+static int may_pass_state(const layer_origin *origin, settings_file_state state, cJSON **refusal) {
+    int is_out_of_memory = state == SETTINGS_FILE_OUT_OF_MEMORY;
+    int is_stopping = (state == SETTINGS_FILE_INVALID && is_older_state_file(origin->name)) ||
+                      (state == SETTINGS_FILE_UNREADABLE && !is_folder(origin->name, &is_out_of_memory));
+    if (is_stopping && !is_out_of_memory) {
+        *refusal = state == SETTINGS_FILE_INVALID ? invalid_refusal(origin) : unreadable_refusal(origin);
+    }
+    return !is_stopping && !is_out_of_memory;
+}
+
 /** Adds what Claude Code's state file sets, whose variables alone count, whatever keeps the settings files from counting. */
 static int add_state_file(cJSON *layers, const claude_session *session, cJSON **refusal) {
     settings_file_state state = SETTINGS_FILE_READ;
@@ -269,7 +287,7 @@ static int add_state_file(cJSON *layers, const claude_session *session, cJSON **
     cJSON *variables = variables_alone(held);
     const layer_origin origin = {STATE_LAYER, path};
     int is_added = is_held ? variables != NULL && add_layer(layers, &origin, variables, state, refusal)
-                           : state != SETTINGS_FILE_OUT_OF_MEMORY;
+                           : may_pass_state(&origin, state, refusal);
     spisor_memory_release(path);
     return is_added;
 }
