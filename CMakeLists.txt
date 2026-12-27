@@ -76,6 +76,15 @@ add_library(claude_objects OBJECT
     src/nothing_started.c
     src/now.c
     src/own_login.c
+    src/pages/ago.c
+    src/pages/claude_pages.c
+    src/pages/facts.c
+    src/pages/home.c
+    src/pages/model_rows.c
+    src/pages/models.c
+    src/pages/paint.c
+    src/pages/table.c
+    src/pages/texts.c
     src/path_in.c
     src/plugins.c
     src/real_folder.c

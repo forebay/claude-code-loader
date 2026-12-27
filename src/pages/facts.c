@@ -1,0 +1,308 @@
+#include "pages/facts.h"
+
+#include <string.h>
+
+#include "checkout.h"
+#include "cli/refusal.h"
+#include "environment/settings_layers.h"
+#include "environment/uncounted_settings.h"
+#include "front_door.h"
+#include "own_login.h"
+#include "program/environment.h"
+#include "said.h"
+#include "service_refusal.h"
+#include "sessions_seen.h"
+#include "settled_login.h"
+#include "spisor/allocation.h"
+#include "start_settings.h"
+#include "system.h"
+#include "text.h"
+
+/** The front door's token never stands in the environment of the user, so no text is taken for it. */
+#define NO_PLACEHOLDER ""
+/** The id of the problem `ui` tells of the catalog. */
+#define CATALOG_PROBLEM "catalog"
+
+/* The folder. */
+
+/** folder as the user writes it, freed; NULL when memory runs out. */
+static char *shortened_folder(const cJSON *environment, const char *folder) {
+    const char *home = spisor_program_user_home(environment);
+    size_t length = home == NULL ? 0 : strlen(home);
+    int is_below = length > 0 && strncmp(folder, home, length) == 0 && strchr("/\\", folder[length]) != NULL;
+    const char *parts[2] = {is_below ? "~" : "", is_below ? folder + length : folder};
+    return joined_text(parts, 2);
+}
+
+static char *folder_said(const cJSON *environment, const char *folder) {
+    int is_out_of_memory = 0;
+    char *root = checkout_root(folder, &is_out_of_memory);
+    char *branch = root == NULL ? NULL : checkout_branch(root, &is_out_of_memory);
+    char *shortened = shortened_folder(environment, folder);
+    const char *parts[3] = {shortened, root == NULL ? ", no git here" : branch == NULL ? ", on no branch" : " on ",
+                            branch == NULL ? "" : branch};
+    char *said = shortened == NULL || is_out_of_memory ? NULL : joined_text(parts, 3);
+    spisor_memory_release(shortened);
+    spisor_memory_release(branch);
+    spisor_memory_release(root);
+    return said;
+}
+
+static int read_folder(page_facts *facts, const claude_session *session) {
+    facts->folder = session->folder == NULL ? spisor_memory_duplicate_text("a folder that is gone")
+                                            : folder_said(session->environment, session->folder);
+    return facts->folder != NULL;
+}
+
+/* The start and the login. */
+
+/** Whether refusal, set by what just failed, says why; it did not when memory ran out. */
+static int is_told(const cJSON *refusal) {
+    return refusal != NULL;
+}
+
+static int read_login(page_facts *facts, const claude_session *session, const cJSON *layers) {
+    int is_out_of_memory = 0;
+    facts->has_own_login = layers == NULL
+                               ? has_own_login(session->environment, NO_PLACEHOLDER, session->is_on_mac, &is_out_of_memory)
+                               : is_own_login_settled(session, layers, NO_PLACEHOLDER, &is_out_of_memory);
+    return !is_out_of_memory;
+}
+
+/** Reads what of the settings speaks against a start, unless place does already. */
+static int read_refusal(page_facts *facts, const claude_pages_place *place, cJSON **layers) {
+    if (place->start_refusal != NULL) {
+        facts->start_refusal = cJSON_Duplicate(place->start_refusal, 1);
+        return facts->start_refusal != NULL;
+    }
+    *layers = claude_settings_layers(place->session, &facts->start_refusal);
+    if (*layers == NULL) {
+        return is_told(facts->start_refusal);
+    }
+    cJSON *uncounted = uncounted_settings(place->session, *layers, &facts->start_refusal);
+    int is_read = uncounted != NULL || is_told(facts->start_refusal);
+    cJSON_Delete(uncounted);
+    return is_read;
+}
+
+static int read_start(page_facts *facts, const claude_pages_place *place) {
+    cJSON *layers = NULL;
+    cJSON *refusal = NULL;
+    int is_read = read_refusal(facts, place, &layers) && read_login(facts, place->session, layers);
+    cJSON_Delete(layers);
+    facts->start = is_read ? start_settings(place->session->environment, &refusal) : NULL;
+    is_read = is_read && (facts->start != NULL || is_told(refusal));
+    cJSON_Delete(refusal);
+    return is_read;
+}
+
+static int is_same_folder(const char *one, const char *other) {
+#if defined(_WIN32)
+    return _stricmp(one, other) == 0;
+#else
+    return strcmp(one, other) == 0;
+#endif
+}
+
+/** @implNote A record that cannot be read tells of no session, as one that is not there does. */
+static int read_last_session(page_facts *facts, const claude_pages_place *place) {
+    cJSON *seen = place->session->folder == NULL ? NULL : sessions_seen(place->record);
+    const cJSON *session = NULL;
+    cJSON_ArrayForEach(session, seen) {
+        const char *folder = json_text(session, "folder");
+        if (folder != NULL && is_same_folder(folder, place->session->folder)) {
+            break;
+        }
+    }
+    facts->last_session = session == NULL ? NULL : cJSON_Duplicate(session, 1);
+    int is_read = session == NULL || facts->last_session != NULL;
+    cJSON_Delete(seen);
+    return is_read;
+}
+
+/* The plugins. */
+
+static const runtime_config_plugin *front_door_of(const runtime_ui_session_answer *session) {
+    for (size_t index = 0; index < session->plugin_count; index++) {
+        if (strcmp(session->plugins[index].id, FRONT_DOOR_PLUGIN) == 0) {
+            return session->plugins[index].config;
+        }
+    }
+    return NULL;
+}
+
+/** How many plugins cannot be used, by problems; the one about the catalog is no plugin's. */
+static size_t broken_plugins(const spisor_value *problems) {
+    size_t count = 0;
+    if (problems == NULL || problems->kind != SPISOR_VALUE_LIST) {
+        return 0;
+    }
+    for (size_t index = 0; index < problems->count; index++) {
+        const spisor_value *id = spisor_value_member(&problems->items[index], "id", strlen("id"));
+        count += id != NULL && id->kind == SPISOR_VALUE_TEXT && strcmp(id->text, CATALOG_PROBLEM) != 0;
+    }
+    return count;
+}
+
+static spisor_status read_session_at(page_facts *facts, const claude_pages_place *place, const runtime_places_answer *places,
+                                     const runtime_variable *variables, size_t count, spisor_refusal *why) {
+    runtime_ui_session_argument argument = SPISOR_INIT(runtime_ui_session_argument);
+    argument.places = places;
+    argument.loader = place->session->loader_id;
+    argument.environment = variables;
+    argument.environment_count = count;
+    return place->ui->session(place->ui->context, &argument, &facts->session, why);
+}
+
+static int read_plugins(page_facts *facts, const claude_pages_place *place) {
+    runtime_places_resolve_argument argument = SPISOR_INIT(runtime_places_resolve_argument);
+    runtime_places_answer places = SPISOR_INIT(runtime_places_answer);
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    runtime_variable *variables = spisor_program_variables(place->session->environment, &argument.environment_count);
+    argument.environment = variables;
+    spisor_status status = variables == NULL ? SPISOR_OUT_OF_MEMORY
+                                             : place->places->resolve(place->places->context, &argument, &places, &why);
+    if (status == SPISOR_OK) {
+        status = read_session_at(facts, place, &places, variables, argument.environment_count, &why);
+    }
+    facts->plugins_refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    place->places->release_answer(place->places->context, &places);
+    place->places->release_refusal(place->places->context, &why);
+    spisor_memory_release(variables);
+    facts->broken_plugin_count = status == SPISOR_OK ? broken_plugins(facts->session.problems) : 0;
+    facts->front_door = status == SPISOR_OK ? front_door_of(&facts->session) : NULL;
+    return status == SPISOR_OK || is_told(facts->plugins_refusal);
+}
+
+/* The models. */
+
+static cJSON *said_model(const forebay_pages_model *offered) {
+    cJSON *model = cJSON_CreateObject();
+    return whole_or_nothing(model, model != NULL && cJSON_AddStringToObject(model, "id", offered->model) != NULL &&
+                                       cJSON_AddStringToObject(model, "name", offered->name) != NULL);
+}
+
+static cJSON *said_provider(const forebay_pages_provider *offering) {
+    cJSON *provider = cJSON_CreateObject();
+    cJSON *models = cJSON_CreateArray();
+    int is_whole = provider != NULL && models != NULL && cJSON_AddStringToObject(provider, "name", offering->name) != NULL;
+    for (size_t index = 0; is_whole && index < offering->model_count; index++) {
+        is_whole = add_list_item(models, said_model(&offering->models[index]));
+    }
+    if (!is_whole) {
+        cJSON_Delete(models);
+        cJSON_Delete(provider);
+        return NULL;
+    }
+    return add_new_item(provider, "models", models) ? provider : whole_or_nothing(provider, 0);
+}
+
+static int take_offers(page_facts *facts, const forebay_pages_offers_answer *offers) {
+    int is_whole = 1;
+    facts->are_providers_read = offers->is_read != 0;
+    facts->provider_count = (int)offers->provider_count;
+    for (size_t index = 0; is_whole && index < offers->provider_count; index++) {
+        const forebay_pages_provider *provider = &offers->providers[index];
+        is_whole = provider->has_said ? add_list_item(facts->offered, said_provider(provider))
+                                      : add_text_to(facts->asked_providers, provider->name);
+    }
+    return is_whole;
+}
+
+static int read_offers(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
+    const forebay_pages_definition *pages = place->provider_pages;
+    forebay_pages_offers_answer offers = SPISOR_INIT(forebay_pages_offers_answer);
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    facts->offered = cJSON_CreateArray();
+    facts->asked_providers = cJSON_CreateArray();
+    int is_read = facts->offered != NULL && facts->asked_providers != NULL &&
+                  pages->offers(pages->context, providers, &offers, &why) == SPISOR_OK && take_offers(facts, &offers);
+    pages->release_offers_answer(pages->context, &offers);
+    pages->release_refusal(pages->context, &why);
+    return is_read;
+}
+
+static int is_offering(const cJSON *offered, const char *name) {
+    const cJSON *provider;
+    cJSON_ArrayForEach(provider, offered) {
+        if (strcmp(json_text(provider, "name"), name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static cJSON *silent_provider(const char *name) {
+    cJSON *provider = cJSON_CreateObject();
+    return whole_or_nothing(provider, provider != NULL && cJSON_AddStringToObject(provider, "name", name) != NULL &&
+                                          cJSON_AddNullToObject(provider, "models") != NULL);
+}
+
+/** Adds to offered each provider of a chosen model that is not among them as one that has not said what it offers. */
+static int add_silent_providers(cJSON *offered, const cJSON *choices) {
+    int is_whole = 1;
+    const cJSON *slot;
+    const cJSON *entry;
+    cJSON_ArrayForEach(slot, member(choices, "slots")) {
+        cJSON_ArrayForEach(entry, member(slot, "chain")) {
+            const char *name = json_text(entry, "provider");
+            if (is_whole && name != NULL && !is_offering(offered, name)) {
+                is_whole = add_list_item(offered, silent_provider(name));
+            }
+        }
+    }
+    return is_whole;
+}
+
+model_place page_model_place(const page_facts *facts, const claude_pages_place *place) {
+    return (model_place){place->flow, place->config, facts->front_door, facts->offered, facts->has_own_login};
+}
+
+static int look_at_choices(page_facts *facts, const claude_pages_place *place) {
+    model_place from = page_model_place(facts, place);
+    cJSON_Delete(facts->choices);
+    facts->choices = model_choices(&from, &facts->choices_refusal);
+    return facts->choices != NULL || is_told(facts->choices_refusal);
+}
+
+static cJSON *no_front_door(void) {
+    static const char *const MISSING = "the plugin " FRONT_DOOR_PLUGIN ", whose settings hold what you chose, is off or damaged";
+    return cli_refusal(&MISSING, 1, "switch it on or repair it on the page of the spisor plugins");
+}
+
+/** @implNote A connector that is silent is known by its id alone, so any model nobody offers may still be one of its. */
+static int read_choices(page_facts *facts, const claude_pages_place *place) {
+    if (facts->front_door == NULL) {
+        facts->choices_refusal = facts->plugins_refusal == NULL ? no_front_door() : cJSON_Duplicate(facts->plugins_refusal, 1);
+        return is_told(facts->choices_refusal);
+    }
+    int have_all_said = facts->are_providers_read && cJSON_GetArraySize(facts->asked_providers) == 0;
+    if (!look_at_choices(facts, place)) {
+        return 0;
+    }
+    return have_all_said || facts->choices == NULL ||
+           (add_silent_providers(facts->offered, facts->choices) && look_at_choices(facts, place));
+}
+
+int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
+    page_facts_end(facts, place);
+    return read_folder(facts, place->session) && read_start(facts, place) && read_last_session(facts, place) &&
+           read_plugins(facts, place) && read_offers(facts, place, providers) && read_choices(facts, place);
+}
+
+void page_facts_end(page_facts *facts, const claude_pages_place *place) {
+    if (facts->session.size != 0) {
+        place->ui->release_session_answer(place->ui->context, &facts->session);
+    }
+    spisor_memory_release(facts->folder);
+    cJSON_Delete(facts->start_refusal);
+    cJSON_Delete(facts->start);
+    cJSON_Delete(facts->last_session);
+    cJSON_Delete(facts->plugins_refusal);
+    cJSON_Delete(facts->asked_providers);
+    cJSON_Delete(facts->offered);
+    cJSON_Delete(facts->choices);
+    cJSON_Delete(facts->choices_refusal);
+    memset(facts, 0, sizeof *facts);
+    facts->session.size = (uint32_t)sizeof facts->session;
+}
