@@ -209,11 +209,6 @@ static void add_project_servers(server_reading *reading, const char *folder) {
     reading->is_whole = 0;
 }
 
-static int has_users_folder(const claude_session *session) {
-    return filled_text(spisor_program_variable(session->environment, CLAUDE_HOME_VARIABLE)) != NULL ||
-           spisor_program_user_home(session->environment) != NULL;
-}
-
 static int trusts(const server_reading *reading, const char *folder) {
     return cJSON_IsTrue(member(project_of(reading, folder), "hasTrustDialogAccepted"));
 }
@@ -249,8 +244,10 @@ static void read_all(server_reading *reading, const claude_session *session) {
         reading->is_whole = 0;
         return;
     }
-    if (has_users_folder(session)) {
-        reading->state = read_file(reading, claude_state_file(session->environment));
+    char *state_file = NULL;
+    reading->is_whole = reading->is_whole && claude_state_file(session->environment, &state_file);
+    if (state_file != NULL) {
+        reading->state = read_file(reading, state_file);
     }
     reading->project = project_of(reading, root);
     read_trust(reading, session->folder);

@@ -111,6 +111,12 @@ static void the_configured_directory_replaces_the_home(void) {
     expect_token(variables, "signed-in", TOKEN, "a configured directory hiding the home's account");
 }
 
+/** Claude Code takes blanks for the name of a folder, and only an empty value for none. */
+static void a_configured_directory_of_blanks_is_no_home(void) {
+    expect_token("{\"CLAUDE_CONFIG_DIR\": \"  \"}", "signed-in", TOKEN, "blanks hiding the home's account");
+    expect_token("{\"CLAUDE_CONFIG_DIR\": \"\"}", "signed-in", NULL, "an empty value");
+}
+
 #define EMPTIED "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\", \"ends\": 0}, \"other\": {\"accessToken\": \"x\"}}"
 #define ACCOUNT "{\"oauthAccount\": {\"id\": \"1\"}}"
 
@@ -120,6 +126,8 @@ static void an_account_whose_tokens_were_emptied_is_no_login(void) {
     write_state("emptied", ACCOUNT);
     write_file("emptied", ".claude/.credentials.json", EMPTIED);
     expect_token("{}", "emptied", TOKEN, "emptied tokens");
+    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"\"}", "emptied", TOKEN, "an empty folder for the tokens");
+    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"  \"}", "emptied", NULL, "blanks for the folder of the tokens");
     expect_token("{\"ANTHROPIC_API_KEY\": \"sk-own\"}", "emptied", NULL, "an api key beside emptied tokens");
     write_state("emptied", "{\"oauthAccount\": {\"id\": \"1\"}, \"primaryApiKey\": \"sk-own\"}");
     expect_token("{}", "emptied", NULL, "a key the state file records beside emptied tokens");
@@ -207,6 +215,7 @@ int main(void) {
     a_token_of_its_own_in_the_placeholder_variable_is_kept();
     an_account_the_state_file_records_keeps_the_placeholder_out();
     the_configured_directory_replaces_the_home();
+    a_configured_directory_of_blanks_is_no_home();
     an_account_whose_tokens_were_emptied_is_no_login();
     an_account_is_a_login_unless_its_tokens_are_known_to_be_gone();
     on_a_mac_the_file_of_the_tokens_says_nothing();
