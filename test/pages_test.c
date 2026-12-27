@@ -104,7 +104,7 @@ static void end_book(void) {
 
 /** Waits until Claude Code has said what the page seen asks. */
 static void wait_for_claude(void) {
-    static const char *const ASKED[] = {"Claude Code: asking", "Claude login: asking", "row Sessions | asking", "told asking"};
+    static const char *const ASKED[] = {"Claude Code: asking", "Claude login: asking", "row Sessions | asking", "row Plugins | asking", "told asking"};
     for (size_t index = 0; index < sizeof ASKED / sizeof *ASKED; index++) {
         while (strstr(opened.book.sheet, ASKED[index]) != NULL) {
             book_wait(&opened.book);
@@ -162,10 +162,11 @@ static void home_tells_what_the_files_know(void) {
                "row Fable | Stone One | of Plum, nothing chosen | " ON_OPEN_WINDOWS "\n"
                "heading \n"
                "row Sessions | none open\n"
+               "row Plugins | 0 on\n"
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmsiogr", "the keys of the page");
+    check_text(opened.keys, "cmspiogr", "the keys of the page");
     end_book();
 }
 
@@ -224,7 +225,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "msiogr", "no key continues");
+    check_text(opened.keys, "mspiogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -679,6 +680,181 @@ static void moments_are_told_as_people_say_them(void) {
     }
 }
 
+/* The plugins of Claude Code. */
+
+static void open_plugins_page(void) {
+    lay_out(NULL);
+    answer_claude("plugin-list.out", SOME_PLUGINS);
+    open_at(CLAUDE_PLUGINS_PAGE);
+    wait_for_claude();
+}
+
+/** Waits until the page says text. */
+static void wait_for_text(const char *text) {
+    while (strstr(opened.book.sheet, text) == NULL && check_failures == 0) {
+        book_wait(&opened.book);
+    }
+}
+
+static void plugins_are_told_with_what_is_wrong(void) {
+    open_plugins_page();
+    book_expect(&opened.book, "title Plugins of Claude Code | asked ");
+    book_expect(&opened.book, "row pruning | orchard-tools | 1.4.0 | on | \n"
+                              "row grafting | orchard-tools | 0.9.2 | on, with an error | Its hook names a program that is not there: "
+                              "graft-check\n"
+                              "row weather | meadow | 2.0.1 | off | \n"
+                              "row weather | meadow | 2.0.1 | on, in this project | \n"
+                              "row review |  |  | on, came with Claude Code | \n"
+                              "heading On offer, 3\n"
+                              "row beekeeping | orchard-tools | Keeps the hives in order | Keeps the hives in order\n");
+    book_expect(&opened.book, "row Add a marketplace");
+    book_expect_keys(&opened.book, "installed/user/pruning@orchard-tools", "enter details, f switch off, u update, d remove");
+    book_expect_keys(&opened.book, "installed/user/weather@meadow", "enter details, o switch on, u update, d remove");
+    book_expect_keys(&opened.book, "installed/user/review@builtin", "enter details, f switch off");
+    book_expect_keys(&opened.book, "offered/cider@orchard-tools", "enter details, a add");
+    end_book();
+}
+
+static void a_change_runs_beside_the_page_and_says_how_it_ended(void) {
+    open_plugins_page();
+    answer_claude("plugin-disable.hang", "");
+    answer_claude("plugin-disable.out", "{\"outcome\": \"ok\"}\n");
+    book_press(&opened.book, "installed/project/weather@meadow", "f");
+    book_expect(&opened.book, "row weather | meadow | 2.0.1 | off | \n"
+                              "row weather | meadow | 2.0.1 | switching off... | It goes on when you leave this page.\n");
+    book_expect_keys(&opened.book, "installed/user/pruning@orchard-tools", "enter details");
+    book_press(&opened.book, "installed/user/pruning@orchard-tools", "f");
+    answer_claude("plugin-disable.go", "");
+    wait_for_text("status weather is off. Sessions that are open go on as before until they are started anew.");
+    expect_calls("plugin disable --json --scope project -- weather@meadow", 1);
+    expect_calls("pruning@orchard-tools", 0);
+    end_book();
+}
+
+static void a_change_that_fails_says_what_claude_code_says(void) {
+    open_plugins_page();
+    answer_claude("plugin-update.out", "{\"outcome\": \"error\", \"message\": \"the marketplace meadow cannot be reached\"}\n");
+    answer_claude("plugin-update.code", "1");
+    book_press(&opened.book, "installed/user/weather@meadow", "u");
+    wait_for_text("status Not updated. Claude Code says: the marketplace meadow cannot be reached");
+    end_book();
+}
+
+static void a_plugin_is_removed_after_a_yes_alone(void) {
+    open_plugins_page();
+    answer_claude("plugin-uninstall.out", "{\"outcome\": \"ok\"}\n");
+    book_press(&opened.book, "installed/user/weather@meadow", "d");
+    book_expect(&opened.book, "title Remove weather?");
+    book_choose(&opened.book, "no");
+    expect_calls("plugin uninstall", 0);
+    book_press(&opened.book, "installed/user/weather@meadow", "d");
+    book_choose(&opened.book, "yes");
+    wait_for_text("status weather is removed.");
+    expect_calls("plugin uninstall --json --scope user -- weather@meadow", 1);
+    end_book();
+}
+
+#define WANTS_TO_RUN                                                                                                   \
+    "{\"outcome\": \"error\", \"message\": \"a command\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "      \
+    "\"command\": \"npm install --global cider-press\", \"sha256\": \"5e1f\"}}\n"
+
+static void what_a_marketplace_wants_to_run_is_run_after_a_yes_to_it(void) {
+    open_plugins_page();
+    answer_claude("plugin-install.out", WANTS_TO_RUN);
+    book_press(&opened.book, "offered/cider@orchard-tools", "a");
+    wait_for_text("title Run this?");
+    book_expect(&opened.book, "To install cider, the marketplace orchard-tools wants to run:");
+    book_expect(&opened.book, "text npm install --global cider-press\n");
+    book_choose(&opened.book, "no");
+    book_expect(&opened.book, "status Nothing was run, so nothing was changed.");
+    expect_calls("--accept-command", 0);
+    book_press(&opened.book, "offered/cider@orchard-tools", "a");
+    wait_for_text("title Run this?");
+    answer_claude("plugin-install.out", "{\"outcome\": \"ok\"}\n");
+    book_choose(&opened.book, "yes");
+    wait_for_text("status cider is installed.");
+    expect_calls("plugin install --json --accept-command 5e1f -- cider@orchard-tools", 1);
+    end_book();
+}
+
+static void a_command_without_an_agreement_is_never_agreed_to(void) {
+    open_plugins_page();
+    answer_claude("plugin-install.out", "{\"outcome\": \"error\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "
+                                        "\"command\": \"make press\"}}\n");
+    book_press(&opened.book, "offered/cider@orchard-tools", "a");
+    wait_for_text("status Not installed. Its marketplace wants to run `make press`, which cannot be agreed to from here");
+    check_text(book_page(&opened.book), CLAUDE_PLUGINS_PAGE, "no question that has no answer");
+    end_book();
+}
+
+static void a_marketplace_is_added_by_what_was_typed(void) {
+    open_plugins_page();
+    answer_claude("plugin-marketplace-add.out", "{\"outcome\": \"ok\"}\n");
+    book_choose(&opened.book, "marketplace");
+    book_choose(&opened.book, "add");
+    book_expect(&opened.book, "status Type where the marketplace is first.");
+    book_fill(&opened.book, "address", "orchard/tools");
+    book_choose(&opened.book, "add");
+    wait_for_text("status orchard/tools is added.");
+    expect_calls("plugin marketplace add --json -- orchard/tools", 1);
+    end_book();
+}
+
+static void a_plugin_tells_all_there_is_to_it(void) {
+    open_plugins_page();
+    book_choose(&opened.book, "installed/user/grafting@orchard-tools");
+    book_expect(&opened.book, "title grafting | 0.9.2\n"
+                              "text On, with an error.\n"
+                              "text Its hook names a program that is not there: graft-check\n"
+                              "text Grafts one plan onto another\n"
+                              "text From the marketplace orchard-tools.\n"
+                              "text Installed for you, in every folder.\n");
+    end_book();
+}
+
+static void plugins_that_are_not_told_are_asked_for_again(void) {
+    lay_out(NULL);
+    answer_claude("plugin-list.code", "1");
+    answer_claude("plugin-list.err", "the disk is full\n");
+    answer_claude("plugin-list.out", "");
+    open_at(CLAUDE_PLUGINS_PAGE);
+    wait_for_claude();
+    book_expect(&opened.book, "row no answer, r asks again | ");
+    book_expect_not(&opened.book, "Add a marketplace");
+    remove_scene_file(CLAUDE_ANSWERS, "plugin-list.code");
+    remove_scene_file(CLAUDE_ANSWERS, "plugin-list.err");
+    answer_claude("plugin-list.out", "{\"installed\": [], \"available\": []}\n");
+    book_choose(&opened.book, "again");
+    wait_for_text("text No plugin is installed, and no marketplace offers one.");
+    end_book();
+}
+
+static void home_tells_how_a_change_ended_that_was_left(void) {
+    lay_out(NULL);
+    answer_claude("plugin-list.out", SOME_PLUGINS);
+    answer_claude("plugin-update.hang", "");
+    answer_claude("plugin-update.out", "{\"outcome\": \"ok\", \"updateOutcome\": \"up_to_date\"}\n");
+    open_home();
+    book_expect(&opened.book, "row Plugins | 4 on, 1 with an error\n");
+    book_press(&opened.book, "start", "p");
+    book_press(&opened.book, "installed/user/pruning@orchard-tools", "u");
+    book_escape(&opened.book);
+    check_text(book_page(&opened.book), HOME_PAGE, "the page seen");
+    answer_claude("plugin-update.go", "");
+    wait_for_text("status pruning is the newest already.");
+    end_book();
+}
+
+static void a_change_is_waited_for_when_the_pages_close(void) {
+    open_plugins_page();
+    answer_claude("plugin-enable.out", "{\"outcome\": \"ok\"}\n");
+    answer_claude("plugin-enable.hang", "");
+    book_press(&opened.book, "installed/user/weather@meadow", "o");
+    int64_t before = now_milliseconds();
+    end_book();
+    CHECK(now_milliseconds() - before < 20000);
+}
+
 /* Models. */
 
 static void models_tells_every_place_and_how_it_stands(void) {
@@ -814,6 +990,17 @@ int main(void) {
     sessions_no_key_can_name_are_told_alone();
     home_tells_which_sessions_wait_and_leads_to_them();
     moments_are_told_as_people_say_them();
+    plugins_are_told_with_what_is_wrong();
+    a_change_runs_beside_the_page_and_says_how_it_ended();
+    a_change_that_fails_says_what_claude_code_says();
+    a_plugin_is_removed_after_a_yes_alone();
+    what_a_marketplace_wants_to_run_is_run_after_a_yes_to_it();
+    a_command_without_an_agreement_is_never_agreed_to();
+    a_marketplace_is_added_by_what_was_typed();
+    a_plugin_tells_all_there_is_to_it();
+    plugins_that_are_not_told_are_asked_for_again();
+    home_tells_how_a_change_ended_that_was_left();
+    a_change_is_waited_for_when_the_pages_close();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

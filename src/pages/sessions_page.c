@@ -13,7 +13,6 @@
 #include "sessions.h"
 #include "spisor/file.h"
 #include "text.h"
-#include "visible_text.h"
 #include "woken_session.h"
 
 #define NEW_ROW "new"
@@ -119,11 +118,6 @@ static int tell_unknown(const claude_pages *pages, page_texts *texts) {
     return 1;
 }
 
-static const char *model_said(page_texts *texts, const cJSON *session) {
-    const char *model = json_text(session, "model");
-    return model == NULL ? "" : page_text_taken(texts, visible_text(model));
-}
-
 static void tell_earlier_one(const claude_pages *pages, page_texts *texts, const cJSON *session) {
     char started[MOMENT_SIZE] = "";
     const cJSON *seen_at = member(session, "seenAt");
@@ -139,7 +133,7 @@ static void tell_earlier_one(const claude_pages *pages, page_texts *texts, const
                                          .label = session_name(texts, session),
                                          .cells = {{session_folder(pages, texts, session), TERMINAL_ROLE_TEXT_MUTED},
                                                    {page_text_joined(texts, started, NULL), TERMINAL_ROLE_TEXT},
-                                                   {model_said(texts, session), TERMINAL_ROLE_TEXT_MUTED}},
+                                                   {page_text_visible(texts, json_text(session, "model")), TERMINAL_ROLE_TEXT_MUTED}},
                                          .about = page_text_joined(texts, place, is_known ? "" : doubt, NULL),
                                          .keys = {{PAGE_ENTER, "take it up"}}});
 }
@@ -285,4 +279,4 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
     return 1;
 }
 
-const own_page OWN_SESSIONS_PAGE = {SESSIONS_PAGE, ASKS(QUESTION_VERSION) | ASKS(QUESTION_SESSIONS), tell, chosen};
+const own_page OWN_SESSIONS_PAGE = {SESSIONS_PAGE, ASKS(QUESTION_VERSION) | ASKS(QUESTION_SESSIONS), tell, chosen, NULL, NULL};

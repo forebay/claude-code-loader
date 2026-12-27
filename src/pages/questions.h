@@ -6,7 +6,15 @@
 
 /** @file What the pages ask Claude Code. A page names what it shows, and that is asked once it can be. */
 
-typedef enum page_question { QUESTION_VERSION, QUESTION_LOGIN, QUESTION_SESSIONS, PAGE_QUESTION_COUNT } page_question;
+typedef enum page_question {
+    QUESTION_VERSION,
+    QUESTION_LOGIN,
+    QUESTION_SESSIONS,
+    QUESTION_PLUGINS,
+    /** The change of a plugin, which only page_questions_change asks. */
+    QUESTION_PLUGIN_CHANGE,
+    PAGE_QUESTION_COUNT
+} page_question;
 
 /** One bit for each page_question. */
 #define ASKS(question) (1u << (question))
@@ -28,12 +36,21 @@ void page_questions_start(page_questions *questions, const claude_session *sessi
 
 /**
  * Asks the Claude Code at binary, NULL for none, those of `asks` that are due and can be asked by now, and looks at what is
- * known. Another binary than before is asked everything anew. 0 when memory runs out.
+ * known. Another binary than before is asked everything anew, once no change runs. 0 when memory runs out.
  */
 int page_questions_bring(page_questions *questions, const char *binary, unsigned asks);
 
 /** Has those of `asks` asked again by the next page_questions_bring. */
 void page_questions_ask_again(page_questions *questions, unsigned asks);
+
+/** Asks for the change of a plugin with words, what plugin_change_words answers; 0 when memory runs out. */
+int page_questions_change(page_questions *questions, const cJSON *words);
+
+/** Whether a change of a plugin runs. */
+int is_plugin_changing(const page_questions *questions);
+
+/** Waits as claude_wait for the change and looks at what came of it; 1 where none runs. */
+int page_questions_wait_for_change(page_questions *questions, unsigned milliseconds);
 
 /** The last answer to question, also while it is asked again and after that failed; NULL for none. */
 const cJSON *page_answer(const page_questions *questions, page_question question);

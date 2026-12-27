@@ -116,7 +116,7 @@ static void open_pages(const char *page) {
 }
 
 static void close_pages(void) {
-    claude_pages_close(scene_now.pages);
+    claude_pages_close(scene_now.pages, 0);
     scene_now.pages = NULL;
 }
 
@@ -207,6 +207,9 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"continue", HOME_PAGE, "continue", "enter", NULL, 0},
                                        {"sessions", SESSIONS_PAGE, NULL, NO_KEY, NULL, 0},
                                        {"take up", SESSIONS_PAGE, "earlier/quince", "enter", NULL, 0},
+                                       {"plugins", CLAUDE_PLUGINS_PAGE, NULL, NO_KEY, NULL, 0},
+                                       {"details of a plugin", CLAUDE_PLUGINS_PAGE, "installed/user/grafting@orchard-tools", "enter", NULL, 0},
+                                       {"ask before removing", CLAUDE_PLUGINS_PAGE, "installed/user/weather@meadow", "d", NULL, 0},
                                        {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0},
                                        {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0},
                                        {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0},
@@ -245,6 +248,7 @@ int main(void) {
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
     answer_claude("agents.out", THREE_OPEN);
+    answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);
     clear_scene(&scene_now);
     spisor_value_release(&defaults);
