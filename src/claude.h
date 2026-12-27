@@ -12,6 +12,8 @@
 #define CLAUDE_OTHER_HOME_FOLDER ".config/claude"
 
 #define CLAUDE_ADDRESS_VARIABLE "ANTHROPIC_BASE_URL"
+/** Headers Claude Code sends with every request, one "name: value" a line. */
+#define CLAUDE_HEADERS_VARIABLE "ANTHROPIC_CUSTOM_HEADERS"
 #define CLAUDE_TOKEN_VARIABLE "ANTHROPIC_AUTH_TOKEN"
 #define CLAUDE_TOKEN_PREFIX "Bearer "
 
