@@ -22,6 +22,7 @@
 #include "layers.h"
 #include "loader_id.h"
 #include "managed_here.h"
+#include "nothing_started.h"
 #include "program/environment.h"
 #include "register.h"
 #include "run_claude.h"
@@ -334,7 +335,7 @@ static int leave_to_claude(spisor_program *program, const char *binary, int coun
 }
 
 static int find_installed(spisor_program *program, char **binary, cJSON **refusal) {
-    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH, so nothing was started";
+    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH" NOTHING_STARTED;
     if (claude_find(program, binary, refusal) && *binary == NULL) {
         *refusal = cli_refusal(&MISSING, 1, "install " CLAUDE_LABEL ", or put it on your PATH, then start again");
     }

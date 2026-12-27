@@ -2,6 +2,7 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "nothing_started.h"
 
 /**
  * @file
@@ -17,7 +18,7 @@ layers_outcome layers_open(spisor_program *program, const cJSON *environment, co
                            cJSON **refusal) {
     static const char *const MISSING = "this version cannot start " CLAUDE_LABEL
                                        ": the part that starts your plugins, which " CLAUDE_LABEL
-                                       " is reached through, is not in it, so nothing was started";
+                                       " is reached through, is not in it" NOTHING_STARTED;
     (void)program, (void)environment, (void)voice;
     *layers = NULL;
     *refusal = cli_refusal(&MISSING, 1, "install a later version of claude-code-loader");

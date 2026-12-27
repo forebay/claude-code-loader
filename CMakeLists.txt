@@ -73,6 +73,7 @@ add_library(claude_objects OBJECT
     src/model_answers.c
     src/model_choices.c
     src/model_words.c
+    src/nothing_started.c
     src/now.c
     src/own_login.c
     src/path_in.c
