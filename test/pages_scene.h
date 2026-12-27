@@ -1,0 +1,267 @@
+#ifndef PAGES_SCENE_H
+#define PAGES_SCENE_H
+
+/**
+ * @file
+ * `cc`'s pages over the real `forebay.flow`, `config`, `places` and `pages.0`, in a home and a checkout of the test's own.
+ * What needs a machine with plugins on it is a stand-in: `ui` names the front door alone, and the pages of the providers
+ * offer what the test says and pick the model the test names. A test defines MODEL_SCENE_FOLDER first (model_scene.h).
+ */
+
+#include "model_scene.h"
+
+#include "library_symbol.h"
+#include "now.h"
+#include "pages/claude_pages.h"
+#include "spisor/allocation.h"
+#include "system.h"
+
+#define WHOLE_SCENE SCRATCH_PATH "/" MODEL_SCENE_FOLDER
+#define USER_FOLDER WHOLE_SCENE "/user"
+#define ORCHARD USER_FOLDER "/orchard"
+#define RECORD WHOLE_SCENE "/record"
+#define MOST_OFFERED 4
+#define MOST_PLUGINS 8
+
+/** One provider as the stand-in offers it; without a model it has not said what it offers. */
+typedef struct offered_provider {
+    const char *name;
+    forebay_pages_model models[2];
+} offered_provider;
+
+typedef struct pages_scene {
+    scene models;
+    cJSON *environment;
+    cJSON *start_refusal;
+    claude_session session;
+    claude_pages_place place;
+    claude_pages *pages;
+    /** The words Claude Code was to be started with, NULL while it was not. */
+    cJSON *started;
+} pages_scene;
+
+/** What the stand-ins answer, set by a test before it opens the pages. */
+static struct {
+    int is_read;
+    offered_provider providers[MOST_OFFERED];
+    size_t provider_count;
+    size_t plugin_count;
+    /** Why `ui` answers nothing, NULL when it does. */
+    const char *plugins_refusal;
+    /** What a pick answers. */
+    const char *picked_provider;
+    const char *picked_model;
+    const char *picked_name;
+    const forebay_pages_chooser *chooser;
+    const terminal_writer *writer;
+    const runtime_config_plugin *front_door;
+} stand_in;
+
+/* The ui. */
+
+static inline spisor_status scene_session(void *context, const runtime_ui_session_argument *argument, runtime_ui_session_answer *answer,
+                                          spisor_refusal *refusal) {
+    static runtime_ui_session_plugin plugins[MOST_PLUGINS];
+    (void)context;
+    check_text(argument->loader, "claude-code-loader", "whose plugins are asked for");
+    if (stand_in.plugins_refusal != NULL) {
+        refusal->detail = spisor_memory_duplicate_text(stand_in.plugins_refusal);
+        refusal->fix = spisor_memory_duplicate_text("mend the file");
+        return SPISOR_REFUSED;
+    }
+    for (size_t index = 0; index < MOST_PLUGINS; index++) {
+        plugins[index].id = "another-plugin";
+        plugins[index].config = NULL;
+    }
+    plugins[0].id = "claude-code-proxy";
+    plugins[0].config = stand_in.front_door;
+    answer->plugins = plugins;
+    answer->plugin_count = stand_in.plugin_count;
+    return SPISOR_OK;
+}
+
+static inline void scene_release_session(void *context, runtime_ui_session_answer *answer) {
+    (void)context;
+    answer->plugins = NULL;
+}
+
+/* The pages of the providers. */
+
+static inline spisor_status scene_tell(void *context, const char *page) {
+    terminal_row row = SPISOR_INIT(terminal_row);
+    static const terminal_key KEYS[] = {{"enter", "choose"}};
+    (void)context;
+    row.id = "picked";
+    row.label = "the model of the test";
+    row.keys = KEYS;
+    row.key_count = 1;
+    stand_in.writer->title(stand_in.writer->context, page, "");
+    return stand_in.writer->row(stand_in.writer->context, &row);
+}
+
+static inline spisor_status scene_chosen(void *context, const char *page, const char *row, const char *key) {
+    forebay_pages_choice choice = SPISOR_INIT(forebay_pages_choice);
+    (void)context, (void)row, (void)key;
+    if (strncmp(page, PROVIDER_PAGES "pick/", strlen(PROVIDER_PAGES "pick/")) != 0) {
+        return SPISOR_OK;
+    }
+    choice.question = page + strlen(PROVIDER_PAGES "pick/");
+    choice.id = "one:whatever";
+    choice.name = stand_in.picked_name;
+    choice.provider = stand_in.picked_provider;
+    choice.model = stand_in.picked_model;
+    CHECK(stand_in.chooser->chosen(stand_in.chooser->context, &choice) == SPISOR_OK);
+    return stand_in.writer->back(stand_in.writer->context);
+}
+
+static inline spisor_status scene_left(void *context, const char *page) {
+    (void)context, (void)page;
+    return SPISOR_OK;
+}
+
+static inline spisor_status scene_open(void *context, const forebay_pages_open_argument *argument, forebay_pages_handle **pages,
+                                       const terminal_program **program, spisor_refusal *refusal) {
+    static const terminal_program PROGRAM = {sizeof(terminal_program), NULL, scene_tell, scene_chosen, NULL, scene_left, NULL};
+    (void)context, (void)refusal;
+    check_text(argument->prefix, PROVIDER_PAGES, "what the pages of the providers begin with");
+    check_text(argument->plugin_pages, PLUGIN_PAGES, "where they find those of the plugins");
+    stand_in.writer = argument->writer;
+    stand_in.chooser = argument->chooser;
+    *pages = (forebay_pages_handle *)&stand_in;
+    *program = &PROGRAM;
+    return SPISOR_OK;
+}
+
+static inline void scene_close(void *context, forebay_pages_handle *pages) {
+    (void)context, (void)pages;
+}
+
+static inline spisor_status scene_offers(void *context, forebay_pages_handle *pages, forebay_pages_offers_answer *answer,
+                                         spisor_refusal *refusal) {
+    static forebay_pages_provider providers[MOST_OFFERED];
+    (void)context, (void)refusal;
+    CHECK(pages == (forebay_pages_handle *)&stand_in);
+    for (size_t index = 0; index < stand_in.provider_count; index++) {
+        const offered_provider *offered = &stand_in.providers[index];
+        size_t count = offered->models[0].id == NULL ? 0 : offered->models[1].id == NULL ? 1 : 2;
+        providers[index] = (forebay_pages_provider){offered->name, count > 0, offered->models, count};
+    }
+    answer->is_read = (uint32_t)stand_in.is_read;
+    answer->providers = providers;
+    answer->provider_count = stand_in.is_read ? stand_in.provider_count : 0;
+    return SPISOR_OK;
+}
+
+static inline void scene_release_offers(void *context, forebay_pages_offers_answer *answer) {
+    (void)context, (void)answer;
+}
+
+static inline void scene_release_refusal(void *context, spisor_refusal *refusal) {
+    (void)context, (void)refusal;
+}
+
+/* The scene. */
+
+static inline void write_scene_file(const char *folder, const char *name, const char *text) {
+    char path[2048];
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    CHECK(spisor_make_directories(folder) == SPISOR_OK);
+    CHECK(spisor_replace_file(path, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
+}
+
+static inline void remove_scene_file(const char *folder, const char *name) {
+    char path[2048];
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    (void)remove(path);
+}
+
+/** Two providers: Plum with Stone One and Stone Two, and Quince with Pome. */
+static inline void offer_everything(void) {
+    memset(&stand_in, 0, sizeof stand_in);
+    stand_in.is_read = 1;
+    stand_in.providers[0] = (offered_provider){"Plum", {{"plum:one", "Stone One", "one"}, {"plum:two", "Stone Two", "two"}}};
+    stand_in.providers[1] = (offered_provider){"Quince", {{"quince:pome", "Pome", "pome"}}};
+    stand_in.provider_count = 2;
+    stand_in.plugin_count = 3;
+}
+
+#define ONE "{\"provider\": \"Plum\", \"model\": \"one\", \"name\": \"Stone One\"}"
+#define TWO "{\"provider\": \"Plum\", \"model\": \"two\", \"name\": \"Stone Two\"}"
+#define GRAIN "{\"provider\": \"Quince\", \"model\": \"grain\", \"name\": \"Grain\"}"
+
+static inline void set_scene_variable(pages_scene *scene, const char *name, const char *value) {
+    cJSON_DeleteItemFromObject(scene->environment, name);
+    CHECK(cJSON_AddStringToObject(scene->environment, name, value) != NULL);
+}
+
+static inline void scene_start(void *context, const cJSON *words) {
+    pages_scene *scene = context;
+    cJSON_Delete(scene->started);
+    scene->started = cJSON_Duplicate(words, 1);
+}
+
+/** Lays out the scene, whose pages are opened by open_pages, with stored in the settings of the front door. */
+static inline void lay_out_scene(pages_scene *scene, const char *stored) {
+    memset(scene, 0, sizeof *scene);
+    open_scene(&scene->models, stored, "[]", 0);
+    stand_in.front_door = &scene->models.plugin;
+    scene->environment = cJSON_CreateObject();
+    set_scene_variable(scene, "HOME", USER_FOLDER);
+    set_scene_variable(scene, "USERPROFILE", USER_FOLDER);
+    set_scene_variable(scene, "SPISOR_HOME", PORTABLE);
+    set_scene_variable(scene, "SPISOR_STATE", WHOLE_SCENE "/state");
+    set_scene_variable(scene, "SPISOR_CACHE", WHOLE_SCENE "/cache");
+    set_scene_variable(scene, "SPISOR_SECRETS", WHOLE_SCENE "/secrets");
+    CHECK(spisor_make_directories(USER_FOLDER "/.claude") == SPISOR_OK);
+    write_scene_file(ORCHARD "/.git", "HEAD", "ref: refs/heads/main\n");
+    remove_scene_file(USER_FOLDER "/.claude", "settings.json");
+    remove_scene_file(RECORD, "sessions.json");
+    scene->session = (claude_session){.environment = scene->environment, .folder = ORCHARD, .loader_id = "claude-code-loader"};
+}
+
+static inline void sign_in(pages_scene *scene) {
+    set_scene_variable(scene, "CLAUDE_CODE_OAUTH_TOKEN", "an-invented-token");
+}
+
+/** Has the record tell of a session of the orchard, seen minutes ago. */
+static inline void record_session(int minutes) {
+    char text[512];
+    snprintf(text, sizeof text, "[{\"id\": \"a\", \"folder\": \"%s\", \"seenAt\": %.0f, \"model\": null, \"title\": \"Fix the gate\"}]",
+             ORCHARD, (double)now_milliseconds() - minutes * 60000.0);
+    write_scene_file(RECORD, "sessions.json", text);
+}
+
+/** Makes the pages of what was laid out; claude_pages_open is the caller's. */
+static inline void make_pages(pages_scene *scene) {
+    static runtime_ui_definition ui;
+    static forebay_pages_definition providers;
+    ui.size = (uint32_t)sizeof ui;
+    ui.session = scene_session;
+    ui.release_session_answer = scene_release_session;
+    providers = (forebay_pages_definition){(uint32_t)sizeof providers, NULL, scene_open, scene_close, scene_release_refusal,
+                                           scene_offers, scene_release_offers};
+    scene->place = (claude_pages_place){.session = &scene->session,
+                                        .start_refusal = scene->start_refusal,
+                                        .record = RECORD,
+                                        .flow = forebay_routing_definition_of(),
+                                        .config = runtime_config_definition_of(),
+                                        .ui = &ui,
+                                        .processes = table_of_library(RUNTIME_PATH, "runtime_processes_definition_of"),
+                                        .places = runtime_places_definition_of(),
+                                        .plugin_pages = table_of_library(RUNTIME_PATH, "runtime_pages_definition_of"),
+                                        .provider_pages = &providers,
+                                        .context = scene,
+                                        .start = scene_start};
+    scene->pages = claude_pages_make(&scene->place);
+    CHECK(scene->pages != NULL);
+}
+
+static inline void clear_scene(pages_scene *scene) {
+    claude_pages_close(scene->pages);
+    cJSON_Delete(scene->started);
+    cJSON_Delete(scene->start_refusal);
+    cJSON_Delete(scene->environment);
+    close_scene(&scene->models, NULL);
+}
+
+#endif

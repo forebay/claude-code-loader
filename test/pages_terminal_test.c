@@ -1,0 +1,180 @@
+#if !defined(_WIN32)
+#define _XOPEN_SOURCE 700
+#endif
+
+#define MODEL_SCENE_FOLDER "pages-terminal"
+#include "file_times.h"
+#include "pages_scene.h"
+#include "pseudo_terminal.h"
+
+/**
+ * @file
+ * `cc`'s pages as a user sees them: this test starts itself as a program in a terminal of its own, 80 and 50 columns wide,
+ * over the library that answers `terminal.pages.0`, and types into it. Each screen it waited for is left in the test's
+ * folder as text.
+ */
+
+#define PROGRAM_MODE "program"
+#define ENTER "\r"
+#define ESCAPE "\x1b"
+#define DOWN "\x1b[B"
+#define NO_PROGRAM 11
+
+/** What a program is started to show. */
+typedef struct shown_scene {
+    const char *name;
+    const char *page;
+    const char *stored;
+    int has_login;
+    int has_providers;
+    const char *settings;
+} shown_scene;
+
+#define CHOSEN MAP("\"opus\": [" ONE ", " LOGIN "], \"sonnet\": [" LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]")
+
+static const shown_scene SCENES[] = {
+    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"},
+    {"home-new", HOME_PAGE, NULL, 0, 0, "{}"},
+    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}"},
+    {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}"},
+};
+
+static const char *itself;
+
+/* The program. */
+
+static const shown_scene *scene_named(const char *name) {
+    for (size_t index = 0; index < sizeof SCENES / sizeof *SCENES; index++) {
+        if (strcmp(SCENES[index].name, name) == 0) {
+            return &SCENES[index];
+        }
+    }
+    return NULL;
+}
+
+static const terminal_pages *drawing;
+static terminal_opened *terminal_open;
+
+static void leave_to_start(void *context, const cJSON *words) {
+    scene_start(context, words);
+    CHECK(drawing->leave(drawing->context, terminal_open, 0) == SPISOR_OK);
+}
+
+static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
+    offer_everything();
+    stand_in.provider_count = shown->has_providers ? 2 : 0;
+    lay_out_scene(scene, shown->stored);
+    if (shown->has_login) {
+        sign_in(scene);
+        record_session(20);
+    }
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", shown->settings);
+    make_pages(scene);
+    scene->place.start = leave_to_start;
+}
+
+/** Shows the scene and prints the words Claude Code was to be started with once the terminal is itself again. */
+static int run_program(const char *name) {
+    static pages_scene scene;
+    cJSON *refusal = NULL;
+    cJSON *declared = declare_defaults();
+    const terminal_writer *writer = NULL;
+    const shown_scene *shown = scene_named(name);
+    terminal_options options = SPISOR_INIT(terminal_options);
+    terminal_ending ending = SPISOR_INIT(terminal_ending);
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    drawing = table_of_library(TERMINAL_LIBRARY_PATH, "terminal_pages_table");
+    prepare_scene(&scene, shown);
+    options.name = "cc";
+    options.page = shown->page;
+    if (drawing->open(drawing->context, &options, claude_pages_program(scene.pages), &terminal_open, &writer, &why) != SPISOR_OK ||
+        !claude_pages_open(scene.pages, writer, &refusal) ||
+        drawing->run(drawing->context, terminal_open, &ending, &why) != SPISOR_OK) {
+        fprintf(stderr, "%s\n", why.detail == NULL ? "the pages did not open" : why.detail);
+        return NO_PROGRAM;
+    }
+    char *words = scene.started == NULL ? NULL : cJSON_PrintUnformatted(scene.started);
+    clear_scene(&scene);
+    drawing->close(drawing->context, terminal_open);
+    printf("starts %s\n", words == NULL ? "nothing" : words);
+    cJSON_free(words);
+    cJSON_Delete(declared);
+    return check_failures;
+}
+
+/* The user. */
+
+static void keep_screen(pseudo_terminal *terminal, const char *name) {
+    char file[128];
+    runtime_pause_milliseconds(2 * TERMINAL_KEY_MILLISECONDS);
+    terminal_look(terminal);
+    snprintf(file, sizeof file, "%s-%d.txt", name, terminal->screen.columns);
+    write_scene_file(WHOLE_SCENE "/screens", file, screen_text(&terminal->screen));
+}
+
+static void finish_with(pseudo_terminal *terminal, const char *said) {
+    CHECK(terminal_finish(terminal) == 0);
+    if (strstr(terminal->written, said) == NULL) {
+        fprintf(stderr, "the program did not say `%s`\n", said);
+        check_failures++;
+    }
+    spisor_memory_release(terminal->written);
+}
+
+static void home_leads_to_the_models_and_back_and_starts(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "home");
+    terminal_wait_for(&terminal, "spisor plugins");
+    CHECK(terminal_shows(&terminal, "Start") && terminal_shows(&terminal, "Continue") && terminal_shows(&terminal, "Stone One"));
+    keep_screen(&terminal, "home");
+    terminal_press(&terminal, "m");
+    terminal_wait_for(&terminal, "1 Stone One");
+    terminal_press(&terminal, ESCAPE);
+    terminal_wait_for(&terminal, "Continue");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    finish_with(&terminal, "starts [\"--continue\"]");
+}
+
+static void a_model_is_asked_for_before_it_is_taken_out(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "models");
+    terminal_wait_for(&terminal, "not there");
+    keep_screen(&terminal, "models");
+    terminal_press(&terminal, "d");
+    terminal_wait_for(&terminal, "No, leave it");
+    keep_screen(&terminal, "models-take-out");
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "1 Stone One");
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
+static void a_first_start_and_a_refused_one_are_told(int columns) {
+    static const struct {
+        const char *name;
+        const char *said;
+    } CASES[] = {{"home-new", "Add a provider"}, {"home-refused", "not possible with"}};
+    for (size_t index = 0; index < 2; index++) {
+        pseudo_terminal terminal;
+        terminal_start(&terminal, columns, itself, PROGRAM_MODE, CASES[index].name);
+        terminal_wait_for(&terminal, CASES[index].said);
+        keep_screen(&terminal, CASES[index].name);
+        terminal_press(&terminal, ESCAPE);
+        finish_with(&terminal, "starts nothing");
+    }
+}
+
+int main(int count, char **arguments) {
+    static const int WIDTHS[] = {80, 50};
+    itself = arguments[0];
+    if (count == 3 && strcmp(arguments[1], PROGRAM_MODE) == 0) {
+        return run_program(arguments[2]);
+    }
+    for (size_t index = 0; index < 2; index++) {
+        home_leads_to_the_models_and_back_and_starts(WIDTHS[index]);
+        a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
+        a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
+    }
+    return check_summary("pages_terminal_test");
+}
