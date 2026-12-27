@@ -1,0 +1,5 @@
+"made" is installed by running a command from marketplace "orchard" on this machine:
+  echo /home/node/made
+  (mode "copy": its output directory is copied into the plugin cache)
+--accept-command does not name the command shown above (it may have changed since it was shown), so it was not run. Show it to the person again before accepting it.
+{"command":"install","outcome":"failed","plugin":"made@orchard","scope":"user","message":"made@orchard is installed by running a command on this machine (`echo /home/node/made`) that has not been reviewed yet, so it was not run. Review and accept it from its /plugin details pane, or in a terminal: run `claude plugin install made@orchard`.","failureCode":"command_source_refused","shownCommand":{"kind":"command_source","pluginId":"made@orchard","command":"echo /home/node/made","mode":"copy","catalogRevision":"sha256:47d754fb55a7eac9af36806b8054fea02e3e143dcaa2521c4021d3a5978153f6","acceptCommandMatched":false,"sha256":"1233ab6f51d63b182d66afe3658492ea7fca4deaceba71326426c5c63c858493"}}

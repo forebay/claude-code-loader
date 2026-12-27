@@ -154,6 +154,23 @@ static void an_install_cut_short_is_finished_by_the_next(void) {
     }
 }
 
+static void where_the_vendors_installer_put_it_it_is_found(void) {
+    host_world world;
+    start_claude_world(&world, "vendors");
+    char *claude = runtime_joined(world.bin, "claude" EXECUTABLE_ENDING);
+    CHECK(remove(claude) == 0);
+    write_in(world.base.user, ".local/bin/claude" EXECUTABLE_ENDING, "what the vendor installed");
+    list_loader_program(&world.base);
+    write_catalog(&world.base);
+    expect_install(&world, NULL, 0, NULL, "Claude Code in the vendor's folder");
+    cJSON *registration = registration_in(&world, CLAUDE_LOADER);
+    CHECK(registration != NULL);
+    cJSON_Delete(registration);
+    remove_loader(&world);
+    spisor_memory_release(claude);
+    finish_world(&world);
+}
+
 int main(void) {
     user_path_guard guard;
     guard_user_path(&guard);
@@ -162,6 +179,7 @@ int main(void) {
     without_claude_code_the_install_says_so();
     a_home_that_names_no_folder_is_the_reason_of_the_install();
     an_install_cut_short_is_finished_by_the_next();
+    where_the_vendors_installer_put_it_it_is_found();
     expect_user_path_unchanged(&guard);
     return check_summary("register_test");
 }

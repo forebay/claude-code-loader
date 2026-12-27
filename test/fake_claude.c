@@ -1,0 +1,137 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#else
+#include <time.h>
+#include <unistd.h>
+#endif
+
+/**
+ * @file A stand-in for Claude Code that answers a command as the files in the folder FAKE_CLAUDE_FOLDER say, called
+ * after its words with a dash between, such as `auth-status`: `<name>.out` and `<name>.err` are what it says, `<name>.code` its exit
+ * code and `<name>.hang` has it write `<name>.started` and stay until there is a `<name>.go`. Each call is a line of `calls`.
+ */
+
+#define LONGEST_STAY_SECONDS 60
+#define LONGEST_PATH 4096
+#define UNREADABLE_EXIT_CODE 97
+
+static void path_of(char *path, const char *name, const char *ending) {
+    const char *folder = getenv("FAKE_CLAUDE_FOLDER");
+    snprintf(path, LONGEST_PATH, "%s/%s%s", folder == NULL ? "." : folder, name, ending);
+}
+
+static FILE *open_answer(const char *name, const char *ending, const char *mode) {
+    char path[LONGEST_PATH];
+    path_of(path, name, ending);
+    return fopen(path, mode);
+}
+
+/** Ends the call where a part of its answer is there but cannot be opened, which would pass for an answer without it. */
+static FILE *open_part(const char *name, const char *ending) {
+    errno = 0;
+    FILE *file = open_answer(name, ending, "rb");
+    if (file == NULL && errno != ENOENT) {
+        fprintf(stderr, "the stand-in cannot open %s%s: %s\n", name, ending, strerror(errno));
+        exit(UNREADABLE_EXIT_CODE);
+    }
+    return file;
+}
+
+static void copy_to(const char *name, const char *ending, FILE *to) {
+    char bytes[4096];
+    size_t read;
+    FILE *from = open_part(name, ending);
+    while (from != NULL && (read = fread(bytes, 1, sizeof bytes, from)) > 0) {
+        fwrite(bytes, 1, read, to);
+    }
+    if (from != NULL) {
+        fclose(from);
+    }
+}
+
+static int was_open(FILE *file) {
+    if (file != NULL) {
+        fclose(file);
+    }
+    return file != NULL;
+}
+
+static void wait_a_little(void) {
+#if defined(_WIN32)
+    Sleep(10);
+#else
+    nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
+#endif
+}
+
+static void stay_when_told(const char *name) {
+    if (!was_open(open_part(name, ".hang"))) {
+        return;
+    }
+    FILE *started = open_answer(name, ".started", "wb");
+    if (started != NULL) {
+        fclose(started);
+    }
+    for (int waited = 0; waited < LONGEST_STAY_SECONDS * 100 && !was_open(open_answer(name, ".go", "rb")); waited++) {
+        wait_a_little();
+    }
+}
+
+static int exit_code_of(const char *name) {
+    int code = 0;
+    FILE *file = open_part(name, ".code");
+    if (file != NULL) {
+        code = fscanf(file, "%d", &code) == 1 ? code : 0;
+        fclose(file);
+    }
+    return code;
+}
+
+static void record_call(int count, char **arguments) {
+    FILE *calls = open_answer("calls", "", "ab");
+    for (int index = 1; calls != NULL && index < count; index++) {
+        fprintf(calls, "%s%s", index == 1 ? "" : " ", arguments[index]);
+    }
+    if (calls != NULL) {
+        fputc('\n', calls);
+        fclose(calls);
+    }
+}
+
+/** The words before the first option, or the first option alone without its dashes. */
+static void name_call(char *name, size_t size, int count, char **arguments) {
+    size_t length = 0;
+    name[0] = '\0';
+    for (int index = 1; index < count && length < size; index++) {
+        if (arguments[index][0] == '-' && index > 1) {
+            return;
+        }
+        const char *word = arguments[index] + strspn(arguments[index], "-");
+        length += (size_t)snprintf(name + length, size - length, "%s%s", length == 0 ? "" : "-", word);
+    }
+}
+
+int main(int count, char **arguments) {
+    char name[256];
+#if defined(_WIN32)
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
+    name_call(name, sizeof name, count, arguments);
+    record_call(count, arguments);
+    stay_when_told(name);
+    copy_to(name, ".out", stdout);
+    copy_to(name, ".err", stderr);
+    return exit_code_of(name);
+}
