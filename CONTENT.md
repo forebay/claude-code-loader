@@ -70,7 +70,7 @@ and not this one.
   which hooks and settings `spisor-host` writes for it, and that it needs `claude-code-proxy`.
 - `scripts/` builds what the tests run and packs `standard.json` into the bundle that gets installed.
 - `host.json` and the C files below `src/` are the loader as a program of its own, which is being built and will replace
-  `standard.json`. It registers itself with Claude Code and does not start it yet. `src/claude.h` holds every name of
+  `standard.json`. It registers itself with Claude Code and starts it, handed settings of its own (`src/session_file.h`) that hold it to the proxy. `src/claude.h` holds every name of
   Claude Code's, and `src/environment/` makes the environment Claude Code starts with, whose test compares it with
   launches recorded from the loader as it is installed.
 - The TypeScript files below `src/` and `test/` are the tests of the loader as it is installed. They install the loader into a temporary home and start `cc` with a fake

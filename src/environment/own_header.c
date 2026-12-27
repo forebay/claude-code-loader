@@ -17,7 +17,7 @@ int is_header_left_to_us(const cJSON *layers, cJSON **refusal) {
     const cJSON *layer;
     *refusal = NULL;
     cJSON_ArrayForEach(layer, layers) {
-        if (may_count(layer) && spisor_program_variable(member(layer, "env"), CLAUDE_HEADERS_VARIABLE) != NULL) {
+        if (may_outrank_ours(layer) && spisor_program_variable(member(layer, "env"), CLAUDE_HEADERS_VARIABLE) != NULL) {
             *refusal = detour_refusal(layer, &(detour){CLAUDE_HEADERS_VARIABLE, EFFECT, "set ",
                                                        " in your own environment, and take it out of "});
             return 0;

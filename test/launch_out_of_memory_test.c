@@ -5,6 +5,8 @@
 #include "check.h"
 #include "current_folder.h"
 #include "environment/environment.h"
+#include "environment/session_settings.h"
+#include "environment/settings_arguments.h"
 #include "environment/settings_layers.h"
 #include "launch_providers.h"
 #include "launch_settings.h"
@@ -47,6 +49,7 @@ static const char *const ARGUMENTS[] = {"--setting-sources", "user,project,local
 
 static cJSON *variables;
 static cJSON *layers;
+static cJSON *given_settings;
 static cJSON *providers;
 static cJSON *choices;
 static cJSON *choices_after;
@@ -108,10 +111,14 @@ static int start_refused(const char *const *arguments, cJSON **refusal) {
     return is_refused;
 }
 
-/** The token emptied is the only login there is. */
+/** The token emptied is the only login there is, so the placeholder is handed over and the settings are carried. */
 static int start_emptied(cJSON **refusal) {
-    static const char *const EMPTYING[] = {"--settings", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"\"},\"apiKeyHelper\":\"\"}"};
-    return start_refused(EMPTYING, refusal);
+    static const char *const EMPTYING[] = {"--settings", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"\",\"ANTHROPIC_MODEL\":\"m\",\"HTTPS_PROXY\":\"p\"},"
+                                             "\"apiKeyHelper\":\"\",\"hooks\":{\"command\":\"claude\"}}"};
+    claude_session emptied = session;
+    emptied.arguments = EMPTYING;
+    emptied.argument_count = 2;
+    return start(&emptied, refusal);
 }
 
 static int start_invalid(cJSON **refusal) {
@@ -122,6 +129,16 @@ static int start_invalid(cJSON **refusal) {
 static int start_elsewhere(cJSON **refusal) {
     static const char *const ELSEWHERE[] = {"--", "--settings={\"env\":{\"ANTHROPIC_BASE_URL\":\"https://gateway.example\"}}"};
     return start_refused(ELSEWHERE, refusal);
+}
+
+/** What Claude Code is handed in place of the user's `--settings`, with a rule to write out. */
+static int hand_settings(cJSON **refusal) {
+    return is_answered(session_settings(&session, given_settings, variables, variables, refusal));
+}
+
+static int hand_arguments(cJSON **refusal) {
+    (void)refusal;
+    return is_answered(arguments_with_settings(ARGUMENTS, session.argument_count, "ours"));
 }
 
 static int read_choices(cJSON **refusal) {
@@ -321,6 +338,8 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"logins", read_logins, NULL},
                                        {"a start", start_told, NULL},
                                        {"an emptied token", start_emptied, NULL},
+                                       {"settings handed over", hand_settings, NULL},
+                                       {"arguments", hand_arguments, NULL},
                                        {"a broken argument", start_invalid, NULL},
                                        {"an address behind --", start_elsewhere, NULL},
                                        {"choices", read_choices, NULL},
@@ -346,6 +365,7 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
 }
 
 static void open_session(void) {
+    given_settings = cJSON_Parse("{\"env\":{\"OTHER\":\"x\"},\"permissions\":{\"deny\":[\"Read(/x)\"]}}");
     write_text(USER "/.claude/settings.json", "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"a\",\"NUMBER\":1},\"apiKeyHelper\":\"none\"}");
     write_text(PROJECT "/extra.json", "{\"env\":{\"CLAUDE_CODE_OAUTH_TOKEN\":\"o\",\"ANTHROPIC_AUTH_TOKEN\":\"\"}}");
     write_text(MANAGED "/managed-settings.json", "{\"env\":{\"OTHER\":\"x\"}}");
@@ -432,6 +452,7 @@ int main(void) {
     CHECK(layers != NULL && choices != NULL && choices_after != NULL);
     in_every_failure_mode(everything_answers_whole_or_not);
     cJSON_Delete(layers);
+    cJSON_Delete(given_settings);
     cJSON_Delete(choices);
     cJSON_Delete(choices_after);
     cJSON_Delete(chosen);

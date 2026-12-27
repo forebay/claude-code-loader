@@ -4,6 +4,8 @@
 
 #include "claude.h"
 #include "environment/layer_refusal.h"
+#include "environment/settings_layers.h"
+#include "environment/variable_names.h"
 #include "front_door.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
@@ -34,9 +36,24 @@ static int is_excepted(const char *exceptions) {
     return is_every_host;
 }
 
-static int names_proxy(const cJSON *variables) {
-    static const char *const PROXIES[] = {"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"};
-    for (size_t index = 0; index < sizeof PROXIES / sizeof *PROXIES; index++) {
+static const char *const PROXIES[] = {"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"};
+#define PROXY_COUNT (sizeof PROXIES / sizeof *PROXIES)
+
+int is_proxy_variable(const char *name) {
+    for (size_t index = 0; index < PROXY_COUNT; index++) {
+        if (is_variable(name, PROXIES[index])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int is_proxy_exceptions(const char *name) {
+    return is_variable(name, EXCEPTIONS) || is_variable(name, EXCEPTIONS_IN_LOWER_CASE);
+}
+
+int names_proxy(const cJSON *variables) {
+    for (size_t index = 0; index < PROXY_COUNT; index++) {
         if (filled_text(spisor_program_variable(variables, PROXIES[index])) != NULL) {
             return 1;
         }
@@ -44,13 +61,24 @@ static int names_proxy(const cJSON *variables) {
     return 0;
 }
 
-static int is_proxy_named(const cJSON *environment, const cJSON *layers) {
-    int is_named = names_proxy(environment);
+/** Whether environment with layers over it has a proxy under name, one that only may count taking none away. */
+static int is_proxy_under(const char *name, const cJSON *environment, const cJSON *layers) {
+    int is_named = filled_text(spisor_program_variable(environment, name)) != NULL;
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
-        is_named = is_named || (may_count(layer) && names_proxy(member(layer, "env")));
+        const char *proxy = may_count(layer) ? spisor_program_variable(member(layer, "env"), name) : NULL;
+        is_named = proxy == NULL ? is_named : filled_text(proxy) != NULL || (is_named && is_doubtful_layer(layer));
     }
     return is_named;
+}
+
+static int is_proxy_named(const cJSON *environment, const cJSON *layers) {
+    for (size_t index = 0; index < PROXY_COUNT; index++) {
+        if (is_proxy_under(PROXIES[index], environment, layers)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /** The name under which variables hold exceptions that leave this computer out; NULL for none. */
@@ -72,7 +100,7 @@ int is_proxy_passed_by(const claude_session *session, const cJSON *layers, cJSON
         return 1;
     }
     cJSON_ArrayForEach(layer, layers) {
-        const char *name = may_count(layer) ? lacking_exceptions(member(layer, "env")) : NULL;
+        const char *name = may_outrank_ours(layer) ? lacking_exceptions(member(layer, "env")) : NULL;
         if (name != NULL) {
             *refusal = detour_refusal(layer, &(detour){name, EFFECT, "add " FRONT_DOOR_HOST " to ", " in "});
             return 0;
