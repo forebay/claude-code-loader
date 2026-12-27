@@ -22,6 +22,8 @@
 #define CLAUDE_KEY_VARIABLE "ANTHROPIC_API_KEY"
 #define CLAUDE_LOGIN_TOKEN_VARIABLE "CLAUDE_CODE_OAUTH_TOKEN"
 #define CLAUDE_STATE_FILE ".claude.json"
+/** The name it had before, in the folder of the settings files, which goes before the other while anything is in it. */
+#define CLAUDE_OLDER_STATE_FILE ".config.json"
 #define CLAUDE_STATE_FILE_ACCOUNT "oauthAccount"
 #define CLAUDE_STATE_FILE_KEY "primaryApiKey"
 #define CLAUDE_TOKEN_HOME_VARIABLE "CLAUDE_SECURESTORAGE_CONFIG_DIR"
