@@ -348,12 +348,12 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
     expect(withKey.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
-    const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
-    writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
+    const tokenFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".credentials.json");
+    writeFileSync(tokenFile, JSON.stringify({ claudeAiOauth: { accessToken: "own", refreshToken: "own" } }));
     try {
       expect(launched().environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     } finally {
-      rmSync(stateFile);
+      rmSync(tokenFile);
     }
     const ownToken = launched({ ANTHROPIC_AUTH_TOKEN: "sk-ant-own-token" });
     expect(ownToken.environment.ANTHROPIC_AUTH_TOKEN).toBe("sk-ant-own-token");

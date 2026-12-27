@@ -167,10 +167,10 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     cJSON_Delete(users);
 }
 
-static const cJSON *launch_with(const cJSON *launches, const char *file) {
+static const cJSON *launch_of_an_account(const cJSON *launches) {
     const cJSON *launch;
     cJSON_ArrayForEach(launch, launches) {
-        if (member(member(launch, "files"), file) != NULL) {
+        if (member(member(launch, "files"), CLAUDE_STATE_FILE) != NULL) {
             return launch;
         }
     }
@@ -188,10 +188,10 @@ static void every_recorded_launch_starts_claude_code_as_it_did(const cJSON *laun
 /**
  * A Mac's keychain is asked before the file that says the account was signed out, so the account stays a login.
  *
- * @implNote No launch was recorded on a Mac: this is the one recorded with that file, without the front door's token.
+ * @implNote No launch was recorded on a Mac: this is the one recorded with an account, without the front door's token.
  */
 static void on_a_mac_an_account_stays_a_login_whatever_the_file_says(const cJSON *launches) {
-    const cJSON *signed_out = launch_with(launches, CLAUDE_TOKEN_FILE);
+    const cJSON *signed_out = launch_of_an_account(launches);
     cJSON *changes = cJSON_CreateObject();
     cJSON_AddNullToObject(changes, CLAUDE_TOKEN_VARIABLE);
     CHECK(signed_out != NULL);
