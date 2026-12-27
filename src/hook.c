@@ -1,5 +1,6 @@
 #include "hook.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "hook_events.h"
@@ -15,6 +16,7 @@
 #include "spisor/json_file.h"
 #include "spisor/path.h"
 #include "system.h"
+#include "told_at_launch.h"
 
 #define INPUT_MILLISECONDS 1000
 #define LIMIT_MILLISECONDS 2000
@@ -53,15 +55,36 @@ static void record_session(const cJSON *told, int64_t started_at) {
     cJSON_Delete(environment);
 }
 
-void claude_hook(int count, char **arguments) {
+static void take_session(void) {
     int64_t started_at = now_milliseconds();
-    if (count == 0 || strcmp(arguments[0], HOOK_SESSION_START) != 0) {
-        return;
-    }
-    end_silently_after(LIMIT_MILLISECONDS);
     cJSON *told = told_by_claude();
     if (told != NULL) {
         record_session(told, started_at);
     }
     cJSON_Delete(told);
+}
+
+static void tell_again(void) {
+    cJSON *environment = spisor_process_environment();
+    char *answer = environment == NULL ? NULL : told_at_launch(environment);
+    if (answer != NULL) {
+        fputs(answer, stdout);
+        fflush(stdout);
+    }
+    cJSON_free(answer);
+    cJSON_Delete(environment);
+}
+
+void claude_hook(int count, char **arguments) {
+    const char *event = count == 0 ? "" : arguments[0];
+    int is_start = strcmp(event, HOOK_SESSION_START) == 0;
+    if (!is_start && strcmp(event, HOOK_TOLD_AT_LAUNCH) != 0) {
+        return;
+    }
+    end_silently_after(LIMIT_MILLISECONDS);
+    if (is_start) {
+        take_session();
+    } else {
+        tell_again();
+    }
 }
