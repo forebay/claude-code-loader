@@ -76,6 +76,7 @@ add_library(claude_objects OBJECT
     src/settled_login.c
     src/start_settings.c
     src/text.c
+    src/told_at_launch.c
     src/version.c
     src/visible_text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)

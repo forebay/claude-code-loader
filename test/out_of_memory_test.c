@@ -10,6 +10,8 @@
 #include "sessions_seen.h"
 #include "spisor/json_allocation.h"
 #include "start_settings.h"
+#include "told_at_launch.h"
+#include "told_lines.h"
 #include "version.h"
 
 /** @file Memory running out at each allocation of what reads for the pages: no answer, no refusal and nothing kept. */
@@ -42,6 +44,19 @@ static cJSON *read_servers(const claude_place *place, char *said, cJSON **refusa
     (void)said;
     const claude_session session = {.environment = place->environment, .folder = place->directory};
     return claude_servers(&session, place->binary, refusal);
+}
+
+/** Reads the lines of a launch that said holds. */
+static cJSON *read_told_lines(const claude_place *place, char *said, cJSON **refusal) {
+    (void)place;
+    (void)refusal;
+    cJSON *environment = cJSON_CreateObject();
+    int is_whole = cJSON_AddStringToObject(environment, TOLD_LINES_VARIABLE, said) != NULL;
+    char *answer = is_whole ? told_at_launch(environment) : NULL;
+    cJSON *read = answer == NULL ? NULL : cJSON_CreateString(answer);
+    cJSON_free(answer);
+    cJSON_Delete(environment);
+    return read;
 }
 
 static cJSON *read_start(const claude_place *place, char *said, cJSON **refusal) {
@@ -134,6 +149,7 @@ static void every_reader_answers_whole_or_not(allocation_failure_mode mode) {
                            spisor_memory_duplicate_text("{\"slots\":[{\"name\":\"sonnet\",\"stored\":[],\"answeredBy\":\"model\","
                                                         "\"model\":\"big\",\"answer\":\"Big One\"}]}")},
                           {"servers", read_servers, spisor_memory_duplicate_text("")},
+                          {"lines of the launch", read_told_lines, spisor_memory_duplicate_text("[\"a\",\"b\"]")},
                           {"start", read_start, spisor_memory_duplicate_text("")},
                           {"seen", read_seen, spisor_memory_duplicate_text("")},
                           {"change of a setting", change_model, spisor_memory_duplicate_text("")},
