@@ -37,8 +37,9 @@ static int is_text(const cJSON *object, const char *name, const char *expected) 
     return text != NULL && strcmp(text, expected) == 0;
 }
 
-static const char *entry_name(const cJSON *entry) {
-    return cJSON_IsTrue(member(entry, "isOwnLogin")) ? MODEL_LOGIN_NAME : json_text(entry, "name");
+/** What entry is called where the user's own login is called login. */
+static const char *entry_name(const cJSON *entry, const char *login) {
+    return cJSON_IsTrue(member(entry, "isOwnLogin")) ? login : json_text(entry, "name");
 }
 
 /* What the page says of the last change. */
@@ -148,7 +149,7 @@ static void name_keys(page_row *row, const cJSON *entry, int has_behind) {
         row->keys[count++] = (terminal_key){BEHIND_KEY, "one behind it"};
     }
     if (!cJSON_IsTrue(member(entry, "isOwnLogin"))) {
-        row->keys[count++] = (terminal_key){LOGIN_KEY, MODEL_LOGIN_NAME};
+        row->keys[count++] = (terminal_key){LOGIN_KEY, MODEL_LOGIN_LABEL};
     }
     if (entry != NULL) {
         row->keys[count] = (terminal_key){OUT_KEY, "take out"};
@@ -159,11 +160,11 @@ static void tell_entry(const claude_pages *pages, page_texts *texts, const cJSON
                        int is_one_before) {
     char number[24];
     char place[24];
-    snprintf(number, sizeof number, "  %d ", at + 1);
+    snprintf(number, sizeof number, " %d ", at + 1);
     snprintf(place, sizeof place, "/%d", at);
     const char *provider = json_text(entry, "provider");
     page_row row = {.id = page_text_joined(texts, PLACE_ROW, json_text(slot, "name"), place, NULL),
-                    .label = page_text_joined(texts, number, entry_name(entry), NULL),
+                    .label = page_text_joined(texts, number, entry_name(entry, MODEL_LOGIN_LABEL), NULL),
                     .cells = {{provider == NULL ? "" : provider, TERMINAL_ROLE_TEXT}, standing_of(entry, is_one_before)},
                     .about = model_row_about(&pages->facts, texts, slot)};
     name_keys(&row, entry, entry->next == NULL);
@@ -189,7 +190,7 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
         is_one_before |= is_text(entry, "standing", "there");
     }
     if (at == 0 && cJSON_IsTrue(member(pages->facts.choices, "isAnyChosen"))) {
-        paint_row(pages->writer, &(page_row){.label = "  nothing chosen"});
+        paint_row(pages->writer, &(page_row){.label = " nothing chosen"});
     }
 }
 
@@ -344,7 +345,7 @@ static void tell_taking_out(claude_pages *pages, page_texts *texts) {
         return;
     }
     const char *changes = change_of_taking_out(pages, texts, &is_known);
-    question.title = page_text_joined(texts, "Take ", entry_name(entry), " out?", NULL);
+    question.title = page_text_joined(texts, "Take ", entry_name(entry, MODEL_LOGIN_NAME), " out?", NULL);
     question.question = changes != NULL ? changes : is_known ? "The same one answers then." : "Who answers then cannot be told.";
     spisor_status status = questions->ask(questions->context, pages->writer, &question, &why);
     if (status == SPISOR_OK) {

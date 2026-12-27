@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "model_words.h"
 #include "now.h"
 #include "pages/ago.h"
 #include "pages/model_rows.h"
@@ -134,11 +135,13 @@ static const char *beside_answer(const page_facts *facts, page_texts *texts, con
 static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON *slot) {
     int is_gone = model_row_gone(slot) != NULL;
     int is_answered = strcmp(json_text(slot, "answeredBy"), "nobody") != 0;
-    uint32_t role = is_answered && !is_gone ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT;
+    int is_replaced = is_model_row_replaced(slot);
+    const char *answerer = model_row_answerer(slot, MODEL_LOGIN_LABEL);
+    uint32_t role = is_answered && !is_replaced ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT;
     uint32_t beside_role = is_gone ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT_MUTED;
     paint_row(pages->writer, &(page_row){.id = model_row_id(texts, slot),
                                          .label = page_text_begun_large(texts, json_text(slot, "name")),
-                                         .cells = {{model_row_answerer(slot), role},
+                                         .cells = {{is_replaced ? page_text_joined(texts, "gone, now ", answerer, NULL) : answerer, role},
                                                    {beside_answer(&pages->facts, texts, slot), beside_role}},
                                          .about = model_row_about(&pages->facts, texts, slot),
                                          .keys = {{PAGE_ENTER, "open"}}});
