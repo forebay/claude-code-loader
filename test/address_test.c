@@ -44,6 +44,10 @@ static void write_state(const char *folder, const char *content) {
     write_file(folder, ".claude.json", content);
 }
 
+#define ACCOUNT "{\"oauthAccount\": {\"id\": \"1\"}}"
+#define LOGIN(tokens) "{\"claudeAiOauth\": {" tokens "}}"
+#define SIGNED_IN LOGIN("\"accessToken\": \"a\", \"refreshToken\": \"r\", \"expiresAt\": 1")
+
 /** Expects the token Claude Code starts with, NULL for none, where the user has variables and their folder is home. */
 static void expect_token_on(int is_on_mac, const char *variables, const char *home, const char *expected, const char *label) {
     char path[1200];
@@ -79,17 +83,32 @@ static void a_token_of_its_own_in_the_placeholder_variable_is_kept(void) {
                  "the placeholder itself");
 }
 
-static void an_account_the_state_file_records_keeps_the_placeholder_out(void) {
-    make_folder("signed-in");
-    write_state("signed-in", "{\"oauthAccount\": {\"id\": \"1\"}}");
+/** @implNote Measured with Claude Code 2.1.358: `auth status` and a session go by the file of the tokens, with an account or without. */
+static void the_tokens_kept_are_the_login_and_the_account_is_none(void) {
+    make_folder("signed-in/.claude");
+    write_file("signed-in", ".claude/.credentials.json", SIGNED_IN);
+    make_folder("whole/.claude");
+    write_state("whole", ACCOUNT);
+    write_file("whole", ".claude/.credentials.json", SIGNED_IN);
+    make_folder("account");
+    write_state("account", ACCOUNT);
+    expect_token("{}", "signed-in", NULL, "tokens without an account");
+    expect_token("{}", "whole", NULL, "tokens and an account");
+    expect_token("{}", "account", TOKEN, "an account without tokens");
+    expect_token("{}", "empty", TOKEN, "neither");
+}
+
+/** The keychain holds the tokens there, which is not asked, so the account alone tells of them. */
+static void on_a_mac_an_account_or_the_tokens_are_a_login(void) {
     make_folder("null-account");
     write_state("null-account", "{\"oauthAccount\": null}");
     make_folder("no-account");
     write_state("no-account", "{\"theme\": \"dark\"}");
-    expect_token("{}", "signed-in", NULL, "an account in the home");
-    expect_token("{}", "null-account", TOKEN, "a null account");
-    expect_token("{}", "no-account", TOKEN, "a state file without an account");
-    expect_token("{}", "empty", TOKEN, "no state file");
+    expect_token_on(1, "{}", "account", NULL, "an account on a Mac");
+    expect_token_on(1, "{}", "signed-in", NULL, "tokens in a file on a Mac");
+    expect_token_on(1, "{}", "null-account", TOKEN, "a null account");
+    expect_token_on(1, "{}", "no-account", TOKEN, "a state file without an account");
+    expect_token_on(1, "{}", "empty", TOKEN, "no state file");
 }
 
 /** JSON cannot carry a lone backslash, so a Windows path is written with forward slashes, which Windows reads alike. */
@@ -103,19 +122,19 @@ static void forward_slashes(char *text) {
 
 static void the_configured_directory_replaces_the_home(void) {
     char variables[1400];
-    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/signed-in\"}", scratch);
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/signed-in/.claude\"}", scratch);
     forward_slashes(variables);
-    expect_token(variables, "empty", NULL, "an account in the configured directory");
-    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/no-account\"}", scratch);
+    expect_token(variables, "empty", NULL, "tokens in the configured directory");
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/empty\"}", scratch);
     forward_slashes(variables);
-    expect_token(variables, "signed-in", TOKEN, "a configured directory hiding the home's account");
+    expect_token(variables, "signed-in", TOKEN, "a configured directory hiding the home's tokens");
 }
 
 /** @implNote Seen with Claude Code 2.1.358: a file of one blank is gone by as one that holds nothing, and only one of no byte is not. */
 static void the_older_state_file_goes_before_the_other(void) {
     char variables[1400];
     make_folder("older/.claude");
-    write_state("older", "{\"oauthAccount\": {\"accountUuid\": \"a\"}}");
+    write_state("older", "{\"primaryApiKey\": \"sk-own\"}");
     expect_token("{}", "older", NULL, "no older state file");
     write_file("older/.claude", ".config.json", "");
     expect_token("{}", "older", NULL, "an older state file without a byte");
@@ -137,12 +156,12 @@ static void the_older_state_file_goes_before_the_other(void) {
 
 /** Claude Code takes blanks for the name of a folder, and only an empty value for none. */
 static void a_configured_directory_of_blanks_is_no_home(void) {
-    expect_token("{\"CLAUDE_CONFIG_DIR\": \"  \"}", "signed-in", TOKEN, "blanks hiding the home's account");
+    expect_token("{\"CLAUDE_CONFIG_DIR\": \"  \"}", "signed-in", TOKEN, "blanks hiding the home's tokens");
     expect_token("{\"CLAUDE_CONFIG_DIR\": \"\"}", "signed-in", NULL, "an empty value");
 }
 
-#define EMPTIED "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\", \"ends\": 0}, \"other\": {\"accessToken\": \"x\"}}"
-#define ACCOUNT "{\"oauthAccount\": {\"id\": \"1\"}}"
+#define EMPTIED                                                                                                        \
+    "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\", \"expiresAt\": 0}, \"other\": {\"accessToken\": \"x\"}}"
 
 /** The application empties its tokens once a renewal is refused, and keeps the account. */
 static void an_account_whose_tokens_were_emptied_is_no_login(void) {
@@ -150,30 +169,44 @@ static void an_account_whose_tokens_were_emptied_is_no_login(void) {
     write_state("emptied", ACCOUNT);
     write_file("emptied", ".claude/.credentials.json", EMPTIED);
     expect_token("{}", "emptied", TOKEN, "emptied tokens");
-    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"\"}", "emptied", TOKEN, "an empty folder for the tokens");
-    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"  \"}", "emptied", NULL, "blanks for the folder of the tokens");
     expect_token("{\"ANTHROPIC_API_KEY\": \"sk-own\"}", "emptied", NULL, "an api key beside emptied tokens");
     write_state("emptied", "{\"oauthAccount\": {\"id\": \"1\"}, \"primaryApiKey\": \"sk-own\"}");
     expect_token("{}", "emptied", NULL, "a key the state file records beside emptied tokens");
 }
 
-static void an_account_is_a_login_unless_its_tokens_are_known_to_be_gone(void) {
-    static const char *const FILES[] = {
-        "{\"claudeAiOauth\": {\"accessToken\": \"a\", \"refreshToken\": \"r\"}}", "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"r\"}}",
-        "{\"claudeAiOauth\": {\"accessToken\": \"a\", \"refreshToken\": \"\"}}",  "{\"claudeAiOauth\": {\"accessToken\": \"\"}}",
-        "{\"claudeAiOauth\": {}}", "{\"claudeAiOauth\": null}", "{}", "[]", "", "{\"claudeAiOauth\": {\"accessToken\": \"\", \"refreshToken\": \"\"}",
-    };
+/** Claude Code takes blanks for the name of a folder here too. */
+static void the_folder_of_the_tokens_may_be_another(void) {
+    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"\"}", "whole", NULL, "an empty folder for the tokens");
+    expect_token("{\"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"  \"}", "whole", TOKEN, "blanks for the folder of the tokens");
+}
+
+static void only_tokens_that_can_be_used_are_a_login(void) {
+    static const struct {
+        const char *file;
+        const char *expected;
+    } CASES[] = {{LOGIN("\"accessToken\": \"a\""), NULL},
+                 {LOGIN("\"accessToken\": \"a\", \"expiresAt\": null"), NULL},
+                 {LOGIN("\"accessToken\": \"a\", \"refreshToken\": \"\", \"expiresAt\": 99999999999999"), NULL},
+                 {LOGIN("\"accessToken\": \"a\", \"refreshToken\": \"\", \"expiresAt\": 1"), TOKEN},
+                 {LOGIN("\"accessToken\": \"a\", \"refreshToken\": null, \"expiresAt\": 1"), TOKEN},
+                 {LOGIN("\"accessToken\": \"\", \"refreshToken\": \"r\""), TOKEN},
+                 {LOGIN("\"accessToken\": 1, \"refreshToken\": \"r\""), TOKEN},
+                 {LOGIN(""), TOKEN},
+                 {"{\"claudeAiOauth\": null}", TOKEN},
+                 {"{}", TOKEN},
+                 {"[]", TOKEN},
+                 {"", TOKEN},
+                 {"{\"claudeAiOauth\": {\"accessToken\": \"a\"", TOKEN}};
     make_folder("doubtful/.claude");
     write_state("doubtful", ACCOUNT);
-    expect_token("{}", "doubtful", NULL, "no token file");
-    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
-        write_file("doubtful", ".claude/.credentials.json", FILES[index]);
-        expect_token("{}", "doubtful", NULL, FILES[index]);
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        write_file("doubtful", ".claude/.credentials.json", CASES[index].file);
+        expect_token("{}", "doubtful", CASES[index].expected, CASES[index].file);
     }
 }
 
-/** Claude Code asks the keychain first there, so a file it left behind says nothing. */
-static void on_a_mac_the_file_of_the_tokens_says_nothing(void) {
+/** Claude Code asks the keychain first there, so a file it left behind says nothing against the account. */
+static void on_a_mac_emptied_tokens_leave_the_account_a_login(void) {
     write_state("emptied", ACCOUNT);
     expect_token_on(1, "{}", "emptied", NULL, "emptied tokens on a Mac");
 }
@@ -182,14 +215,14 @@ static void a_configured_directory_replaces_the_token_file_of_the_home(void) {
     char variables[2800];
     make_folder("configured");
     write_state("configured", ACCOUNT);
-    write_file("configured", ".credentials.json", EMPTIED);
+    write_file("configured", ".credentials.json", SIGNED_IN);
     snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/configured\"}", scratch);
     forward_slashes(variables);
-    expect_token(variables, "empty", TOKEN, "emptied tokens in the configured directory");
+    expect_token(variables, "empty", NULL, "tokens in the configured directory");
     snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/configured\", \"CLAUDE_SECURESTORAGE_CONFIG_DIR\": \"%s/empty\"}", scratch,
              scratch);
     forward_slashes(variables);
-    expect_token(variables, "empty", NULL, "emptied tokens where Claude Code looks no more");
+    expect_token(variables, "empty", TOKEN, "tokens where Claude Code looks no more");
 }
 
 static void expect_refused(const char *authorization, const char *label) {
@@ -237,13 +270,15 @@ int main(void) {
     make_folder("empty");
     a_login_variable_keeps_the_placeholder_out();
     a_token_of_its_own_in_the_placeholder_variable_is_kept();
-    an_account_the_state_file_records_keeps_the_placeholder_out();
+    the_tokens_kept_are_the_login_and_the_account_is_none();
+    on_a_mac_an_account_or_the_tokens_are_a_login();
     the_configured_directory_replaces_the_home();
     a_configured_directory_of_blanks_is_no_home();
     the_older_state_file_goes_before_the_other();
     an_account_whose_tokens_were_emptied_is_no_login();
-    an_account_is_a_login_unless_its_tokens_are_known_to_be_gone();
-    on_a_mac_the_file_of_the_tokens_says_nothing();
+    the_folder_of_the_tokens_may_be_another();
+    only_tokens_that_can_be_used_are_a_login();
+    on_a_mac_emptied_tokens_leave_the_account_a_login();
     a_configured_directory_replaces_the_token_file_of_the_home();
     a_setting_claude_code_cannot_send_is_refused_by_its_name();
     what_is_set_over_an_environment_replaces_the_same_name();

@@ -364,6 +364,7 @@ static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     remove_scene_file(USER_FOLDER "/.claude", "settings.json");
     remove_scene_file(RECORD, "sessions.json");
     remove_scene_file(USER_FOLDER, ".claude.json");
+    remove_scene_file(USER_FOLDER "/.claude", ".credentials.json");
     remove_scene_file(ORCHARD, ".mcp.json");
     remove_scene_file(SETTINGS_FOLDER, "limits.json");
     scene->session = (claude_session){.environment = scene->environment, .folder = ORCHARD, .loader_id = "claude-code-loader"};

@@ -41,7 +41,8 @@
 #define TOKEN(token) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"" token "\"}}"
 #define HELPER(helper) "{\"apiKeyHelper\": " helper "}"
 #define EMPTIED_BESIDE(variable) "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"\", \"" variable "\": \"mine\"}}"
-#define ACCOUNT "{\"oauthAccount\": {\"accountUuid\": \"invented\"}}"
+#define TOKENS "{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\"}}"
+#define LOGIN_TOKEN "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"mine\"}}"
 #define NAMED_FILE "the file named by --settings"
 #define MOST_ARGUMENTS 6
 
@@ -333,8 +334,7 @@ static void a_login_in_any_settings_keeps_the_placeholder_out(void) {
                                         PROJECT "/.claude/settings.local.json", MANAGED "/managed-settings.json",
                                         MANAGED "/managed-settings.d/a.json"};
     static const char *const LOGINS[] = {TOKEN("mine"), "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": 123}}",
-                                         "{\"env\": {\"ANTHROPIC_API_KEY\": \"mine\"}}",
-                                         "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"mine\"}}"};
+                                         "{\"env\": {\"ANTHROPIC_API_KEY\": \"mine\"}}"};
     expect_placeholder(&(launch){0}, 1, "no login");
     for (size_t login = 0; login < sizeof LOGINS / sizeof *LOGINS; login++) {
         for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
@@ -345,6 +345,20 @@ static void a_login_in_any_settings_keeps_the_placeholder_out(void) {
     expect_placeholder(&(launch){.files = {{FILES[0], TOKEN(PLACEHOLDER)}}}, 1, "the placeholder itself");
     expect_placeholder(&(launch){.files = {{FILES[0], "{\"ANTHROPIC_API_KEY\": \"mine\"}"}}}, 1, "beside the env");
     expect_placeholder(&(launch){.files = {{FILES[0], "{\"env\": {\"ANTHROPIC_API_KEY\": {}}}"}}}, 1, "no text");
+}
+
+/** @implNote Measured with Claude Code 2.1.358 for the project's `settings.json`; its `settings.local.json` was not. */
+static void a_login_token_of_the_project_is_nobodys(void) {
+    static const char *const PROJECTS[] = {PROJECT "/.claude/settings.json", PROJECT "/.claude/settings.local.json"};
+    static const char *const OTHERS[] = {USER "/.claude/settings.json", MANAGED "/managed-settings.json"};
+    for (size_t index = 0; index < 2; index++) {
+        const char *variables = "{\"CLAUDE_CODE_OAUTH_TOKEN\": \"mine\"}";
+        const char *emptied = "{\"env\": {\"CLAUDE_CODE_OAUTH_TOKEN\": \"\"}}";
+        expect_placeholder(&(launch){.files = {{PROJECTS[index], LOGIN_TOKEN}}}, 1, PROJECTS[index]);
+        expect_placeholder(&(launch){.files = {{PROJECTS[index], emptied}}, .variables = variables}, 0, "one the project empties");
+        expect_placeholder(&(launch){.files = {{OTHERS[index], LOGIN_TOKEN}}}, 0, OTHERS[index]);
+    }
+    expect_placeholder(&(launch){.arguments = {"--settings", LOGIN_TOKEN}}, 0, "the argument");
 }
 
 /** Expects the launch to start on the placeholder, which Claude Code then takes from its variables alone. */
@@ -393,7 +407,7 @@ static void a_token_the_settings_empty_is_told_or_not_missed(void) {
     expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("ANTHROPIC_API_KEY")}}}, name, "a key in the settings");
     expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("CLAUDE_CODE_OAUTH_TOKEN")}}}, name, "a login token");
     expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"none\"")}}}, name, "a helper");
-    expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {USER "/.claude.json", ACCOUNT}}}, name, "an account");
+    expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {USER "/.claude/.credentials.json", TOKENS}}}, name, "a Claude login");
     expect_told_of_emptied(&(launch){.arguments = {"--settings", TOKEN("")}, .variables = "{\"ANTHROPIC_API_KEY\": \"mine\"}"},
                            argument, "a key in the environment");
 }
@@ -464,14 +478,14 @@ static void restricted_mode_leaves_the_files_out(void) {
 static void bare_mode_goes_by_fewer_logins(void) {
     const char *user = USER "/.claude/settings.json";
     const char *helper = HELPER("\"none\"");
-    settings_place account = {USER "/.claude.json", ACCOUNT};
+    settings_place account = {USER "/.claude/.credentials.json", TOKENS};
     expect_placeholder(&(launch){.files = {account}}, 0, "an account");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--bare"}}, 1, "an account, bare");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--", "--bare"}}, 0, "an account, bare a word");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "--bare"}}, 1, "bare the value of another");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "--", "--bare"}}, 1, "-- the value of another");
     expect_placeholder(&(launch){.files = {account}, .arguments = {"--append-system-prompt", "x", "--", "--bare"}}, 0, "bare a word of the prompt");
-    expect_placeholder(&(launch){.files = {{account.path, "{\"primaryApiKey\": \"k\"}"}}, .arguments = {"--bare"}}, 1, "a stored key");
+    expect_placeholder(&(launch){.files = {{USER "/.claude.json", "{\"primaryApiKey\": \"k\"}"}}, .arguments = {"--bare"}}, 1, "a stored key");
     expect_placeholder(&(launch){.variables = "{\"CLAUDE_CODE_OAUTH_TOKEN\": \"o\"}", .arguments = {"--bare"}}, 1, "a login token");
     expect_placeholder(&(launch){.variables = "{\"ANTHROPIC_API_KEY\": \"k\"}", .arguments = {"--bare"}}, 0, "a key");
     expect_placeholder(&(launch){.variables = "{\"ANTHROPIC_AUTH_TOKEN\": \"t\"}", .arguments = {"--bare"}}, 0, "a token");
@@ -729,6 +743,7 @@ int main(void) {
     a_settings_argument_that_sets_no_address_starts();
     a_settings_argument_with_half_a_json_is_a_file_that_is_not_there();
     a_login_in_any_settings_keeps_the_placeholder_out();
+    a_login_token_of_the_project_is_nobodys();
     the_settings_that_win_in_claude_code_say_whether_there_is_a_login();
     a_login_variable_the_settings_empty_is_none();
     a_token_the_settings_empty_is_told_or_not_missed();
