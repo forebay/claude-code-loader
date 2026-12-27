@@ -17,9 +17,11 @@
 
 /**
  * @file
- * Stands in for Claude Code: writes {pid, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
+ * Stands in for Claude Code: writes {pid, folder, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
  * tells in `claude.address` whom it would ask then, notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
  */
+
+#define FOLDER_SIZE 1024
 
 #if defined(_WIN32)
 
@@ -34,10 +36,24 @@ static double own_id(void) {
     return (double)GetCurrentProcessId();
 }
 
+static void own_folder(char *folder, int size) {
+    wchar_t wide[FOLDER_SIZE];
+    folder[0] = '\0';
+    if (GetCurrentDirectoryW(FOLDER_SIZE, wide) != 0) {
+        (void)WideCharToMultiByte(CP_UTF8, 0, wide, -1, folder, size, NULL, NULL);
+    }
+}
+
 #else
 
 static double own_id(void) {
     return (double)getpid();
+}
+
+static void own_folder(char *folder, int size) {
+    if (getcwd(folder, (size_t)size) == NULL) {
+        folder[0] = '\0';
+    }
 }
 
 #endif
@@ -63,8 +79,11 @@ static void note_address(int count, char **arguments) {
 }
 
 static void record_start(int count, char **arguments) {
+    char folder[FOLDER_SIZE * 4];
+    own_folder(folder, (int)sizeof folder);
     cJSON *started = cJSON_CreateObject();
     cJSON_AddNumberToObject(started, "pid", own_id());
+    cJSON_AddStringToObject(started, "folder", folder);
     cJSON *handed = cJSON_AddArrayToObject(started, "arguments");
     for (int index = 1; index < count; index++) {
         cJSON_AddItemToArray(handed, cJSON_CreateString(arguments[index]));

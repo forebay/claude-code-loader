@@ -8,7 +8,8 @@
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 
-static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAGE, &OWN_MODELS_PAGE, &OWN_TAKE_OUT_PAGE};
+static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAGE, &OWN_MODELS_PAGE,
+                                          &OWN_TAKE_OUT_PAGE, &OWN_SESSIONS_PAGE};
 
 /** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
 static const own_page *page_named(const char *name) {
@@ -41,8 +42,7 @@ void pages_set_news(claude_pages *pages, const char *page, const char *text, uin
 }
 
 void pages_set_refusal(claude_pages *pages, page_texts *texts, const char *page, const cJSON *refusal) {
-    const char *text = refusal == NULL ? PAGE_NO_MEMORY : page_text_of_refusal(texts, refusal);
-    pages_set_news(pages, page, text, TERMINAL_ROLE_DANGER_TEXT);
+    pages_set_news(pages, page, page_text_of_refusal(texts, refusal), TERMINAL_ROLE_DANGER_TEXT);
 }
 
 void pages_stand(claude_pages *pages, const char *row) {

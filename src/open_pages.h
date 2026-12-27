@@ -11,11 +11,18 @@ typedef enum pages_outcome {
     PAGES_FAILED
 } pages_outcome;
 
-/** How the pages ended: with `code`, or for Claude Code to be started with `words`, an array of texts, NULL for not at all. */
+/**
+ * How the pages ended: with `code`, or for Claude Code to be started with `words`, an array of texts, NULL for not at all, in
+ * `folder`, NULL for the user's.
+ */
 typedef struct pages_ending {
     int code;
     cJSON *words;
+    char *folder;
 } pages_ending;
+
+/** Frees what ending holds. */
+void pages_ending_free(pages_ending *ending);
 
 /**
  * Shows the pages of program, `page` first, until the user leaves them. Everything of them is closed when it returns, so the
