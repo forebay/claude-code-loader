@@ -127,6 +127,7 @@ add_library(claude_start_objects OBJECT
     src/launch_providers.c
     src/launch_settings.c
     src/open.c
+    src/open_pages.c
     src/run_claude.c
     src/settings_sources.c
     src/users_environment.c)
