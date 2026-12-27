@@ -23,6 +23,7 @@
 /** Each allocation fails in turn up to the first, then one in so many: a change writes files, and thousands take minutes. */
 #define EACH_UP_TO 400
 #define STRIDE 37
+#define USERS_SETTINGS "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"
 #define NO_MEMORY_SAID "status Memory ran out. Close something else, then try again.\n"
 
 /** A page, and a key pressed on one of its rows, NULL for the page to be told alone. */
@@ -77,9 +78,16 @@ static int is_text(const char *one, const char *other) {
     return one != NULL && other != NULL && strcmp(one, other) == 0;
 }
 
+/** What was chosen, and the settings of Claude Code behind it. */
 static char *stored_choices(void) {
     size_t length = 0;
-    return (char *)spisor_read_file_reporting(SETTINGS, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
+    char *choices = (char *)spisor_read_file_reporting(SETTINGS, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
+    char *settings = read_scene_file(USER_FOLDER "/.claude", "settings.json");
+    const char *parts[2] = {choices, settings};
+    char *stored = joined_text(parts, 2);
+    spisor_memory_release(choices);
+    spisor_memory_release(settings);
+    return stored;
 }
 
 /** Tells the page seen once, whatever it answers. */
@@ -127,8 +135,9 @@ static void begin_anew(const subject *asked) {
     book.left[0] = '\0';
     cJSON_Delete(scene_now.started);
     scene_now.started = NULL;
-    if (!is_text(stored, STORED)) {
+    if (!is_text(stored, STORED USERS_SETTINGS)) {
         set_settings(STORED);
+        write_scene_file(USER_FOLDER "/.claude", "settings.json", USERS_SETTINGS);
         pages_read_again(scene_now.pages);
     }
     spisor_memory_release(stored);
@@ -164,13 +173,13 @@ static void report(const subject *asked, allocation_failure_mode mode, uint64_t 
 
 /** Whether came is the page of what is stored now, which says beneath that memory ran out. */
 static int is_said(const outcome *came, const outcome *before, const outcome *whole) {
-    const char *now = is_text(came->stored, STORED) ? before->sheet : whole->sheet;
+    const char *now = is_text(came->stored, STORED USERS_SETTINGS) ? before->sheet : whole->sheet;
     size_t length = strlen(now);
     return strncmp(came->sheet, now, length) == 0 && strcmp(came->sheet + length, NO_MEMORY_SAID) == 0;
 }
 
 static int is_otherwise(const subject *asked, const outcome *came) {
-    return asked->otherwise != NULL && strstr(came->sheet, asked->otherwise) != NULL && is_text(came->stored, STORED);
+    return asked->otherwise != NULL && strstr(came->sheet, asked->otherwise) != NULL && is_text(came->stored, STORED USERS_SETTINGS);
 }
 
 /** 0 once no allocation failed. */
@@ -184,7 +193,7 @@ static int run_failing(const subject *asked, const outcome *before, const outcom
     if (!is_heard && (came.status != SPISOR_OK || (!is_whole && !is_told))) {
         report(asked, mode, attempt, "the page is another one and does not say why");
     }
-    if (!is_text(came.stored, STORED) && !is_text(came.stored, whole->stored)) {
+    if (!is_text(came.stored, STORED USERS_SETTINGS) && !is_text(came.stored, whole->stored)) {
         report(asked, mode, attempt, "what was chosen is neither as before nor as meant");
     }
     spisor_memory_release(came.stored);
@@ -214,6 +223,9 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"details of a server", SERVERS_PAGE, "server/weather", "enter", NULL, 0},
                                        {"auto mode", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 0},
                                        {"a rule", AUTO_MODE_PAGE, "rule/softDeny/0", "enter", NULL, 0},
+                                       {"settings", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0},
+                                       {"the modes", "settings/mode", NULL, NO_KEY, NULL, 0},
+                                       {"unset the model", SETTINGS_PAGE, "model", "d", NULL, 0},
                                        {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0},
                                        {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0},
                                        {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0},
@@ -249,12 +261,16 @@ int main(void) {
     cJSON *declared = declare_defaults();
     offer_everything();
     lay_out_scene(&scene_now, STORED);
+    set_scene_variable(&scene_now, "CLAUDE_CODE_LOADER_TOLD", "by the user");
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", USERS_SETTINGS);
+    write_scene_file(ORCHARD "/.claude", "settings.json", "{\"model\": \"haiku\", \"env\": {\"CLAUDE_CODE_LOADER_TOLD\": \"1\"}}");
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
     add_servers();
     answer_claude("agents.out", THREE_OPEN);
     answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);
+    remove_scene_file(ORCHARD "/.claude", "settings.json");
     clear_scene(&scene_now);
     spisor_value_release(&defaults);
     cJSON_Delete(declared);

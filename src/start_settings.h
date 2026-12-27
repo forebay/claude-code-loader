@@ -9,8 +9,8 @@ typedef enum start_setting { START_MODEL, START_MODE } start_setting;
 
 /**
  * {file, model, mode} of the user's settings: the path of the file, and what a session starts with, each null when it is not
- * set and Claude Code decides. The caller frees it; NULL with *refusal set when the file cannot be read or holds no JSON
- * object, and with it NULL when memory runs out.
+ * set and Claude Code decides. The caller frees it; NULL with *refusal set when the file cannot be read, holds no JSON
+ * object or has something else than text where one of them belongs, and with it NULL when memory runs out.
  */
 cJSON *start_settings(const cJSON *environment, cJSON **refusal);
 

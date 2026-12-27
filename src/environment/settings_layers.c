@@ -169,6 +169,19 @@ static int keep_whole(cJSON *layer, const layer_origin *origin, const cJSON *set
     return 0;
 }
 
+static int is_switched_off(const cJSON *settings, const char *name) {
+    const char *said = json_text(member(settings, CLAUDE_PERMISSIONS_SETTING), name);
+    return said != NULL && strcmp(said, CLAUDE_SWITCHED_OFF) == 0;
+}
+
+/** Adds what settings have a session start with; 0 when memory runs out. */
+static int add_start(cJSON *layer, const cJSON *settings) {
+    return add_optional_text(layer, "startModel", json_text(settings, "model")) &&
+           add_optional_text(layer, "startMode", json_text(member(settings, CLAUDE_PERMISSIONS_SETTING), CLAUDE_MODE_SETTING)) &&
+           cJSON_AddBoolToObject(layer, "isAutoOff", is_switched_off(settings, CLAUDE_NO_AUTO_SETTING)) != NULL &&
+           cJSON_AddBoolToObject(layer, "isBypassOff", is_switched_off(settings, CLAUDE_NO_BYPASS_SETTING)) != NULL;
+}
+
 /** Adds what settings answer for a project's servers, as it stands there; 0 when memory runs out. */
 static int add_server_answers(cJSON *layer, const cJSON *settings) {
     static const char *const NAMES[] = {CLAUDE_ALL_SERVERS_SETTING, CLAUDE_APPROVED_SERVERS_SETTING,
@@ -198,8 +211,7 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
         cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings) &&
         cJSON_AddBoolToObject(layer, "startsClaude", starts_claude_in_hook(settings)) != NULL &&
         add_optional_text(layer, "gatewaySetting", gateway_setting(origin->kind, settings)) && add_model_settings(layer, settings) &&
-        keep_whole(layer, origin, settings) &&
-        add_server_answers(layer, settings)) {
+        keep_whole(layer, origin, settings) && add_server_answers(layer, settings) && add_start(layer, settings)) {
         return layer;
     }
     cJSON_Delete(layer);
@@ -398,6 +410,10 @@ cJSON *take_given_settings(cJSON *layers) {
         }
     }
     return NULL;
+}
+
+int is_users_layer(const cJSON *layer) {
+    return kind_of(layer) == USERS_FILE_LAYER;
 }
 
 int is_shared_layer(const cJSON *layer) {
