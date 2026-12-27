@@ -61,6 +61,8 @@ static const shown_scene SCENES[] = {
     {"settings", SETTINGS_PAGE, CHOSEN, 1, 1, OPUS_AND_PLAN, TODAY, NULL, NULL},
     {OVERRULED, SETTINGS_PAGE, CHOSEN, 0, 1, OPUS_AND_PLAN, TODAY, NULL, NULL},
     {"settings-unreadable", SETTINGS_PAGE, CHOSEN, 1, 1, "{ no json", TODAY, NULL, NULL},
+    {"home-unreadable", HOME_PAGE, CHOSEN, 1, 1, "{ no json", TODAY, NULL, NULL},
+    {"auto-mode-named", AUTO_MODE_PAGE, OPUS_ALONE, 1, 1, "{\"env\": {\"CLAUDE_CODE_AUTO_MODE_MODEL\": \"pear-9\"}}", TODAY, NULL, NULL},
     {"plugins", CLAUDE_PLUGINS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, SOME_PLUGINS},
 };
 
@@ -368,6 +370,18 @@ static void claude_is_offered_where_it_is_missing_or_too_old(int columns) {
     }
 }
 
+static void what_is_not_known_is_shown_as_that(int columns) {
+    static const char *const SHOWN[][2] = {{"home-unreadable", "cannot be read"}, {"auto-mode-named", "pear-9"}};
+    for (size_t index = 0; index < sizeof SHOWN / sizeof *SHOWN; index++) {
+        pseudo_terminal terminal;
+        terminal_start(&terminal, columns, itself, PROGRAM_MODE, SHOWN[index][0]);
+        terminal_wait_for(&terminal, SHOWN[index][1]);
+        keep_screen(&terminal, SHOWN[index][0]);
+        terminal_press(&terminal, ESCAPE);
+        finish_with(&terminal, "starts nothing");
+    }
+}
+
 int main(int count, char **arguments) {
     static const int WIDTHS[] = {80, 50};
     itself = arguments[0];
@@ -382,6 +396,7 @@ int main(int count, char **arguments) {
         auto_mode_is_shown_and_sonnet_given_to_the_login(WIDTHS[index]);
         settings_are_shown_and_chosen(WIDTHS[index]);
         settings_that_do_not_hold_are_shown(WIDTHS[index]);
+        what_is_not_known_is_shown_as_that(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
         claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);

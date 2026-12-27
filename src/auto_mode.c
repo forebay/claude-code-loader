@@ -4,6 +4,7 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "environment/settings_layers.h"
 #include "model_words.h"
 #include "said.h"
 #include "spisor/allocation.h"
@@ -138,4 +139,27 @@ cJSON *auto_mode_check(const cJSON *choices, int has_own_login) {
                    add_optional_text(check, "offer", offer);
     spisor_memory_release(offer);
     return whole_or_nothing(check, is_whole);
+}
+
+/** Whether model is a Sonnet of Claude Code's own, whom whoever answers for Sonnet answers for. */
+static int is_own_sonnet(const char *model) {
+    return strcmp(model, CLAUDE_CHECK_TIER) == 0 ||
+           (strncmp(model, CLAUDE_OWN_MODELS, strlen(CLAUDE_OWN_MODELS)) == 0 && strstr(model, CLAUDE_CHECK_TIER) != NULL);
+}
+
+cJSON *auto_mode_named(const cJSON *environment, const cJSON *layers) {
+    static const char *const VARIABLES[] = {CLAUDE_CHECK_VARIABLE, CLAUDE_CHECK_TIER_VARIABLE};
+    const cJSON *setter = NULL;
+    const char *variable = VARIABLES[0];
+    const char *model = variable_in_force(environment, layers, variable, &setter);
+    if (model == NULL) {
+        variable = VARIABLES[1];
+        model = variable_in_force(environment, layers, variable, &setter);
+    }
+    if (model == NULL || is_own_sonnet(model)) {
+        return cJSON_CreateNull();
+    }
+    cJSON *named = cJSON_CreateObject();
+    return whole_or_nothing(named, named != NULL && cJSON_AddStringToObject(named, "value", model) != NULL &&
+                                       add_setter(named, variable, setter));
 }

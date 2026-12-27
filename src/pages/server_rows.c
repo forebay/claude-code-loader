@@ -148,13 +148,17 @@ terminal_cell servers_said(const claude_pages *pages, page_texts *texts) {
     const cJSON *server;
     const cJSON *servers = member(pages->facts.servers, "servers");
     int count = cJSON_GetArraySize(servers);
-    if (servers == NULL) {
+    int is_part_unread = cJSON_GetArraySize(member(pages->facts.servers, "unreadable")) > 0;
+    if (servers == NULL || (count == 0 && is_part_unread)) {
         return (terminal_cell){"cannot be read", TERMINAL_ROLE_WARNING_TEXT};
     }
     cJSON_ArrayForEach(server, servers) {
         waiting_count += is_in_state(server, "waits-for-approval");
     }
     snprintf(added, sizeof added, count == 0 ? "none added" : "%d added", count);
+    if (is_part_unread) {
+        return (terminal_cell){page_text_joined(texts, added, ", some cannot be read", NULL), TERMINAL_ROLE_WARNING_TEXT};
+    }
     if (waiting_count > 0) {
         snprintf(waiting, sizeof waiting, ", %d to approve", waiting_count);
     }

@@ -21,6 +21,12 @@ const start_choice *start_choice_of(start_setting setting, const char *value);
 /** What Claude Code calls value; value itself, made visible, where this program has no name for it. */
 const char *start_label(page_texts *texts, start_setting setting, const char *value);
 
+/** What sets overruling, of start_overruled or auto_mode_named: the variable, if one does, and where it stands. */
+const char *setter_said(const claude_pages *pages, page_texts *texts, const cJSON *overruling);
+
+/** path as the page tells it. */
+const char *path_said(const claude_pages *pages, page_texts *texts, const char *path);
+
 /** The cell of Home: what the file says, or how much of it does not hold. */
 terminal_cell settings_said(const claude_pages *pages, page_texts *texts);
 

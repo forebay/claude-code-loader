@@ -41,21 +41,11 @@ static void tell_setting(const claude_pages *pages, page_texts *texts, start_set
                                                   {value == NULL ? NULL : UNSET_KEY, "let " CLAUDE_LABEL " decide"}}});
 }
 
-static const char *path_said(const claude_pages *pages, page_texts *texts, const char *path) {
-    return page_text_visible(texts, page_text_taken(texts, shortened_path(pages->place->session->environment, path)));
-}
-
-/** What sets overruling, with the verb it goes with. */
+/** setter_said with the verb it goes with. */
 static const char *overruler_said(const claude_pages *pages, page_texts *texts, const cJSON *overruling, const char *verb,
                                   const char *plural_verb) {
-    const char *file = json_text(overruling, "file");
-    const char *variable = json_text(overruling, "variable");
-    int is_managed = cJSON_IsTrue(member(overruling, "isManaged"));
-    const char *where = file == NULL ? "your environment"
-                        : is_managed ? "your organization's settings"
-                                     : path_said(pages, texts, file);
-    return page_text_joined(texts, variable == NULL ? "" : variable, variable == NULL ? "" : " in ", where, " ",
-                            is_managed && variable == NULL ? plural_verb : verb, NULL);
+    int is_plural = cJSON_IsTrue(member(overruling, "isManaged")) && json_text(overruling, "variable") == NULL;
+    return page_text_joined(texts, setter_said(pages, texts, overruling), " ", is_plural ? plural_verb : verb, NULL);
 }
 
 static void tell_overruling(const claude_pages *pages, page_texts *texts, start_setting setting) {
@@ -119,6 +109,10 @@ static void tell_settings(const claude_pages *pages, page_texts *texts) {
                         page_text_joined(texts, "They stand in ", file, ", for every folder. "
                                          "A project's own settings may say otherwise.", NULL),
                         TERMINAL_ROLE_TEXT_MUTED);
+    if (pages->facts.unread_refusal != NULL) {
+        pages->writer->text(pages->writer->context, page_text_of_refusal(texts, pages->facts.unread_refusal),
+                            TERMINAL_ROLE_DANGER_TEXT);
+    }
     tell_overruling(pages, texts, START_MODEL);
     tell_overruling(pages, texts, START_MODE);
     tell_uncounted_settings(pages, texts);

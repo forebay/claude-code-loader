@@ -179,10 +179,10 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
     const cJSON *entry;
     const cJSON *chain = member(slot, "chain");
     uint32_t role = is_text(slot, "answeredBy", "nobody") ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT;
-    char *answer = model_answer_said(slot, &is_out_of_memory);
+    const char *said = page_text_taken(texts, model_answer_said(slot, &is_out_of_memory));
     page_row row = {.id = model_row_id(texts, slot),
                     .label = page_text_begun_large(texts, json_text(slot, "name")),
-                    .cells = {{"", role}, {page_text_taken(texts, answer), role}},
+                    .cells = {{"", role}, {is_model_row_unknown(&pages->facts, slot) ? MODEL_ROW_UNKNOWN : said, role}},
                     .about = model_row_about(&pages->facts, texts, slot)};
     name_keys(&row, cJSON_GetArrayItem(chain, 0), cJSON_GetArraySize(chain) > 0);
     paint_row(pages->writer, &row);
