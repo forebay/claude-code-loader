@@ -41,7 +41,7 @@ READER(read_auto_mode, CLAUDE_AUTO_MODE_QUESTION)
 static cJSON *read_servers(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
     const claude_session session = {.environment = place->environment, .folder = place->directory};
-    return claude_servers(&session, refusal);
+    return claude_servers(&session, place->binary, refusal);
 }
 
 static cJSON *read_start(const claude_place *place, char *said, cJSON **refusal) {

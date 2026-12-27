@@ -6,10 +6,12 @@
 
 /**
  * The MCP servers the user added for a session as `session` starts it, read from Claude Code's files without starting any:
- * {servers, unreadable, refusal}. `servers` is an array of {id, name, scope, kind, address, state, canSignIn}. `scope` is
- * `local`, `project` or `user`; of one name only the server Claude Code takes is there. `kind` is `stdio`, `http`, `sse` or
- * what else its type says. `state` is `on`, `disabled`, `rejected`, `waits-for-approval` or `not-known`. `canSignIn` is
- * whether `claude mcp login` with its `id` can sign in to it, which it cannot for one that runs on this computer.
+ * {servers, unreadable, refusal}. `servers` is an array of {id, name, scope, kind, address, state, canSignIn,
+ * signInRefusal}. `scope` is `local`, `project` or `user`; of one name only the server Claude Code takes is there. `kind`
+ * is `stdio`, `http`, `sse` or what else its type says. `state` is `on`, `disabled`, `rejected`, `waits-for-approval` or
+ * `not-known`. `canSignIn` is whether server_sign_in has a command for it with the Claude Code at `binary`, which it has
+ * not for one that runs on this computer, nor for one whose name would not reach Claude Code as it stands. Of the latter
+ * `signInRefusal`, null else, says so, a {message, fix}.
  * `unreadable` names each file of servers that is there and cannot be read as JSON.
  *
  * Arguments, variables and headers hold keys, and so does the address of many a server, so none of them is in it:
@@ -30,14 +32,15 @@
  *
  * NULL with *refusal set when Claude Code's folder is not known, and with it NULL when memory runs out.
  */
-cJSON *claude_servers(const claude_session *session, cJSON **refusal);
+cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **refusal);
 
 /**
  * Has Claude Code start and reach each server, for an array of {id, name, state, why}, its plugins' and account's too.
  * `state` is `connected`, `needs-sign-in`, `failed`, `disabled`, `rejected`, `blocked`, `waits-for-approval` or
  * `not-checked`, null for one this loader does not know. `why` says in words what a failed one failed at, null when this
  * loader does not know it. `id` and `name` are as in claude_servers. What Claude Code says of a server holds its keys, so
- * none of its words is handed on.
+ * none of its words is handed on. One that needs a sign-in may be in no file, so whether it can be offered is asked of
+ * server_sign_in.
  */
 extern const claude_question CLAUDE_SERVER_CHECK;
 
