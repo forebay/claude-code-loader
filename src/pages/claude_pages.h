@@ -17,6 +17,7 @@
 #define MODELS_PAGE "models"
 #define SESSIONS_PAGE "sessions"
 #define CLAUDE_PLUGINS_PAGE "plugins"
+#define SERVERS_PAGE "servers"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 
