@@ -45,6 +45,7 @@ add_library(claude_objects OBJECT
     src/environment/warnings.c
     src/environment/window.c
     src/find_claude.c
+    src/fitting_lines.c
     src/folder_names.c
     src/model_answers.c
     src/model_choices.c
