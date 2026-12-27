@@ -10,6 +10,7 @@
 #include "managed_here.h"
 #include "pages/claude_pages.h"
 #include "program/environment.h"
+#include "register.h"
 #include "service_refusal.h"
 #include "session_file.h"
 #include "spisor/allocation.h"
@@ -73,6 +74,11 @@ static int look_for_claude(void *context, char **binary, cJSON **refusal) {
     return claude_find(run->program, binary, refusal);
 }
 
+static int register_loader(void *context, cJSON **refusal) {
+    const pages_run *run = context;
+    return claude_finish_registration(run->program, refusal);
+}
+
 /** Finds the services the pages are made with; 0 with *refusal set. */
 static int find_services(pages_run *run, cJSON **refusal) {
     struct {
@@ -119,6 +125,7 @@ static int prepare(pages_run *run, cJSON **refusal) {
     run->place.session_files = run->session_files;
     run->place.context = run;
     run->place.find = look_for_claude;
+    run->place.registers = register_loader;
     run->place.start = start_after_pages;
     run->pages = claude_pages_make(&run->place);
     return run->pages != NULL;

@@ -1146,6 +1146,73 @@ static void the_loader_as_it_is_built_starts_nothing(void) {
     finish_world(&world);
 }
 
+/** Puts the stand-in where the vendor's command finds its shell on Windows, and its two programs elsewhere. */
+static char *lay_out_vendors_shell(const host_world *world) {
+#if defined(_WIN32)
+    char *system = runtime_joined(world->base.root, "vendor");
+    char *shell = runtime_joined(system, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    write_file(shell, "");
+    copy_file(STAND_IN_CLAUDE_PATH, shell);
+    spisor_memory_release(shell);
+    return system;
+#else
+    char *fetcher = runtime_joined(world->bin, "curl");
+    char *shell = runtime_joined(world->bin, "bash");
+    copy_file(STAND_IN_CLAUDE_PATH, fetcher);
+    copy_file(STAND_IN_CLAUDE_PATH, shell);
+    spisor_memory_release(fetcher);
+    spisor_memory_release(shell);
+    return spisor_memory_duplicate_text("of no use here");
+#endif
+}
+
+static void expect_registered(const host_world *world, int is_registered, const char *label) {
+    cJSON *registration = registration_in(world, CLAUDE_LOADER);
+    char *settings = text_in(world->base.user, ".claude/settings.json");
+    int is_entered = settings != NULL && strstr(settings, "spisor@spisor") != NULL;
+    if ((registration != NULL) != is_registered || is_entered != is_registered ||
+        exists_in(world->base.state, "entries/" CLAUDE_LOADER "/hooks/hooks.json") != is_registered) {
+        fprintf(stderr, "%s: the loader is%s registered and%s entered in Claude Code\n", label, registration == NULL ? " not" : "",
+                is_entered ? "" : " not");
+        check_failures++;
+    }
+    spisor_memory_release(settings);
+    cJSON_Delete(registration);
+}
+
+/** The loader was installed before Claude Code, which its page then has the vendor install. */
+static void claude_code_installed_from_the_page_is_registered(void) {
+    static const char *const BARE[] = {"open", NULL};
+    host_world world;
+    started_loader started;
+    start_claude_world(&world, "from the page");
+    char *claude = runtime_joined(world.bin, "claude" EXECUTABLE_ENDING);
+    char *system = lay_out_vendors_shell(&world);
+    CHECK(remove(claude) == 0);
+    list_loader_program_at(&world.base, LAUNCHING_LOADER_PATH);
+    write_catalog(&world.base);
+    expect_install(&world, NULL, 0, "Claude Code was not found on your PATH", "before Claude Code");
+    cJSON *target = cJSON_CreateString(claude);
+    char *text = cJSON_PrintUnformatted(target);
+    write_in(world.signals, "claude.installs", text);
+    world.terminal_attached = 1;
+    write_in(world.signals, "pages.keys", "no enter\n");
+    launch_with(&world, &started, BARE, "SystemRoot", system, 0);
+    CHECK(!is_there(claude) && !exists_in(world.signals, "installer.json"));
+    expect_registered(&world, 0, "after a no");
+    forget(&started);
+    write_in(world.signals, "pages.keys", "yes enter\n");
+    launch_with(&world, &started, BARE, "SystemRoot", system, 0);
+    CHECK(is_there(claude) && exists_in(world.signals, "installer.json"));
+    expect_registered(&world, 1, "after a yes");
+    forget(&started);
+    cJSON_free(text);
+    cJSON_Delete(target);
+    spisor_memory_release(system);
+    spisor_memory_release(claude);
+    finish_world(&world);
+}
+
 /** An install that was cut short leaves the entry in Claude Code to the next start, which makes it before anything else. */
 static void a_start_finishes_what_an_install_left(void) {
     static const char *const BARE[] = {"open", NULL};
@@ -1168,6 +1235,7 @@ int main(void) {
     user_path_guard guard;
     guard_user_path(&guard);
     the_stand_in_layers_open_for_claude_code();
+    claude_code_installed_from_the_page_is_registered();
     the_loader_as_it_is_built_starts_nothing();
     a_start_finishes_what_an_install_left();
     expect_user_path_unchanged(&guard);

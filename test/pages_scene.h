@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 
+#include "cli/refusal.h"
 #include "library_symbol.h"
 #include "now.h"
 #include "pages/claude_pages.h"
@@ -64,6 +65,9 @@ static struct {
     const runtime_config_plugin *front_door;
     /** Claude Code's path, NULL while it is not there. */
     const char *claude;
+    /** How often the loader was registered in it, and why it cannot be, NULL when it can. */
+    int registered_count;
+    const char *unregistered;
 } stand_in;
 
 /* The ui. */
@@ -326,6 +330,14 @@ static inline int scene_find(void *context, char **binary, cJSON **refusal) {
     return stand_in.claude == NULL || *binary != NULL;
 }
 
+static inline int scene_register(void *context, cJSON **refusal) {
+    (void)context;
+    CHECK(stand_in.claude != NULL);
+    stand_in.registered_count++;
+    *refusal = stand_in.unregistered == NULL ? NULL : cli_refusal(&stand_in.unregistered, 1, "free some of it");
+    return *refusal == NULL;
+}
+
 /** Lays out the scene, whose pages are opened by open_pages, with stored in the settings of the front door. */
 static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     memset(scene, 0, sizeof *scene);
@@ -383,6 +395,7 @@ static inline void make_pages(pages_scene *scene) {
                                         .provider_pages = &providers,
                                         .context = scene,
                                         .find = scene_find,
+                                        .registers = scene_register,
                                         .start = scene_start};
     scene->pages = claude_pages_make(&scene->place);
     CHECK(scene->pages != NULL);

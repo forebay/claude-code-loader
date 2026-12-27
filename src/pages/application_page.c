@@ -88,6 +88,29 @@ static void look_again(claude_pages *pages) {
     page_questions_ask_again(&pages->questions, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN));
 }
 
+/**
+ * Registers the loader in the Claude Code the vendor's command brought, if it did.
+ *
+ * @implNote The command's exit code tells nothing of that (application.h), and a start would register it too, but until then
+ * a `claude` started without cc would not know it.
+ */
+static void register_loader(claude_pages *pages, page_texts *texts) {
+    const claude_pages_place *place = pages->place;
+    char *binary = NULL;
+    cJSON *refusal = NULL;
+    int is_there = place->find(place->context, &binary, &refusal) && binary != NULL;
+    cJSON_Delete(refusal);
+    refusal = NULL;
+    if (is_there && !place->registers(place->context, &refusal)) {
+        pages_set_news(pages, HOME_PAGE,
+                       page_text_joined(texts, CLAUDE_LABEL " is there, but cc is not entered in it yet: ",
+                                        page_text_of_refusal(texts, refusal), " The next start tries it again.", NULL),
+                       TERMINAL_ROLE_DANGER_TEXT);
+    }
+    cJSON_Delete(refusal);
+    spisor_memory_release(binary);
+}
+
 /** @implNote What the vendor's command says last may be what the user has to do about their PATH, so it stands for a key. */
 static void run_command(claude_pages *pages, page_texts *texts) {
     const cJSON *command = member(pages->questions.application, "command");
@@ -99,6 +122,7 @@ static void run_command(claude_pages *pages, page_texts *texts) {
     }
     pages->has_run_command = run_application_command(command, json_text(command, "text"), environment, &exit_code, &refusal);
     if (pages->has_run_command) {
+        register_loader(pages, texts);
         pages_await_key(pages);
     } else {
         pages_set_refusal(pages, texts, APPLICATION_PAGE, refusal);
