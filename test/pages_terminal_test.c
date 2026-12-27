@@ -28,15 +28,21 @@ typedef struct shown_scene {
     int has_login;
     int has_providers;
     const char *settings;
+    /** What `claude --version` says, NULL where there is no Claude Code. */
+    const char *version;
 } shown_scene;
+
+#define TODAY "2.1.358 (Claude Code)\n"
 
 #define CHOSEN MAP("\"opus\": [" ONE ", " LOGIN "], \"sonnet\": [" LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]")
 
 static const shown_scene SCENES[] = {
-    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"},
-    {"home-new", HOME_PAGE, NULL, 0, 0, "{}"},
-    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}"},
-    {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}"},
+    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}", TODAY},
+    {"home-new", HOME_PAGE, NULL, 0, 0, "{}", TODAY},
+    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY},
+    {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}", TODAY},
+    {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL},
+    {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n"},
 };
 
 static const char *itself;
@@ -68,6 +74,9 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
         sign_in(scene);
         record_session(20);
     }
+    stand_in.claude = shown->version == NULL ? NULL : FAKE_CLAUDE_PATH;
+    answer_claude("version.out", shown->version == NULL ? "" : shown->version);
+    answer_claude("auth-status.out", shown->has_login ? SIGNED_IN : SIGNED_OUT);
     write_scene_file(USER_FOLDER "/.claude", "settings.json", shown->settings);
     make_pages(scene);
     scene->place.start = leave_to_start;
@@ -124,7 +133,7 @@ static void finish_with(pseudo_terminal *terminal, const char *said) {
 static void home_leads_to_the_models_and_back_and_starts(int columns) {
     pseudo_terminal terminal;
     terminal_start(&terminal, columns, itself, PROGRAM_MODE, "home");
-    terminal_wait_for(&terminal, "spisor plugins");
+    terminal_wait_for(&terminal, "Jan 14");
     CHECK(terminal_shows(&terminal, "Start") && terminal_shows(&terminal, "Continue") && terminal_shows(&terminal, "Stone One"));
     keep_screen(&terminal, "home");
     terminal_press(&terminal, "m");
@@ -154,12 +163,30 @@ static void a_first_start_and_a_refused_one_are_told(int columns) {
     static const struct {
         const char *name;
         const char *said;
-    } CASES[] = {{"home-new", "Add a provider"}, {"home-refused", "not possible with"}};
+    } CASES[] = {{"home-new", "Sign in to Claude"}, {"home-refused", "not possible with"}};
     for (size_t index = 0; index < 2; index++) {
         pseudo_terminal terminal;
         terminal_start(&terminal, columns, itself, PROGRAM_MODE, CASES[index].name);
         terminal_wait_for(&terminal, CASES[index].said);
         keep_screen(&terminal, CASES[index].name);
+        terminal_press(&terminal, ESCAPE);
+        finish_with(&terminal, "starts nothing");
+    }
+}
+
+static void claude_is_offered_where_it_is_missing_or_too_old(int columns) {
+    static const char *const NAMES[] = {"missing", "too-old"};
+    static const char *const TITLES[] = {"Install Claude Code?", "Update Claude Code?"};
+    for (size_t index = 0; index < 2; index++) {
+        char home[64];
+        pseudo_terminal terminal;
+        terminal_start(&terminal, columns, itself, PROGRAM_MODE, NAMES[index]);
+        terminal_wait_for(&terminal, TITLES[index]);
+        keep_screen(&terminal, NAMES[index]);
+        terminal_press(&terminal, ENTER);
+        terminal_wait_for(&terminal, "Continue");
+        snprintf(home, sizeof home, "home-%s", NAMES[index]);
+        keep_screen(&terminal, home);
         terminal_press(&terminal, ESCAPE);
         finish_with(&terminal, "starts nothing");
     }
@@ -175,6 +202,7 @@ int main(int count, char **arguments) {
         home_leads_to_the_models_and_back_and_starts(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
+        claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);
     }
     return check_summary("pages_terminal_test");
 }

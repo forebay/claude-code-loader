@@ -10,6 +10,10 @@
 
 #include "model_scene.h"
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 #include "library_symbol.h"
 #include "now.h"
 #include "pages/claude_pages.h"
@@ -20,6 +24,7 @@
 #define USER_FOLDER WHOLE_SCENE "/user"
 #define ORCHARD USER_FOLDER "/orchard"
 #define RECORD WHOLE_SCENE "/record"
+#define CLAUDE_ANSWERS WHOLE_SCENE "/claude"
 #define MOST_OFFERED 4
 #define MOST_PLUGINS 8
 
@@ -55,6 +60,8 @@ static struct {
     const forebay_pages_chooser *chooser;
     const terminal_writer *writer;
     const runtime_config_plugin *front_door;
+    /** Claude Code's path, NULL while it is not there. */
+    const char *claude;
 } stand_in;
 
 /* The ui. */
@@ -175,6 +182,28 @@ static inline void remove_scene_file(const char *folder, const char *name) {
     (void)remove(path);
 }
 
+/** The text of a file, freed; NULL when it is not there. */
+static inline char *read_scene_file(const char *folder, const char *name) {
+    char path[2048];
+    size_t length = 0;
+    spisor_read_outcome outcome;
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    return (char *)spisor_read_file_reporting(path, &length, &outcome);
+}
+
+/** Puts the stand-in for Claude Code into folder under another name. */
+static inline void place_program(const char *folder, const char *name) {
+    char path[2048];
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    CHECK(spisor_make_directories(folder) == SPISOR_OK);
+#if defined(_WIN32)
+    CHECK(CopyFileA(FAKE_CLAUDE_PATH, path, FALSE));
+#else
+    (void)remove(path);
+    CHECK(symlink(FAKE_CLAUDE_PATH, path) == 0);
+#endif
+}
+
 /** Two providers: Plum with Stone One and Stone Two, and Quince with Pome. */
 static inline void offer_everything(void) {
     memset(&stand_in, 0, sizeof stand_in);
@@ -183,6 +212,32 @@ static inline void offer_everything(void) {
     stand_in.providers[1] = (offered_provider){"Quince", {{"quince:pome", "Pome", "pome"}}};
     stand_in.provider_count = 2;
     stand_in.plugin_count = 3;
+    stand_in.claude = FAKE_CLAUDE_PATH;
+}
+
+/* What the stand-in for Claude Code answers (fake_claude.c). */
+
+static inline void answer_claude(const char *name, const char *text) {
+    write_scene_file(CLAUDE_ANSWERS, name, text);
+}
+
+#define SIGNED_IN "{\"loggedIn\": true, \"authMethod\": \"claude.ai\", \"loginExpiresAt\": \"2027-01-14T10:00:00.000Z\"}"
+#define SIGNED_OUT "{\"loggedIn\": false, \"authMethod\": \"none\", \"loginExpiresAt\": null}"
+
+/** A Claude Code of today that is signed in, and was asked nothing yet. */
+static inline void answer_as_claude(void) {
+    static const char *const ENDINGS[] = {".hang", ".go", ".code", ".err"};
+    static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update"};
+    for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
+        for (size_t ending = 0; ending < sizeof ENDINGS / sizeof *ENDINGS; ending++) {
+            char file[64];
+            snprintf(file, sizeof file, "%s%s", NAMES[name], ENDINGS[ending]);
+            remove_scene_file(CLAUDE_ANSWERS, file);
+        }
+    }
+    remove_scene_file(CLAUDE_ANSWERS, "calls");
+    answer_claude("version.out", "2.1.358 (Claude Code)\n");
+    answer_claude("auth-status.out", SIGNED_IN);
 }
 
 #define ONE "{\"provider\": \"Plum\", \"model\": \"one\", \"name\": \"Stone One\"}"
@@ -200,6 +255,13 @@ static inline void scene_start(void *context, const cJSON *words) {
     scene->started = cJSON_Duplicate(words, 1);
 }
 
+static inline int scene_find(void *context, char **binary, cJSON **refusal) {
+    (void)context;
+    *refusal = NULL;
+    *binary = stand_in.claude == NULL ? NULL : spisor_memory_duplicate_text(stand_in.claude);
+    return stand_in.claude == NULL || *binary != NULL;
+}
+
 /** Lays out the scene, whose pages are opened by open_pages, with stored in the settings of the front door. */
 static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     memset(scene, 0, sizeof *scene);
@@ -208,6 +270,8 @@ static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     scene->environment = cJSON_CreateObject();
     set_scene_variable(scene, "HOME", USER_FOLDER);
     set_scene_variable(scene, "USERPROFILE", USER_FOLDER);
+    answer_as_claude();
+    set_scene_variable(scene, "FAKE_CLAUDE_FOLDER", CLAUDE_ANSWERS);
     set_scene_variable(scene, "SPISOR_HOME", PORTABLE);
     set_scene_variable(scene, "SPISOR_STATE", WHOLE_SCENE "/state");
     set_scene_variable(scene, "SPISOR_CACHE", WHOLE_SCENE "/cache");
@@ -251,6 +315,7 @@ static inline void make_pages(pages_scene *scene) {
                                         .plugin_pages = table_of_library(RUNTIME_PATH, "runtime_pages_definition_of"),
                                         .provider_pages = &providers,
                                         .context = scene,
+                                        .find = scene_find,
                                         .start = scene_start};
     scene->pages = claude_pages_make(&scene->place);
     CHECK(scene->pages != NULL);

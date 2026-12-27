@@ -18,6 +18,11 @@
 typedef struct opened_book {
     pages_scene scene;
     page_book book;
+    int hand_over_count;
+    int await_count;
+    int is_hand_over_refused;
+    /** What becomes otherwise while the terminal is another program's, NULL for nothing. */
+    void (*meanwhile)(void);
     char stand[128];
     char keys[256];
 } opened_book;
@@ -36,6 +41,30 @@ static spisor_status keep_key(void *context, const char *key, const char *label)
     return SPISOR_OK;
 }
 
+static spisor_status begin_page(void *context, const char *title, const char *beside) {
+    opened.keys[0] = '\0';
+    return book_title(context, title, beside);
+}
+
+static spisor_status hand_over(void *context) {
+    (void)context;
+    if (opened.is_hand_over_refused) {
+        return SPISOR_REFUSED;
+    }
+    opened.hand_over_count++;
+    if (opened.meanwhile != NULL) {
+        opened.meanwhile();
+    }
+    return SPISOR_OK;
+}
+
+static spisor_status await_key(void *context, const char *words) {
+    (void)context, (void)words;
+    CHECK(opened.hand_over_count > 0);
+    opened.await_count++;
+    return SPISOR_OK;
+}
+
 /** Opens the pages of the scene laid out at page. */
 static void open_at(const char *page) {
     cJSON *refusal = NULL;
@@ -43,7 +72,12 @@ static void open_at(const char *page) {
     opened.keys[0] = '\0';
     book_start(&opened.book);
     opened.book.writer.stand = keep_stand;
+    opened.book.writer.title = begin_page;
     opened.book.writer.key = keep_key;
+    opened.book.writer.hand_over = hand_over;
+    opened.book.writer.await_key = await_key;
+    opened.hand_over_count = 0;
+    opened.await_count = 0;
     make_pages(&opened.scene);
     opened.book.program = claude_pages_program(opened.scene.pages);
     CHECK(claude_pages_open(opened.scene.pages, &opened.book.writer, &refusal));
@@ -53,8 +87,22 @@ static void open_at(const char *page) {
 }
 
 static void end_book(void) {
+    opened.meanwhile = NULL;
+    opened.is_hand_over_refused = 0;
     book_end(&opened.book);
     clear_scene(&opened.scene);
+}
+
+/** Waits until Claude Code has said what the home page asks. */
+static void wait_for_claude(void) {
+    while (strstr(opened.book.sheet, "Claude Code: asking") != NULL || strstr(opened.book.sheet, "Claude login: asking") != NULL) {
+        book_wait(&opened.book);
+    }
+}
+
+static void open_home(void) {
+    open_at(HOME_PAGE);
+    wait_for_claude();
 }
 
 static void lay_out(const char *stored) {
@@ -86,10 +134,10 @@ static void home_tells_what_the_files_know(void) {
     sign_in(&opened.scene);
     record_session(20);
     write_scene_file(USER_FOLDER "/.claude", "settings.json", "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}");
-    open_at(HOME_PAGE);
+    open_home();
     check_text(opened.book.sheet,
-               "title  | Claude Code\n"
-               "text ~/orchard on main. Claude login: there.\n"
+               "title  | Claude Code 2.1.358\n"
+               "text ~/orchard on main. Claude login: there, until Jan 14 at the latest.\n"
                "row Start | with Opus, in plan mode\n"
                "row Continue | Fix the gate, in this folder, 20 minutes ago\n"
                "heading \n"
@@ -104,14 +152,14 @@ static void home_tells_what_the_files_know(void) {
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmior", "the keys of the page");
+    check_text(opened.keys, "cmiogr", "the keys of the page");
     end_book();
 }
 
 static void with_nothing_chosen_the_login_answers_each(void) {
     lay_out(NULL);
     sign_in(&opened.scene);
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row Start | a new session in this folder\n");
     book_expect(&opened.book, "row Continue | the last session of this folder, if there is one\n");
     book_expect(&opened.book, "row Opus | Claude login |  | Nothing is chosen, so your Claude login answers each of them.\n");
@@ -123,8 +171,10 @@ static void with_nothing_chosen_the_login_answers_each(void) {
 static void where_nobody_answers_a_provider_is_offered_first(void) {
     lay_out(NULL);
     stand_in.provider_count = 0;
-    open_at(HOME_PAGE);
-    book_expect(&opened.book, "Claude login: none.\nrow Add a provider | nobody answers Claude Code yet");
+    answer_claude("auth-status.out", SIGNED_OUT);
+    open_home();
+    book_expect(&opened.book, "Claude login: none.\nrow Sign in to Claude | nobody answers yet | With a Claude login "
+                              "nothing has to be chosen.\nrow Add a provider\n");
     book_expect(&opened.book, "row Start |");
     book_expect(&opened.book, "row Opus | nobody |");
     book_expect(&opened.book, "row Providers | none yet\n");
@@ -132,7 +182,7 @@ static void where_nobody_answers_a_provider_is_offered_first(void) {
     book_expect(&opened.book, "title forebay/add\n");
     end_book();
     lay_out(NULL);
-    open_at(HOME_PAGE);
+    open_home();
     book_choose(&opened.book, "choose");
     book_expect(&opened.book, "title Models\nrow Opus |  | nobody answers | Nothing is chosen, so nobody answers. Choose a model, or sign in");
     end_book();
@@ -141,7 +191,7 @@ static void where_nobody_answers_a_provider_is_offered_first(void) {
 static void start_and_continue_end_the_pages_with_their_words(void) {
     lay_out(NULL);
     sign_in(&opened.scene);
-    open_at(HOME_PAGE);
+    open_home();
     expect_started("nothing", "before a key");
     book_choose(&opened.book, "start");
     expect_started("[]", "Start");
@@ -156,12 +206,12 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     lay_out(NULL);
     sign_in(&opened.scene);
     write_scene_file(USER_FOLDER "/.claude", "settings.json", "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}");
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row Start | not possible with your settings | ");
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "mior", "no key continues");
+    check_text(opened.keys, "miogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -176,7 +226,7 @@ static void in_a_folder_that_is_gone_the_pages_stand(void) {
     lay_out(NULL);
     opened.scene.session.folder = NULL;
     opened.scene.start_refusal = cli_refusal(&GONE_FOLDER, 1, "go into another folder and start again");
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "text a folder that is gone. Claude login: ");
     book_expect(&opened.book, "not possible here | The folder you are in is gone or may not be read. Go into another folder");
     book_choose(&opened.book, "continue");
@@ -187,13 +237,13 @@ static void in_a_folder_that_is_gone_the_pages_stand(void) {
 static void what_cannot_be_read_does_not_end_the_pages(void) {
     lay_out(UNREADABLE);
     write_scene_file(USER_FOLDER "/.claude", "settings.json", "{ no json");
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row Models | cannot be read | ");
     book_expect(&opened.book, "row Start | not possible with your settings | ");
     end_book();
     lay_out(NULL);
     stand_in.plugins_refusal = "the settings of the plugins are no JSON";
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row spisor plugins | cannot be read | The settings of the plugins are no JSON. Mend the file.\n");
     book_expect(&opened.book, "row Models | cannot be read | The settings of the plugins are no JSON.");
     end_book();
@@ -202,7 +252,7 @@ static void what_cannot_be_read_does_not_end_the_pages(void) {
 static void providers_that_are_asked_yet_are_told_as_such(void) {
     lay_out(MAP("\"opus\": [" ONE "]"));
     stand_in.is_read = 0;
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row Providers | asking\n");
     book_expect_not(&opened.book, "not there any more");
     stand_in.is_read = 1;
@@ -220,7 +270,7 @@ static void providers_that_are_asked_yet_are_told_as_such(void) {
 
 static void a_row_leads_to_its_page_and_back(void) {
     lay_out(MAP("\"opus\": [" ONE "]"));
-    open_at(HOME_PAGE);
+    open_home();
     book_choose(&opened.book, "slot/haiku");
     book_expect(&opened.book, "title Models\n");
     check_text(opened.stand, "slot/haiku", "where the cursor stands");
@@ -233,6 +283,218 @@ static void a_row_leads_to_its_page_and_back(void) {
     book_press(&opened.book, "start", "o");
     book_expect(&opened.book, "title ");
     book_expect_not(&opened.book, "row Start");
+    end_book();
+}
+
+/* Claude Code itself: its version, its login, and the way to get it. */
+
+#define VENDORS_FOLDER WHOLE_SCENE "/vendor"
+#if defined(_WIN32)
+#define INSTALL_COMMAND "irm https://claude.ai/install.ps1 | iex"
+#define INSTALL_CALL "-Command " INSTALL_COMMAND "\n"
+#else
+#define INSTALL_COMMAND "curl -fsSL https://claude.ai/install.sh | bash"
+#define INSTALL_CALL "-fsSL https://claude.ai/install.sh\n"
+#endif
+
+static void expect_calls(const char *expected, int is_there) {
+    char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
+    if ((calls != NULL && strstr(calls, expected) != NULL) != is_there) {
+        fprintf(stderr, "`%s` was %scalled: %s\n", expected, is_there ? "not " : "", calls == NULL ? "nothing" : calls);
+        check_failures++;
+    }
+    spisor_memory_release(calls);
+}
+
+static void sign_in_meanwhile(void) {
+    expect_calls("auth login", 0);
+    answer_claude("auth-status.out", SIGNED_IN);
+    sign_in(&opened.scene);
+}
+
+static void signing_in_hands_the_terminal_over_and_asks_anew(void) {
+    lay_out(NULL);
+    answer_claude("auth-status.out", SIGNED_OUT);
+    opened.meanwhile = sign_in_meanwhile;
+    open_home();
+    book_expect(&opened.book, "Claude login: none.");
+    book_choose(&opened.book, "sign-in");
+    check_text(opened.stand, "start", "where the cursor stands");
+    while (strstr(opened.book.sheet, "none, asked again") != NULL || strstr(opened.book.sheet, ": asking") != NULL) {
+        book_wait(&opened.book);
+    }
+    expect_calls("auth login", 1);
+    CHECK(opened.hand_over_count == 1 && opened.await_count == 0);
+    book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest.\nrow Start |");
+    book_expect(&opened.book, "row Opus | Claude login |");
+    end_book();
+}
+
+static void a_sign_in_that_fails_leaves_its_words_and_is_said(void) {
+    lay_out(NULL);
+    answer_claude("auth-status.out", SIGNED_OUT);
+    answer_claude("auth-login.code", "1");
+    open_home();
+    book_press(&opened.book, "start", "g");
+    CHECK(opened.hand_over_count == 1 && opened.await_count == 1);
+    book_expect(&opened.book, "status The sign-in ended before it was done.");
+    end_book();
+}
+
+static void where_the_terminal_is_not_handed_over_nothing_is_started(void) {
+    lay_out(NULL);
+    answer_claude("auth-status.out", SIGNED_OUT);
+    opened.is_hand_over_refused = 1;
+    open_home();
+    book_choose(&opened.book, "sign-in");
+    book_expect(&opened.book, "status The terminal could not be handed over, so nothing was started.");
+    expect_calls("auth login", 0);
+    end_book();
+}
+
+static void a_login_without_an_end_is_told_without_one(void) {
+    lay_out(NULL);
+    answer_claude("auth-status.out", "{\"loggedIn\": true, \"authMethod\": \"oauth_token\", \"loginExpiresAt\": null}");
+    open_home();
+    book_expect(&opened.book, "Claude login: there.\n");
+    end_book();
+}
+
+static void a_claude_that_hangs_leaves_the_page_usable(void) {
+    lay_out(NULL);
+    answer_claude("version.hang", "");
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "title  | Claude Code: asking\ntext ~/orchard on main. Claude login: asking.\n");
+    book_choose(&opened.book, "sign-in");
+    book_expect(&opened.book, "status How to sign in is known once Claude Code has answered. Press r to ask it again.");
+    CHECK(opened.hand_over_count == 0);
+    book_choose(&opened.book, "start");
+    expect_started("[]", "a start while it is asked");
+    int64_t before = now_milliseconds();
+    end_book();
+    CHECK(now_milliseconds() - before < 20000);
+}
+
+static void a_question_that_fails_is_said_and_asked_again(void) {
+    lay_out(NULL);
+    answer_claude("auth-status.code", "1");
+    answer_claude("auth-status.err", "the disk is full\n");
+    answer_claude("auth-status.out", "");
+    open_home();
+    book_expect(&opened.book, "Claude login: no answer, r asks again.\n");
+    book_expect(&opened.book, "the disk is full");
+    book_expect(&opened.book, "You can start Claude Code anyway.");
+    remove_scene_file(CLAUDE_ANSWERS, "auth-status.code");
+    remove_scene_file(CLAUDE_ANSWERS, "auth-status.err");
+    answer_claude("auth-status.out", SIGNED_IN);
+    book_press(&opened.book, "start", "r");
+    wait_for_claude();
+    while (strstr(opened.book.sheet, "no answer") != NULL) {
+        book_wait(&opened.book);
+    }
+    book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest.\n");
+    book_expect_not(&opened.book, "status ");
+    end_book();
+}
+
+static void a_missing_claude_is_offered_once_and_noticed_when_it_comes(void) {
+    lay_out(NULL);
+    stand_in.claude = NULL;
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "title Install Claude Code?\ntext Claude Code is not on this computer. Its vendor installs it with:\n");
+    book_expect(&opened.book, "text It was looked for on your PATH and at ");
+    book_expect(&opened.book, "text " INSTALL_COMMAND "\n");
+    book_choose(&opened.book, "no");
+    book_expect(&opened.book, "title  | Claude Code is not there\n");
+    book_expect(&opened.book, "row Install Claude Code | it is not on this computer | ");
+    book_expect(&opened.book, "row Start | not possible here | Claude Code was not found on your PATH. ");
+    book_choose(&opened.book, "application");
+    book_expect(&opened.book, "title Install Claude Code?\n");
+    book_escape(&opened.book);
+    stand_in.claude = FAKE_CLAUDE_PATH;
+    book_press(&opened.book, "start", "r");
+    wait_for_claude();
+    book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
+    book_expect(&opened.book, "row Start | a new session in this folder\n");
+    book_expect_not(&opened.book, "Install Claude Code");
+    CHECK(opened.hand_over_count == 0);
+    end_book();
+}
+
+/** Has the vendor's command find stand-ins alone, and never the vendor. */
+static void lay_out_vendors_command(void) {
+#if defined(_WIN32)
+    place_program(VENDORS_FOLDER "/System32/WindowsPowerShell/v1.0", "powershell.exe");
+    set_scene_variable(&opened.scene, "SystemRoot", VENDORS_FOLDER);
+#else
+    place_program(VENDORS_FOLDER, "curl");
+    place_program(VENDORS_FOLDER, "bash");
+#endif
+    set_scene_variable(&opened.scene, "PATH", VENDORS_FOLDER);
+}
+
+static void install_meanwhile(void) {
+    expect_calls(INSTALL_CALL, 0);
+    stand_in.claude = FAKE_CLAUDE_PATH;
+}
+
+static void claude_is_installed_after_a_yes_alone(void) {
+    lay_out(NULL);
+    lay_out_vendors_command();
+    stand_in.claude = NULL;
+    open_at(HOME_PAGE);
+    expect_calls(INSTALL_CALL, 0);
+    book_choose(&opened.book, "yes");
+    expect_calls(INSTALL_CALL, 1);
+    CHECK(opened.hand_over_count == 1 && opened.await_count == 1);
+    check_text(opened.stand, "no", "where the cursor stands");
+    book_expect(&opened.book, "text The command ended, and Claude Code is still not on this computer.");
+    remove_scene_file(CLAUDE_ANSWERS, "calls");
+    opened.meanwhile = install_meanwhile;
+    book_choose(&opened.book, "yes");
+    wait_for_claude();
+    book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
+    end_book();
+}
+
+static void a_command_that_cannot_be_started_is_said(void) {
+#if defined(_WIN32)
+    lay_out(NULL);
+    set_scene_variable(&opened.scene, "SystemRoot", WHOLE_SCENE "/nowhere");
+    stand_in.claude = NULL;
+    open_at(HOME_PAGE);
+    book_choose(&opened.book, "yes");
+    book_expect(&opened.book, "title Install Claude Code?\ntext Claude Code is not on this computer.");
+    book_expect(&opened.book, "status ");
+    CHECK(opened.book.status_role == TERMINAL_ROLE_DANGER_TEXT && opened.await_count == 0);
+    end_book();
+#endif
+}
+
+static void update_meanwhile(void) {
+    expect_calls("update\n", 0);
+    answer_claude("version.out", "2.1.358 (Claude Code)\n");
+}
+
+static void a_claude_that_is_too_old_is_updated_after_a_yes(void) {
+    lay_out(NULL);
+    answer_claude("version.out", "2.1.310 (Claude Code)\n");
+    open_at(HOME_PAGE);
+    while (strstr(opened.book.sheet, "Claude Code: asking") != NULL) {
+        book_wait(&opened.book);
+    }
+    book_expect(&opened.book, "title Update Claude Code?\ntext Claude Code is 2.1.310. cc needs 2.1.325 or later. Its vendor updates it with:\n"
+                              "text claude update\n");
+    book_choose(&opened.book, "no");
+    book_expect(&opened.book, "row Update Claude Code | 2.1.310 is too old | cc needs 2.1.325 or later. ");
+    expect_calls("auth status", 0);
+    book_choose(&opened.book, "application");
+    opened.meanwhile = update_meanwhile;
+    book_choose(&opened.book, "yes");
+    expect_calls("update\n", 1);
+    wait_for_claude();
+    book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
+    book_expect_not(&opened.book, "Update Claude Code");
     end_book();
 }
 
@@ -326,10 +588,10 @@ static void a_choice_that_cannot_be_read_is_said_and_read_again(void) {
 /** The chosen models are lost with the file, so none is said not to have been chosen. */
 static void a_choice_that_is_in_doubt_is_not_said_to_be_none(void) {
     lay_out("{ broken");
-    open_at(HOME_PAGE);
+    open_home();
     book_expect(&opened.book, "row Opus | nobody | what you chose cannot be read | ");
     book_expect_not(&opened.book, "Nothing is chosen");
-    book_expect_not(&opened.book, "nobody answers Claude Code yet");
+    book_expect_not(&opened.book, "nobody answers yet");
     book_choose(&opened.book, "slot/opus");
     book_expect_not(&opened.book, "Nothing is chosen");
     book_press(&opened.book, "slot/opus", "l");
@@ -349,6 +611,16 @@ int main(void) {
     what_cannot_be_read_does_not_end_the_pages();
     providers_that_are_asked_yet_are_told_as_such();
     a_row_leads_to_its_page_and_back();
+    signing_in_hands_the_terminal_over_and_asks_anew();
+    a_sign_in_that_fails_leaves_its_words_and_is_said();
+    where_the_terminal_is_not_handed_over_nothing_is_started();
+    a_login_without_an_end_is_told_without_one();
+    a_claude_that_hangs_leaves_the_page_usable();
+    a_question_that_fails_is_said_and_asked_again();
+    a_missing_claude_is_offered_once_and_noticed_when_it_comes();
+    claude_is_installed_after_a_yes_alone();
+    a_command_that_cannot_be_started_is_said();
+    a_claude_that_is_too_old_is_updated_after_a_yes();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

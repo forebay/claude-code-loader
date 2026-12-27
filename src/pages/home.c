@@ -7,6 +7,7 @@
 #include "model_words.h"
 #include "now.h"
 #include "pages/ago.h"
+#include "pages/claude_state.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
 #include "start_settings.h"
@@ -24,7 +25,9 @@
 #define PROVIDERS_KEY "i"
 #define PLUGINS_KEY "o"
 #define AGAIN_KEY "r"
-#define ASKING "asking"
+#define APPLICATION_ROW "application"
+#define SIGN_IN_ROW "sign-in"
+#define SIGN_IN_KEY "g"
 
 static const char *label_of(const start_choice *choices, size_t count, const char *value) {
     for (size_t index = 0; index < count; index++) {
@@ -76,18 +79,35 @@ static int is_unanswered(const page_facts *facts) {
 }
 
 static void tell_place(const claude_pages *pages, page_texts *texts) {
-    const page_facts *facts = &pages->facts;
-    const char *login = facts->has_own_login ? ". Claude login: there." : ". Claude login: none.";
-    pages->writer->text(pages->writer->context, page_text_joined(texts, facts->folder, login, NULL), TERMINAL_ROLE_TEXT_MUTED);
+    pages->writer->text(pages->writer->context,
+                        page_text_joined(texts, pages->facts.folder, ". Claude login: ", claude_login_said(pages, texts), ".", NULL),
+                        TERMINAL_ROLE_TEXT_MUTED);
+}
+
+/** The way to a Claude Code that can be used, where the vendor's own command is one. */
+static void tell_application(const claude_pages *pages, page_texts *texts) {
+    const cJSON *application = pages->questions.application;
+    int is_missing = pages->facts.binary == NULL;
+    if (!is_application_offered(pages)) {
+        return;
+    }
+    const char *too_old = is_missing ? "" : page_text_joined(texts, json_text(application, "version"), " is too old", NULL);
+    const char *needed = is_missing ? "" : page_text_joined(texts, "cc needs ", json_text(application, "lowest"), " or later. ", NULL);
+    paint_row(pages->writer, &(page_row){.id = APPLICATION_ROW,
+                                         .label = is_missing ? "Install " CLAUDE_LABEL : "Update " CLAUDE_LABEL,
+                                         .cells = {{is_missing ? "it is not on this computer" : too_old, TERMINAL_ROLE_WARNING_TEXT}},
+                                         .about = page_text_joined(texts, needed, "You are shown the command of its vendor first.", NULL),
+                                         .keys = {{PAGE_ENTER, "open"}}});
 }
 
 /** A row that starts Claude Code, or tells why that is refused. */
 static void tell_start(const claude_pages *pages, page_texts *texts, const char *id, const char *label, const char *said,
                        const char *enter) {
     const cJSON *refusal = pages->facts.start_refusal;
+    int is_of_settings = pages->place->start_refusal == NULL && pages->facts.binary != NULL;
     page_row row = {.id = id, .label = label, .cells = {{said, TERMINAL_ROLE_TEXT}}, .keys = {{PAGE_ENTER, enter}}};
     if (refusal != NULL) {
-        row.cells[0] = (terminal_cell){pages->place->start_refusal == NULL ? "not possible with your settings" : "not possible here",
+        row.cells[0] = (terminal_cell){is_of_settings ? "not possible with your settings" : "not possible here",
                                        TERMINAL_ROLE_WARNING_TEXT};
         row.about = page_text_of_refusal(texts, refusal);
         row.keys[0].label = "look again";
@@ -95,14 +115,21 @@ static void tell_start(const claude_pages *pages, page_texts *texts, const char 
     paint_row(pages->writer, &row);
 }
 
-/** The way to somebody who answers, where nobody does: a provider, or a model of those there are. */
-static void tell_first_step(const claude_pages *pages) {
+/** The ways to somebody who answers, where nobody does: the login, and a provider or a model of those there are. */
+static void tell_first_steps(const claude_pages *pages) {
     int has_providers = pages->facts.provider_count > 0;
+    int can_sign_in = is_claude_signed_out(pages);
     page_row row = {.id = has_providers ? CHOOSE_ROW : ADD_ROW,
                     .label = has_providers ? "Choose a model" : "Add a provider",
-                    .cells = {{"nobody answers " CLAUDE_LABEL " yet", TERMINAL_ROLE_WARNING_TEXT}},
-                    .about = "With a Claude login nothing has to be chosen: start " CLAUDE_LABEL " and sign in there.",
+                    .cells = {{can_sign_in ? NULL : "nobody answers yet", TERMINAL_ROLE_WARNING_TEXT}},
                     .keys = {{PAGE_ENTER, has_providers ? "choose" : "add"}}};
+    if (can_sign_in) {
+        paint_row(pages->writer, &(page_row){.id = SIGN_IN_ROW,
+                                             .label = "Sign in to Claude",
+                                             .cells = {{"nobody answers yet", TERMINAL_ROLE_WARNING_TEXT}},
+                                             .about = "With a Claude login nothing has to be chosen.",
+                                             .keys = {{PAGE_ENTER, "sign in"}}});
+    }
     paint_row(pages->writer, &row);
 }
 
@@ -110,8 +137,9 @@ static void tell_starts(const claude_pages *pages, page_texts *texts) {
     static const char *const COLUMNS[] = {"", ""};
     const page_facts *facts = &pages->facts;
     paint_columns(pages->writer, COLUMNS, 2, 2);
+    tell_application(pages, texts);
     if (is_unanswered(facts)) {
-        tell_first_step(pages);
+        tell_first_steps(pages);
     }
     tell_start(pages, texts, START_ROW, "Start", start_said(facts, texts), "start");
     tell_start(pages, texts, CONTINUE_ROW, "Continue", continue_said(facts, texts), "continue");
@@ -170,7 +198,7 @@ static const char *providers_said(const page_facts *facts, page_texts *texts) {
     int asked = cJSON_GetArraySize(facts->asked_providers);
     char count[32];
     if (!facts->are_providers_read) {
-        return ASKING;
+        return PAGE_ASKING;
     }
     snprintf(count, sizeof count, "%d on", facts->provider_count);
     if (facts->provider_count == 0) {
@@ -183,7 +211,7 @@ static const char *providers_said(const page_facts *facts, page_texts *texts) {
     if (asked > 1) {
         snprintf(more, sizeof more, " and %d more", asked - 1);
     }
-    return page_text_joined(texts, count, ", " ASKING " ", cJSON_GetArrayItem(facts->asked_providers, 0)->valuestring, more, NULL);
+    return page_text_joined(texts, count, ", " PAGE_ASKING " ", cJSON_GetArrayItem(facts->asked_providers, 0)->valuestring, more, NULL);
 }
 
 static const char *plugins_said(const page_facts *facts, page_texts *texts) {
@@ -219,29 +247,60 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
 }
 
 static void tell_keys(const claude_pages *pages) {
-    static const terminal_key KEYS[] = {{CONTINUE_KEY, "continue"},
-                                        {MODELS_KEY, "models"},
-                                        {PROVIDERS_KEY, "providers"},
-                                        {PLUGINS_KEY, "spisor plugins"},
-                                        {AGAIN_KEY, "look again"}};
-    for (size_t index = pages->facts.start_refusal == NULL ? 0 : 1; index < sizeof KEYS / sizeof *KEYS; index++) {
-        pages->writer->key(pages->writer->context, KEYS[index].key, KEYS[index].label);
+    const struct {
+        const char *key;
+        const char *label;
+        int is_there;
+    } keys[] = {{CONTINUE_KEY, "continue", pages->facts.start_refusal == NULL},
+                {MODELS_KEY, "models", 1},
+                {PROVIDERS_KEY, "providers", 1},
+                {PLUGINS_KEY, "spisor plugins", 1},
+                {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
+                {AGAIN_KEY, "look again", 1}};
+    for (size_t index = 0; index < sizeof keys / sizeof *keys; index++) {
+        if (keys[index].is_there) {
+            pages->writer->key(pages->writer->context, keys[index].key, keys[index].label);
+        }
+    }
+}
+
+/** Says beneath the page why Claude Code did not answer. */
+static void tell_silence(const claude_pages *pages, page_texts *texts) {
+    const char *why = claude_silence_said(pages, texts);
+    if (why != NULL) {
+        pages->writer->status(pages->writer->context, page_text_joined(texts, why, " You can start " CLAUDE_LABEL " anyway.", NULL),
+                              TERMINAL_ROLE_WARNING_TEXT);
+    }
+}
+
+/** Leads the user once to the page of a Claude Code that is missing or too old. */
+static void lead_to_application(claude_pages *pages) {
+    if (is_application_offered(pages) && !pages->has_offered_application) {
+        pages->has_offered_application = 1;
+        pages->writer->go(pages->writer->context, APPLICATION_PAGE);
     }
 }
 
 static void tell(claude_pages *pages, page_texts *texts) {
-    pages->writer->title(pages->writer->context, "", CLAUDE_LABEL);
+    pages->writer->title(pages->writer->context, "", claude_version_said(pages, texts));
     tell_place(pages, texts);
     tell_starts(pages, texts);
     tell_models(pages, texts);
     tell_others(pages, texts);
     tell_keys(pages);
+    tell_silence(pages, texts);
+    lead_to_application(pages);
+}
+
+static void look_again(claude_pages *pages) {
+    pages_read_again(pages);
+    page_questions_ask_again(&pages->questions, OWN_HOME_PAGE.asks);
 }
 
 /** Has Claude Code started with word, NULL for none, unless that is refused; then the files are looked at again. */
 static int start(claude_pages *pages, const char *word) {
     if (pages->facts.start_refusal != NULL) {
-        pages_read_again(pages);
+        look_again(pages);
         return 1;
     }
     cJSON *words = word == NULL ? cJSON_CreateArray() : cJSON_CreateStringArray(&word, 1);
@@ -266,6 +325,7 @@ static const char *page_behind(const char *row, const char *key) {
     } WAYS[] = {{MODELS_PAGE, MODELS_KEY, MODELS_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
+                {APPLICATION_ROW, NULL, APPLICATION_PAGE},
                 {CHOOSE_ROW, NULL, MODELS_PAGE},
                 {ADD_ROW, NULL, PROVIDER_PAGES "add"}};
     for (size_t index = 0; index < sizeof WAYS / sizeof *WAYS; index++) {
@@ -278,9 +338,8 @@ static const char *page_behind(const char *row, const char *key) {
 
 static int chosen(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
     const char *page = page_behind(row, key);
-    (void)texts;
     if (page != NULL) {
-        snprintf(pages->stand, sizeof pages->stand, "%s", is_model_row(row) && strcmp(key, PAGE_ENTER) == 0 ? row : "");
+        pages_stand(pages, is_model_row(row) && strcmp(key, PAGE_ENTER) == 0 ? row : "");
         pages->writer->go(pages->writer->context, page);
         return 1;
     }
@@ -290,10 +349,16 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
     if (is_key(row, key, CONTINUE_ROW, CONTINUE_KEY)) {
         return start(pages, "--continue");
     }
+    if (is_key(row, key, SIGN_IN_ROW, SIGN_IN_KEY)) {
+        if (sign_in_to_claude(pages, texts)) {
+            pages_stand(pages, START_ROW);
+            look_again(pages);
+        }
+    }
     if (strcmp(key, AGAIN_KEY) == 0) {
-        pages_read_again(pages);
+        look_again(pages);
     }
     return 1;
 }
 
-const own_page OWN_HOME_PAGE = {HOME_PAGE, tell, chosen};
+const own_page OWN_HOME_PAGE = {HOME_PAGE, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN), tell, chosen};
