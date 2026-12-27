@@ -60,6 +60,9 @@ struct claude_pages {
     char *shown_plugin;
     /** The same of a server. */
     char *shown_server;
+    /** The rule of auto mode that is shown, and what becomes of what it is about. */
+    cJSON *shown_rule;
+    const char *shown_rule_kind;
     /** What was typed for the address of a new marketplace. */
     char *marketplace;
     /** The row the cursor is to stand on once a page is told, a static text or one of the page's slots; empty for none. */
@@ -95,6 +98,9 @@ extern const own_page OWN_SERVERS_PAGE;
 extern const own_page OWN_SERVER_PAGE;
 extern const own_page OWN_CHECK_SERVERS_PAGE;
 extern const own_page OWN_TAKE_OUT_PAGE;
+extern const own_page OWN_AUTO_MODE_PAGE;
+extern const own_page OWN_RULE_PAGE;
+extern const own_page OWN_GIVE_SONNET_PAGE;
 
 /** The question before Claude Code is installed or updated. */
 #define APPLICATION_PAGE "claude/get"
@@ -122,5 +128,17 @@ void pages_read_again(claude_pages *pages);
 spisor_status models_take_choice(claude_pages *pages, const forebay_pages_choice *choice);
 
 void models_forget_place(claude_pages *pages);
+
+/** Remembers the first place of the slot called name as it was told, for models_give_to_login; 0 when memory runs out. */
+int models_remember_slot(claude_pages *pages, const char *name);
+
+/** Puts the user's own login at the place remembered and has page say where that was not done; 0 when memory runs out. */
+int models_give_to_login(claude_pages *pages, page_texts *texts, const char *page);
+
+/** Has the cursor stand on the slot called name once the page of the models is told. */
+void models_stand_on(claude_pages *pages, const char *name);
+
+/** Whom auto mode asks for its check. */
+terminal_cell auto_mode_said(const claude_pages *pages, page_texts *texts);
 
 #endif

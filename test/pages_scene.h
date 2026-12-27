@@ -226,11 +226,18 @@ static inline void answer_claude(const char *name, const char *text) {
 #define SIGNED_IN "{\"loggedIn\": true, \"authMethod\": \"claude.ai\", \"loginExpiresAt\": \"2027-01-14T10:00:00.000Z\"}"
 #define SIGNED_OUT "{\"loggedIn\": false, \"authMethod\": \"none\", \"loginExpiresAt\": null}"
 
+/** The rules of auto mode, one of them the user's own, without a title. */
+#define SOME_RULES                                                                                                     \
+    "{\"allow\": [\"Transient Retry: Running what failed once more\", \"Security Discussion: Reading and explaining\"], "    \
+    "\"soft_deny\": [\"Git Destructive: A force-push, or a branch taken away\", \"Never prune in March\"], "              \
+    "\"hard_deny\": [\"Exfil Scouting: Looking for a way out for what is secret\"], \"environment\": [\"Our farm\"]}\n"
+
 /** A Claude Code of today that is signed in, and was asked nothing yet. */
 static inline void answer_as_claude(void) {
     static const char *const ENDINGS[] = {".hang", ".go", ".code", ".err"};
     static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update", "agents", "attach-7c5", "plugin-list", "plugin-enable", "plugin-disable",
-                                        "plugin-update", "plugin-install", "plugin-uninstall", "plugin-marketplace-add", "mcp-list", "mcp-login"};
+                                        "plugin-update", "plugin-install", "plugin-uninstall", "plugin-marketplace-add", "mcp-list", "mcp-login",
+                                        "auto-mode-config"};
     for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
         for (size_t ending = 0; ending < sizeof ENDINGS / sizeof *ENDINGS; ending++) {
             char file[64];
@@ -243,6 +250,7 @@ static inline void answer_as_claude(void) {
     answer_claude("auth-status.out", SIGNED_IN);
     answer_claude("agents.out", "[]\n");
     answer_claude("plugin-list.out", "{\"installed\": [], \"available\": []}\n");
+    answer_claude("auto-mode-config.out", SOME_RULES);
 }
 
 /* The sessions Claude Code and the record of the loader know. */

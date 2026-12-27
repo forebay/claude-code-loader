@@ -11,6 +11,8 @@ typedef enum page_question {
     QUESTION_LOGIN,
     QUESTION_SESSIONS,
     QUESTION_PLUGINS,
+    /** The rules of auto mode. */
+    QUESTION_AUTO_MODE,
     /** The change of a plugin, which only page_questions_change asks. */
     QUESTION_PLUGIN_CHANGE,
     /** The check of the servers, which starts them, so it is asked only when page_questions_ask_again says so. */
