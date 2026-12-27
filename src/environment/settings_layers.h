@@ -76,6 +76,15 @@ int is_passed_over(const cJSON *layer);
  */
 cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers);
 
+/**
+ * What Claude Code has the variable called name as once layers are set over environment, borrowed, with the layer that says so
+ * in *setter, NULL for environment; NULL for nothing and for an empty one.
+ */
+const char *variable_in_force(const cJSON *environment, const cJSON *layers, const char *name, const cJSON **setter);
+
+/** Adds to said where a value comes from: {variable, file, isManaged}, both texts null for none; 0 when memory runs out. */
+int add_setter(cJSON *said, const char *variable, const cJSON *setter);
+
 /** Whether value, NULL for none, switches a variable of Claude Code's on. */
 int is_switched_on(const char *value);
 

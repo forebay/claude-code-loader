@@ -523,6 +523,27 @@ static int is_word(const char *value, const char *word) {
     return *word == '\0' && is_blank(value);
 }
 
+const char *variable_in_force(const cJSON *environment, const cJSON *layers, const char *name, const cJSON **setter) {
+    const char *held = spisor_program_variable(environment, name);
+    const cJSON *layer;
+    *setter = NULL;
+    cJSON_ArrayForEach(layer, layers) {
+        const char *value = is_passed_over(layer) ? NULL : spisor_program_variable(member(layer, "env"), name);
+        if (value != NULL) {
+            held = value;
+            *setter = layer;
+        }
+    }
+    return filled_text(held);
+}
+
+int add_setter(cJSON *said, const char *variable, const cJSON *setter) {
+    int is_managed = setter != NULL && is_managed_layer(setter);
+    return add_optional_text(said, "variable", variable) &&
+           add_optional_text(said, "file", setter == NULL ? NULL : json_text(setter, "name")) &&
+           cJSON_AddBoolToObject(said, "isManaged", is_managed) != NULL;
+}
+
 int is_switched_on(const char *value) {
     return value != NULL && (is_word(value, "1") || is_word(value, "true") || is_word(value, "yes") || is_word(value, "on"));
 }
