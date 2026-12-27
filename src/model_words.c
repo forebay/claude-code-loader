@@ -45,7 +45,7 @@ char *model_entry_said(const cJSON *entry, int *is_out_of_memory) {
 }
 
 char *model_answer_said(const cJSON *slot, int *is_out_of_memory) {
-    const char *parts[] = {answerer(slot), " answers"};
+    const char *parts[] = {is_text(slot, "answeredBy", "login") ? MODEL_LOGIN_LABEL : answerer(slot), " answers"};
     return said(parts, 2, is_out_of_memory);
 }
 

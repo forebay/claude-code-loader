@@ -16,9 +16,9 @@ int is_model_row(const char *id) {
     return strncmp(id, SLOT_ROW, strlen(SLOT_ROW)) == 0;
 }
 
-const char *model_row_answerer(const cJSON *slot) {
+const char *model_row_answerer(const cJSON *slot, const char *login) {
     const char *by = json_text(slot, "answeredBy");
-    return strcmp(by, "model") == 0 ? json_text(slot, "answer") : strcmp(by, "login") == 0 ? MODEL_LOGIN_NAME : "nobody";
+    return strcmp(by, "model") == 0 ? json_text(slot, "answer") : strcmp(by, "login") == 0 ? login : "nobody";
 }
 
 const char *model_row_gone(const cJSON *slot) {
@@ -31,6 +31,17 @@ const char *model_row_gone(const cJSON *slot) {
     return NULL;
 }
 
+int is_model_row_replaced(const cJSON *slot) {
+    const cJSON *entry;
+    cJSON_ArrayForEach(entry, member(slot, "chain")) {
+        const char *standing = json_text(entry, "standing");
+        if (strcmp(standing, "gone") == 0 || strcmp(standing, "there") == 0) {
+            return strcmp(standing, "gone") == 0;
+        }
+    }
+    return 0;
+}
+
 /** What is said where nothing is known to be chosen for any slot: why that cannot be told, or who answers then. */
 static const char *unchosen_about(const page_facts *facts, page_texts *texts, const cJSON *slot) {
     const char *doubt = json_text(facts->choices, "doubt");
@@ -40,7 +51,7 @@ static const char *unchosen_about(const page_facts *facts, page_texts *texts, co
     if (strcmp(json_text(slot, "answeredBy"), "nobody") == 0) {
         return "Nothing is chosen, so nobody answers. Choose a model, or sign in to Claude.";
     }
-    return page_text_joined(texts, "Nothing is chosen, so ", model_row_answerer(slot), " answers each of them.", NULL);
+    return page_text_joined(texts, "Nothing is chosen, so ", model_row_answerer(slot, MODEL_LOGIN_NAME), " answers each of them.", NULL);
 }
 
 const char *model_row_about(const page_facts *facts, page_texts *texts, const cJSON *slot) {
