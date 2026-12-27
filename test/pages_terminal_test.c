@@ -40,10 +40,16 @@ typedef struct shown_scene {
 
 #define CHOSEN MAP("\"opus\": [" ONE ", " LOGIN "], \"sonnet\": [" LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]")
 
+#define OPUS_AND_PLAN "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"
+
 #define OPUS_ALONE MAP("\"opus\": [" ONE ", " LOGIN "]")
 
+/** The scene in whose project settings of its own say otherwise. */
+#define OVERRULED "settings-overruled"
+#define PROJECTS_SETTINGS "{\"model\": \"haiku\", \"env\": {\"HTTPS_PROXY\": \"http://proxy.example\"}}"
+
 static const shown_scene SCENES[] = {
-    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}", TODAY, THREE_OPEN, SOME_PLUGINS},
+    {"home", HOME_PAGE, CHOSEN, 1, 1, OPUS_AND_PLAN, TODAY, THREE_OPEN, SOME_PLUGINS},
     {"sessions", SESSIONS_PAGE, CHOSEN, 1, 1, "{}", TODAY, THREE_OPEN, SOME_PLUGINS},
     {"home-new", HOME_PAGE, NULL, 0, 0, "{}", TODAY, NULL, NULL},
     {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY, NULL, NULL},
@@ -52,6 +58,9 @@ static const shown_scene SCENES[] = {
     {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n", NULL, NULL},
     {"servers", SERVERS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
     {"auto-mode", AUTO_MODE_PAGE, OPUS_ALONE, 1, 1, "{}", TODAY, NULL, NULL},
+    {"settings", SETTINGS_PAGE, CHOSEN, 1, 1, OPUS_AND_PLAN, TODAY, NULL, NULL},
+    {OVERRULED, SETTINGS_PAGE, CHOSEN, 0, 1, OPUS_AND_PLAN, TODAY, NULL, NULL},
+    {"settings-unreadable", SETTINGS_PAGE, CHOSEN, 1, 1, "{ no json", TODAY, NULL, NULL},
     {"plugins", CLAUDE_PLUGINS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, SOME_PLUGINS},
 };
 
@@ -112,6 +121,7 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     answer_claude("version.out", shown->version == NULL ? "" : shown->version);
     answer_claude("auth-status.out", shown->has_login ? SIGNED_IN : SIGNED_OUT);
     write_scene_file(USER_FOLDER "/.claude", "settings.json", shown->settings);
+    write_scene_file(ORCHARD "/.claude", "settings.json", strcmp(shown->name, OVERRULED) == 0 ? PROJECTS_SETTINGS : "{}");
     make_pages(scene);
     scene->place.start = leave_to_start;
 }
@@ -285,6 +295,46 @@ static void auto_mode_is_shown_and_sonnet_given_to_the_login(int columns) {
     finish_with(&terminal, "starts nothing");
 }
 
+static void settings_are_shown_and_chosen(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "settings");
+    terminal_wait_for(&terminal, "They stand in");
+    keep_screen(&terminal, "settings");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Accept edits");
+    keep_screen(&terminal, "settings-mode");
+    for (int row = 0; row < 3; row++) {
+        terminal_press(&terminal, DOWN);
+    }
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Yes, ask for nothing");
+    keep_screen(&terminal, "settings-bypass");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "They stand in");
+    CHECK(terminal_shows(&terminal, "Bypass permissions"));
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
+static void settings_that_do_not_hold_are_shown(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, OVERRULED);
+    terminal_wait_for(&terminal, "HTTPS_PROXY");
+    keep_screen(&terminal, OVERRULED);
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, DOWN);
+    keep_screen(&terminal, "settings-uncounted");
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "settings-unreadable");
+    terminal_wait_for(&terminal, "Read it again");
+    keep_screen(&terminal, "settings-unreadable");
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
 static void a_first_start_and_a_refused_one_are_told(int columns) {
     static const struct {
         const char *name;
@@ -330,6 +380,8 @@ int main(int count, char **arguments) {
         plugins_are_shown_searched_and_added(WIDTHS[index]);
         servers_are_shown_and_checked(WIDTHS[index]);
         auto_mode_is_shown_and_sonnet_given_to_the_login(WIDTHS[index]);
+        settings_are_shown_and_chosen(WIDTHS[index]);
+        settings_that_do_not_hold_are_shown(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
         claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);

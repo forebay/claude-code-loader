@@ -93,6 +93,8 @@ add_library(claude_objects OBJECT
     src/pages/plugins_page.c
     src/pages/question.c
     src/pages/auto_mode_page.c
+    src/pages/settings_page.c
+    src/pages/settings_rows.c
     src/pages/server_rows.c
     src/pages/servers_page.c
     src/pages/session_rows.c
@@ -116,6 +118,7 @@ add_library(claude_objects OBJECT
     src/settings_file.c
     src/settled_changes.c
     src/settled_login.c
+    src/start_overruled.c
     src/start_settings.c
     src/stoppable_fetch.c
     src/temporary_folder.c

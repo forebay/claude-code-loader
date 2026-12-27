@@ -19,6 +19,7 @@
 #define CLAUDE_PLUGINS_PAGE "plugins"
 #define SERVERS_PAGE "servers"
 #define AUTO_MODE_PAGE "auto-mode"
+#define SETTINGS_PAGE "settings"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 

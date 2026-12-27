@@ -16,6 +16,7 @@
 #include "sessions_seen.h"
 #include "settled_login.h"
 #include "spisor/allocation.h"
+#include "start_overruled.h"
 #include "start_settings.h"
 #include "system.h"
 #include "text.h"
@@ -27,10 +28,21 @@
 
 /* The folder. */
 
+/** Whether path begins with folder; Windows writes one path with either slash. */
+static int begins_with(const char *path, const char *folder, size_t length) {
+    for (size_t index = 0; index < length; index++) {
+        int is_slash = IS_WINDOWS && strchr("/\\", folder[index]) != NULL && path[index] != '\0' && strchr("/\\", path[index]) != NULL;
+        if (path[index] != folder[index] && !is_slash) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 char *shortened_path(const cJSON *environment, const char *path) {
     const char *home = spisor_program_user_home(environment);
     size_t length = home == NULL ? 0 : strlen(home);
-    int is_below = length > 0 && strncmp(path, home, length) == 0 && strchr("/\\", path[length]) != NULL;
+    int is_below = length > 0 && begins_with(path, home, length) && strchr("/\\", path[length]) != NULL;
     const char *parts[2] = {is_below ? "~" : "", is_below ? path + length : path};
     return joined_text(parts, 2);
 }
@@ -83,15 +95,41 @@ static int read_binary(page_facts *facts, const claude_pages_place *place) {
 }
 
 /** Reads what of the settings speaks against a start; *refusal is that, NULL for nothing. */
-static int read_refusal(const claude_session *session, cJSON **layers, cJSON **refusal) {
+static int read_refusal(page_facts *facts, const claude_session *session, cJSON **layers, cJSON **refusal) {
     *layers = claude_settings_layers(session, refusal);
     if (*layers == NULL) {
         return is_told(*refusal);
     }
-    cJSON *uncounted = uncounted_settings(session, *layers, refusal);
-    int is_read = uncounted != NULL || is_told(*refusal);
-    cJSON_Delete(uncounted);
+    facts->uncounted = uncounted_settings(session, *layers, refusal);
+    return facts->uncounted != NULL || is_told(*refusal);
+}
+
+/**
+ * Reads what of the settings will not count once a start has a front door, which it has not yet.
+ *
+ * @implNote A door nobody asks stands for it, since what counts depends on there being one and not on where it is.
+ */
+static int read_uncounted(page_facts *facts, const claude_session *session, const cJSON *layers) {
+    claude_session started = *session;
+    cJSON *refusal = NULL;
+    started.door = (front_door){"http://127.0.0.1", CLAUDE_TOKEN_PREFIX "nobody"};
+    cJSON *uncounted = uncounted_settings(&started, layers, &refusal);
+    int is_read = uncounted != NULL || is_told(refusal);
+    cJSON_Delete(refusal);
+    if (uncounted != NULL) {
+        cJSON_Delete(facts->uncounted);
+        facts->uncounted = uncounted;
+    }
     return is_read;
+}
+
+/** Reads what holds in place of the user's settings; layers is NULL where they cannot be read. */
+static int read_overruled(page_facts *facts, const claude_session *session, const cJSON *layers) {
+    if (layers == NULL || facts->uncounted == NULL) {
+        return 1;
+    }
+    facts->overruled = start_overruled(session->environment, layers, facts->has_own_login);
+    return facts->overruled != NULL && read_uncounted(facts, session, layers);
 }
 
 /** What speaks against a start: the folder before the settings, and those before a Claude Code that is not there. */
@@ -99,7 +137,7 @@ static int read_start_refusal(page_facts *facts, const claude_pages_place *place
     cJSON *refusal = NULL;
     if (place->start_refusal != NULL) {
         refusal = cJSON_Duplicate(place->start_refusal, 1);
-    } else if (!read_refusal(place->session, layers, &refusal)) {
+    } else if (!read_refusal(facts, place->session, layers, &refusal)) {
         return 0;
     }
     if (refusal != NULL) {
@@ -111,13 +149,11 @@ static int read_start_refusal(page_facts *facts, const claude_pages_place *place
 
 static int read_start(page_facts *facts, const claude_pages_place *place) {
     cJSON *layers = NULL;
-    cJSON *refusal = NULL;
-    int is_read = read_start_refusal(facts, place, &layers) && read_login(facts, place->session, layers);
+    int is_read = read_start_refusal(facts, place, &layers) && read_login(facts, place->session, layers) &&
+                  read_overruled(facts, place->session, layers);
     cJSON_Delete(layers);
-    facts->start = is_read ? start_settings(place->session->environment, &refusal) : NULL;
-    is_read = is_read && (facts->start != NULL || is_told(refusal));
-    cJSON_Delete(refusal);
-    return is_read;
+    facts->start = is_read ? start_settings(place->session->environment, &facts->settings_refusal) : NULL;
+    return is_read && (facts->start != NULL || is_told(facts->settings_refusal));
 }
 
 int is_same_folder(const char *one, const char *other) {
@@ -335,6 +371,9 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     spisor_memory_release(facts->folder);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
+    cJSON_Delete(facts->settings_refusal);
+    cJSON_Delete(facts->overruled);
+    cJSON_Delete(facts->uncounted);
     cJSON_Delete(facts->servers);
     cJSON_Delete(facts->servers_refusal);
     cJSON_Delete(facts->seen);
