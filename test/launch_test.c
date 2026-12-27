@@ -338,17 +338,34 @@ static void the_settings_of_a_killed_loader_go_with_the_next(host_world *world) 
     cJSON_Delete(claude);
 }
 
-/** What starts no session gets what was typed, since in front of it the settings would make a prompt of the word. */
-static void a_word_without_a_session_goes_as_typed(host_world *world) {
+/** Expects Claude Code to be started with words alone and what the user has, and nothing of the front door, for a session or none. */
+static void expect_left_alone(host_world *world, const char *const *words, const char *told) {
+    started_loader started;
+    launch_with(world, &started, words, NULL, NULL, 0);
+    cJSON *typed = strings_of(words + 1);
+    CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(started.claude, "arguments"), typed, 1));
+    cJSON_Delete(typed);
+    CHECK(!exists_in(world->signals, "layers.log"));
+    CHECK(variable_of(&started, "ANTHROPIC_BASE_URL") == NULL && variable_of(&started, "ANTHROPIC_AUTH_TOKEN") == NULL);
+    expect_contains(started.run.err, told, words[1]);
+    CHECK(told[0] != '\0' || strstr(started.run.err, "forebay") == NULL);
+    forget(&started);
+}
+
+/** Stopping a session or signing out needs no front door, so neither one that is missing nor a setting stands in the way. */
+static void what_sends_no_prompt_through_the_front_door_is_left_alone(host_world *world) {
     static const char *const LOGS[] = {"open", "logs", "79204fe6", "--settings", "x", NULL};
+    static const char *const SIGN_OUT[] = {"open", "auth", "logout", NULL};
+    static const char *const CLOUD[] = {"open", "--cloud", "hi", NULL};
     static const char *const REMOTE[] = {"open", "remote-control", "--spawn", "worktree", NULL};
     started_loader started;
-    launch_with(world, &started, LOGS, NULL, NULL, 0);
-    cJSON *expected = strings_of(LOGS + 1);
-    CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(started.claude, "arguments"), expected, 1));
-    check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "whom a word would ask");
-    cJSON_Delete(expected);
-    forget(&started);
+    write_in(world->base.root, ".claude/settings.json", "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" FOREIGN "\"}}");
+    set_door(world, "{\"isMissing\": true}");
+    expect_left_alone(world, LOGS, "");
+    expect_left_alone(world, SIGN_OUT, "");
+    expect_left_alone(world, CLOUD, "This runs at Anthropic with your own Claude sign-in, not through forebay.");
+    set_whole_door(world);
+    write_in(world->base.root, ".claude/settings.json", "{}");
     launch_with(world, &started, REMOTE, NULL, NULL, 0);
     const cJSON *handed = cJSON_GetObjectItemCaseSensitive(started.claude, "arguments");
     CHECK(cJSON_GetArraySize(handed) == 5);
@@ -374,13 +391,13 @@ static void a_session_for_the_background_is_not_left_unsaid(host_world *world) {
     write_in(world->base.root, "user/.claude/jobs/79204fe6/state.json", job);
     forget_signal(world, "claude.running");
     end(world, &started, 0, "a session sent to the background");
-    expect_contains(started.run.err, "goes on in the background", "what became of it");
+    expect_contains(started.run.err, "may go on in the background", "what became of it");
     CHECK(is_there(cJSON_GetStringValue(path)));
     forget(&started);
     char *state = runtime_joined(world->base.root, "user/.claude/jobs/79204fe6/state.json");
     (void)runtime_remove_file_entry(state);
     launch_with(world, &started, BARE, NULL, NULL, 0);
-    CHECK(strstr(started.run.err, "goes on in the background") == NULL);
+    CHECK(strstr(started.run.err, "may go on in the background") == NULL);
     CHECK(!is_there(cJSON_GetStringValue(path)));
     forget(&started);
     spisor_memory_release(state);
@@ -817,7 +834,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     it_goes_by_the_settings_of_the_user(&world);
     settings_written_meanwhile_lead_nowhere_else(&world);
     what_is_ours_alone_no_settings_replace(&world);
-    a_word_without_a_session_goes_as_typed(&world);
+    what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);
     a_lost_map_is_told(&world);
     an_address_anywhere_stops_the_start(&world);
