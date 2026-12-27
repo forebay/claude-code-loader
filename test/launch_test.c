@@ -1,3 +1,10 @@
+#if !defined(_WIN32)
+#define _XOPEN_SOURCE 700
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
+#endif
+
 #include "native_host_fixture.h"
 
 #include "claude_world.h"
@@ -8,6 +15,10 @@
 
 #if !defined(_WIN32)
 #include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "terminal_run.h"
 #endif
 
 /**
@@ -642,6 +653,88 @@ static void without_claude_code_it_says_how_to_get_it(host_world *world) {
     spisor_memory_release(claude);
 }
 
+#if !defined(_WIN32)
+
+/** Starts the loader in a job of its own, as a shell does; its process, also the job's. */
+static pid_t start_job(host_world *world, const char *word) {
+    char *path = loader_path(world);
+    char **variables = variables_of(world);
+    char *words[] = {path, (char *)word, NULL};
+    forget_launch(world);
+    pid_t job = fork();
+    if (job == 0) {
+        setpgid(0, 0);
+        if (chdir(world->base.root) == 0) {
+            execve(path, words, variables);
+        }
+        _exit(127);
+    }
+    setpgid(job, job);
+    free_variables(variables);
+    spisor_memory_release(path);
+    return job;
+}
+
+/** Waits until job has stopped or ended and says so in *status; 0 when it did neither in time, which ends it. */
+static int await_job(pid_t job, int *status) {
+    double since = runtime_now_milliseconds();
+    while (runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
+        if (waitpid(job, status, WNOHANG | WUNTRACED) == job) {
+            return 1;
+        }
+        runtime_pause_milliseconds(20);
+    }
+    kill(-job, SIGKILL);
+    waitpid(job, status, 0);
+    return 0;
+}
+
+/** Ctrl+Z stops the whole job, and Claude Code may stop itself alone; the shell has its prompt either way until `fg`. */
+static void a_paused_claude_code_pauses_the_loader_and_goes_on_with_it(host_world *world) {
+    for (int is_alone = 0; is_alone <= 1; is_alone++) {
+        int status = 0;
+        write_in(world->signals, "claude.running", "");
+        pid_t job = start_job(world, "open");
+        await_signal(world, "claude.running.reached");
+        cJSON *claude = json_in(world->signals, "claude.json");
+        const char *settings = cJSON_GetStringValue(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(claude, "arguments"), 1));
+        pid_t process = (pid_t)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(claude, "pid"));
+        CHECK(kill(is_alone ? process : -job, SIGTSTP) == 0);
+        CHECK(await_job(job, &status) && WIFSTOPPED(status));
+        CHECK(is_there(settings));
+        CHECK(kill(-job, SIGCONT) == 0);
+        forget_signal(world, "claude.running");
+        CHECK(await_job(job, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        CHECK(!is_there(settings));
+        cJSON_Delete(claude);
+    }
+}
+
+/** What the loader says goes nowhere once its reader is gone, and Claude Code starts and answers all the same. */
+static void a_reader_that_is_gone_stops_nothing(host_world *world) {
+    int ends[2];
+    int status = 0;
+    int output = dup(1);
+    int errors = dup(2);
+    write_in(world->signals, "claude.exit", "7");
+    CHECK(pipe(ends) == 0 && close(ends[0]) == 0);
+    fflush(NULL);
+    dup2(ends[1], 1);
+    dup2(ends[1], 2);
+    signal(SIGPIPE, SIG_DFL);
+    pid_t job = start_job(world, "open");
+    dup2(output, 1);
+    dup2(errors, 2);
+    close(output);
+    close(errors);
+    close(ends[1]);
+    CHECK(await_job(job, &status) && WIFEXITED(status) && WEXITSTATUS(status) == 7);
+    CHECK(exists_in(world->signals, "claude.json"));
+    forget_signal(world, "claude.exit");
+}
+
+#endif
+
 #if defined(_WIN32)
 #define SHIM                                                                                                          \
     "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"    \
@@ -690,6 +783,10 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     the_loaders_own_words_start_nothing(&world);
 #if defined(_WIN32)
     an_argument_comes_whole_through_an_npm_shim(&world);
+#else
+    put_claude_on_the_path(&world);
+    a_paused_claude_code_pauses_the_loader_and_goes_on_with_it(&world);
+    a_reader_that_is_gone_stops_nothing(&world);
 #endif
     finish_world(&world);
 }
