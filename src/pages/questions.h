@@ -6,7 +6,7 @@
 
 /** @file What the pages ask Claude Code. A page names what it shows, and that is asked once it can be. */
 
-typedef enum page_question { QUESTION_VERSION, QUESTION_LOGIN, PAGE_QUESTION_COUNT } page_question;
+typedef enum page_question { QUESTION_VERSION, QUESTION_LOGIN, QUESTION_SESSIONS, PAGE_QUESTION_COUNT } page_question;
 
 /** One bit for each page_question. */
 #define ASKS(question) (1u << (question))

@@ -17,6 +17,7 @@
 #define PROGRAM_MODE "program"
 #define ENTER "\r"
 #define ESCAPE "\x1b"
+#define UP "\x1b[A"
 #define DOWN "\x1b[B"
 #define NO_PROGRAM 11
 
@@ -30,6 +31,8 @@ typedef struct shown_scene {
     const char *settings;
     /** What `claude --version` says, NULL where there is no Claude Code. */
     const char *version;
+    /** What `claude agents` says, NULL for no session. */
+    const char *agents;
 } shown_scene;
 
 #define TODAY "2.1.358 (Claude Code)\n"
@@ -37,12 +40,13 @@ typedef struct shown_scene {
 #define CHOSEN MAP("\"opus\": [" ONE ", " LOGIN "], \"sonnet\": [" LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]")
 
 static const shown_scene SCENES[] = {
-    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}", TODAY},
-    {"home-new", HOME_PAGE, NULL, 0, 0, "{}", TODAY},
-    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY},
-    {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}", TODAY},
-    {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL},
-    {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n"},
+    {"home", HOME_PAGE, CHOSEN, 1, 1, "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}", TODAY, THREE_OPEN},
+    {"sessions", SESSIONS_PAGE, CHOSEN, 1, 1, "{}", TODAY, THREE_OPEN},
+    {"home-new", HOME_PAGE, NULL, 0, 0, "{}", TODAY, NULL},
+    {"home-refused", HOME_PAGE, CHOSEN, 1, 1, "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}", TODAY, NULL},
+    {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL},
+    {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL, NULL},
+    {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n", NULL},
 };
 
 static const char *itself;
@@ -61,9 +65,20 @@ static const shown_scene *scene_named(const char *name) {
 static const terminal_pages *drawing;
 static terminal_opened *terminal_open;
 
-static void leave_to_start(void *context, const cJSON *words) {
-    scene_start(context, words);
+static void leave_to_start(void *context, const cJSON *words, const char *folder) {
+    scene_start(context, words, folder);
     CHECK(drawing->leave(drawing->context, terminal_open, 0) == SPISOR_OK);
+}
+
+static void record_earlier_sessions(void) {
+    char text[1024];
+    double now = (double)now_milliseconds();
+    snprintf(text, sizeof text,
+             "[{\"id\": \"quince\", \"folder\": \"%s\", \"seenAt\": %.0f, \"model\": \"claude-opus-5-6\", \"title\": \"Plant the quince\"},"
+             "{\"id\": \"4f1c9a77\", \"folder\": \"%s\", \"seenAt\": %.0f, \"model\": \"claude-sonnet-5-6\", \"title\": null},"
+             "{\"id\": \"well\", \"folder\": \"%s\", \"seenAt\": %.0f, \"model\": null, \"title\": \"Mend the well\"}]",
+             ORCHARD, now - 60000, MEADOW, now - 3 * 86400000.0, USER_FOLDER "/mill", now - 40 * 86400000.0);
+    write_scene_file(RECORD, "sessions.json", text);
 }
 
 static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
@@ -74,6 +89,10 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
         sign_in(scene);
         record_session(20);
     }
+    if (strcmp(shown->page, SESSIONS_PAGE) == 0) {
+        record_earlier_sessions();
+    }
+    answer_claude("agents.out", shown->agents == NULL ? "[]\n" : shown->agents);
     stand_in.claude = shown->version == NULL ? NULL : FAKE_CLAUDE_PATH;
     answer_claude("version.out", shown->version == NULL ? "" : shown->version);
     answer_claude("auth-status.out", shown->has_login ? SIGNED_IN : SIGNED_OUT);
@@ -134,6 +153,7 @@ static void home_leads_to_the_models_and_back_and_starts(int columns) {
     pseudo_terminal terminal;
     terminal_start(&terminal, columns, itself, PROGRAM_MODE, "home");
     terminal_wait_for(&terminal, "Jan 14");
+    terminal_wait_for(&terminal, "2 open");
     CHECK(terminal_shows(&terminal, "Start") && terminal_shows(&terminal, "Continue") && terminal_shows(&terminal, "Stone One"));
     keep_screen(&terminal, "home");
     terminal_press(&terminal, "m");
@@ -155,6 +175,21 @@ static void a_model_is_asked_for_before_it_is_taken_out(int columns) {
     keep_screen(&terminal, "models-take-out");
     terminal_press(&terminal, ENTER);
     terminal_wait_for(&terminal, "1 Stone One");
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
+static void the_sessions_are_shown_and_a_waiting_one_is_pointed_at(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "sessions");
+    terminal_wait_for(&terminal, "Paint the fence");
+    for (int row = 0; row < 3; row++) {
+        terminal_press(&terminal, UP);
+    }
+    CHECK(terminal_shows(&terminal, "Mend the well") && terminal_shows(&terminal, "no title, 4f1c9a"));
+    keep_screen(&terminal, "sessions");
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "cannot be brought");
     terminal_press(&terminal, ESCAPE);
     finish_with(&terminal, "starts nothing");
 }
@@ -200,6 +235,7 @@ int main(int count, char **arguments) {
     }
     for (size_t index = 0; index < 2; index++) {
         home_leads_to_the_models_and_back_and_starts(WIDTHS[index]);
+        the_sessions_are_shown_and_a_waiting_one_is_pointed_at(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
         claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);

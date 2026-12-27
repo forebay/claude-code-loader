@@ -5,6 +5,7 @@
 #include "claude.h"
 #include "cli/output.h"
 #include "cli/words.h"
+#include "current_folder.h"
 #include "launch.h"
 #include "open_pages.h"
 #include "pages/claude_pages.h"
@@ -15,8 +16,8 @@
 #define LOADER_WORD "loader"
 #define ACTION_WORD "action"
 
-/** Starts Claude Code with words, an array of texts, which is freed. */
-static int launch_with(spisor_program *program, cJSON *words) {
+/** Starts Claude Code with words, an array of texts. */
+static int launch_with(spisor_program *program, const cJSON *words) {
     int count = cJSON_GetArraySize(words);
     char **arguments = spisor_memory_allocate_zeroed((size_t)count + 1, sizeof *arguments);
     int is_ready = arguments != NULL;
@@ -25,13 +26,19 @@ static int launch_with(spisor_program *program, cJSON *words) {
     }
     int code = is_ready ? claude_launch(program, count, arguments) : cli_refuse(NULL);
     spisor_memory_release(arguments);
-    cJSON_Delete(words);
     return code;
 }
 
 /** What becomes of pages that were shown. */
-static int follow(spisor_program *program, const pages_ending *ending) {
-    return ending->words == NULL ? ending->code : launch_with(program, ending->words);
+static int follow(spisor_program *program, pages_ending *ending) {
+    cJSON *refusal = NULL;
+    int code = ending->code;
+    if (ending->words != NULL) {
+        int is_there = ending->folder == NULL || enter_folder(ending->folder, &refusal);
+        code = is_there ? launch_with(program, ending->words) : cli_refuse_printably(refusal);
+    }
+    pages_ending_free(ending);
+    return code;
 }
 
 /** Says that the pages do not come and why, refusal, which is freed. */

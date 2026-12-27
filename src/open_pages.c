@@ -11,6 +11,7 @@
 #include "pages/claude_pages.h"
 #include "program/environment.h"
 #include "service_refusal.h"
+#include "session_file.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 #include "spisor/path.h"
@@ -30,9 +31,17 @@ typedef struct pages_run {
     cJSON *start_refusal;
     char *folder;
     char *record;
+    char *session_files;
     claude_pages *pages;
     pages_ending *ending;
 } pages_run;
+
+void pages_ending_free(pages_ending *ending) {
+    cJSON_Delete(ending->words);
+    spisor_memory_release(ending->folder);
+    ending->words = NULL;
+    ending->folder = NULL;
+}
 
 static int is_drawable(const cJSON *environment) {
     const char *kind = spisor_program_variable(environment, "TERM");
@@ -40,11 +49,12 @@ static int is_drawable(const cJSON *environment) {
 }
 
 /** @implNote Words that cannot be kept for want of memory leave the pages open, where the user can press the key again. */
-static void start_after_pages(void *context, const cJSON *words) {
+static void start_after_pages(void *context, const cJSON *words, const char *folder) {
     pages_run *run = context;
-    cJSON_Delete(run->ending->words);
+    pages_ending_free(run->ending);
     run->ending->words = cJSON_Duplicate(words, 1);
-    if (run->ending->words != NULL) {
+    run->ending->folder = folder == NULL ? NULL : spisor_memory_duplicate_text(folder);
+    if (run->ending->words != NULL && (folder == NULL || run->ending->folder != NULL)) {
         run->drawing->leave(run->drawing->context, run->terminal, 0);
     }
 }
@@ -89,7 +99,8 @@ static int prepare(pages_run *run, cJSON **refusal) {
     *refusal = NULL;
     run->environment = layers_users_environment(spisor_program_environment(run->program));
     run->record = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
-    if (run->environment == NULL || run->record == NULL || !find_services(run, refusal) || !find_folder(run)) {
+    run->session_files = session_files_folder(spisor_program_state(run->program));
+    if (run->environment == NULL || run->record == NULL || run->session_files == NULL || !find_services(run, refusal) || !find_folder(run)) {
         return 0;
     }
     run->session = (claude_session){.environment = run->environment,
@@ -101,6 +112,7 @@ static int prepare(pages_run *run, cJSON **refusal) {
     run->place.session = &run->session;
     run->place.start_refusal = run->start_refusal;
     run->place.record = run->record;
+    run->place.session_files = run->session_files;
     run->place.context = run;
     run->place.find = look_for_claude;
     run->place.start = start_after_pages;
@@ -130,8 +142,7 @@ static int run_terminal(pages_run *run, cJSON **refusal) {
     run->drawing->release_refusal(run->drawing->context, &why);
     run->ending->code = ending.reason == TERMINAL_REASON_SIGNAL ? SIGNAL_CODE + (int)ending.signal : (int)ending.code;
     if (status != SPISOR_OK || ending.reason != TERMINAL_REASON_ASKED) {
-        cJSON_Delete(run->ending->words);
-        run->ending->words = NULL;
+        pages_ending_free(run->ending);
     }
     return status == SPISOR_OK;
 }
@@ -145,11 +156,12 @@ static void end_run(pages_run *run) {
     cJSON_Delete(run->environment);
     spisor_memory_release(run->folder);
     spisor_memory_release(run->record);
+    spisor_memory_release(run->session_files);
 }
 
 pages_outcome claude_show_pages(spisor_program *program, const char *page, pages_ending *ending, cJSON **refusal) {
     pages_run run = {.program = program, .ending = ending};
-    *ending = (pages_ending){0, NULL};
+    *ending = (pages_ending){0, NULL, NULL};
     *refusal = NULL;
     if (!is_drawable(spisor_program_environment(program))) {
         return PAGES_UNSEEN;

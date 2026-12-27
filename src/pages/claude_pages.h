@@ -15,6 +15,7 @@
 
 #define HOME_PAGE "home"
 #define MODELS_PAGE "models"
+#define SESSIONS_PAGE "sessions"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 
@@ -26,6 +27,8 @@ typedef struct claude_pages_place {
     const cJSON *start_refusal;
     /** The folder of the record of sessions (sessions_seen.h). */
     const char *record;
+    /** The folder of the settings files of the sessions there are (session_file.h). */
+    const char *session_files;
     const forebay_routing_definition *flow;
     const runtime_config_definition *config;
     const runtime_ui_definition *ui;
@@ -36,8 +39,11 @@ typedef struct claude_pages_place {
     void *context;
     /** claude_find (find_claude.h), asked again whenever the files are read. */
     int (*find)(void *context, char **binary, cJSON **refusal);
-    /** The user wants Claude Code started with words, an array of texts: the pages are to end, and it starts after them. */
-    void (*start)(void *context, const cJSON *words);
+    /**
+     * The user wants Claude Code started with words, an array of texts, in folder, NULL for theirs: the pages are to end, and
+     * it starts after them.
+     */
+    void (*start)(void *context, const cJSON *words, const char *folder);
 } claude_pages_place;
 
 typedef struct claude_pages claude_pages;

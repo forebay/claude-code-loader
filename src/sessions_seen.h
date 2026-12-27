@@ -10,9 +10,10 @@
 /**
  * The sessions recorded in folder, an array of {id, folder, seenAt, model, title}, the last started first. `seenAt` is
  * in milliseconds since 1970, `model` and `title` are null when Claude Code never told them, and it tells a title only
- * when the user gave one. Empty for no record and for a damaged one; NULL when it cannot be read or memory runs out.
+ * when the user gave one. Empty for no record and for a damaged one; NULL with *refusal set when it cannot be read, and
+ * with it NULL when memory runs out.
  */
-cJSON *sessions_seen(const char *folder);
+cJSON *sessions_seen(const char *folder, cJSON **refusal);
 
 /**
  * Puts the session `told`, what Claude Code hands a hook of a session's start, first in the record in folder, as seen

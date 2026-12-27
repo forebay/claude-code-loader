@@ -10,6 +10,7 @@
 #include "pages/claude_state.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
+#include "pages/session_rows.h"
 #include "start_settings.h"
 #include "text.h"
 #include "visible_text.h"
@@ -27,6 +28,7 @@
 #define AGAIN_KEY "r"
 #define APPLICATION_ROW "application"
 #define SIGN_IN_ROW "sign-in"
+#define SESSIONS_KEY "s"
 #define SIGN_IN_KEY "g"
 
 static const char *label_of(const start_choice *choices, size_t count, const char *value) {
@@ -134,15 +136,70 @@ static void tell_first_steps(const claude_pages *pages) {
 }
 
 static void tell_starts(const claude_pages *pages, page_texts *texts) {
-    static const char *const COLUMNS[] = {"", ""};
     const page_facts *facts = &pages->facts;
-    paint_columns(pages->writer, COLUMNS, 2, 2);
+    paint_plain_columns(pages->writer);
     tell_application(pages, texts);
     if (is_unanswered(facts)) {
         tell_first_steps(pages);
     }
     tell_start(pages, texts, START_ROW, "Start", start_said(facts, texts), "start");
     tell_start(pages, texts, CONTINUE_ROW, "Continue", continue_said(facts, texts), "continue");
+}
+
+/** Which sessions want something of the user, nothing for none. */
+static void tell_waiting(const claude_pages *pages, page_texts *texts) {
+    static const page_column COLUMNS[] = {{"Waits for you", 0}, {"", 0}};
+    int count = 0;
+    const cJSON *session;
+    cJSON_ArrayForEach(session, open_sessions(pages)) {
+        const char *waits_for = session_waits_for(texts, session);
+        const char *row = waits_for == NULL ? NULL : open_session_row(texts, session);
+        if (row == NULL) {
+            continue;
+        }
+        if (count++ == 0) {
+            paint_gap(pages->writer);
+            paint_columns(pages->writer, COLUMNS, 2);
+        }
+        const char *where = session_folder(pages, texts, session);
+        paint_row(pages->writer, &(page_row){.id = row,
+                                             .label = session_name(texts, session),
+                                             .cells = {{page_text_joined(texts, waits_for, ", in ", where, NULL), TERMINAL_ROLE_WARNING_TEXT}},
+                                             .keys = {{PAGE_ENTER, "go to it"}}});
+    }
+}
+
+/** How many sessions are open, and how many of them in the background. */
+static const char *sessions_said(const claude_pages *pages, page_texts *texts) {
+    char open[32];
+    char background[48] = "";
+    int count = 0;
+    int background_count = 0;
+    const cJSON *session;
+    if (open_sessions(pages) == NULL) {
+        return claude_absence_said(pages, QUESTION_SESSIONS);
+    }
+    cJSON_ArrayForEach(session, open_sessions(pages)) {
+        int is_background = cJSON_IsTrue(member(session, "isBackground"));
+        background_count += is_background;
+        count += !is_background;
+    }
+    snprintf(open, sizeof open, count == 0 ? "none open" : "%d open", count);
+    if (background_count > 0) {
+        snprintf(background, sizeof background, ", %d in the background", background_count);
+    }
+    return page_text_joined(texts, open, background, NULL);
+}
+
+static void tell_sessions(const claude_pages *pages, page_texts *texts) {
+    const claude_answer *known = &pages->questions.known[QUESTION_SESSIONS];
+    int has_failed = known->state == CLAUDE_FAILED;
+    paint_row(pages->writer, &(page_row){.id = SESSIONS_PAGE,
+                                         .label = "Sessions",
+                                         .cells = {{sessions_said(pages, texts), has_failed ? TERMINAL_ROLE_WARNING_TEXT
+                                                                                            : TERMINAL_ROLE_TEXT}},
+                                         .about = has_failed ? page_text_of_refusal(texts, known->refusal) : NULL,
+                                         .keys = {{PAGE_ENTER, "open"}}});
 }
 
 /** What stands beside who answers slot: whose model it is, or which one is gone. */
@@ -176,11 +233,11 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
 }
 
 static void tell_models(const claude_pages *pages, page_texts *texts) {
-    static const char *const COLUMNS[] = {CLAUDE_LABEL "'s models", "Answered by", ""};
+    static const page_column COLUMNS[] = {{CLAUDE_LABEL "'s models", 0}, {"Answered by", 0}, {"", 1}};
     const page_facts *facts = &pages->facts;
     const cJSON *slot;
     paint_gap(pages->writer);
-    paint_columns(pages->writer, COLUMNS, 3, 2);
+    paint_columns(pages->writer, COLUMNS, 3);
     cJSON_ArrayForEach(slot, member(facts->choices, "slots")) {
         tell_slot(pages, texts, slot);
     }
@@ -228,12 +285,12 @@ static const char *plugins_said(const page_facts *facts, page_texts *texts) {
 }
 
 static void tell_others(const claude_pages *pages, page_texts *texts) {
-    static const char *const COLUMNS[] = {"", ""};
     const page_facts *facts = &pages->facts;
     const char *about = facts->plugins_refusal == NULL ? NULL : page_text_of_refusal(texts, facts->plugins_refusal);
     int is_troubled = facts->plugins_refusal != NULL || facts->broken_plugin_count > 0;
     paint_gap(pages->writer);
-    paint_columns(pages->writer, COLUMNS, 2, 2);
+    paint_plain_columns(pages->writer);
+    tell_sessions(pages, texts);
     paint_row(pages->writer, &(page_row){.id = PROVIDERS_ROW,
                                          .label = "Providers",
                                          .cells = {{providers_said(facts, texts), TERMINAL_ROLE_TEXT}},
@@ -253,6 +310,7 @@ static void tell_keys(const claude_pages *pages) {
         int is_there;
     } keys[] = {{CONTINUE_KEY, "continue", pages->facts.start_refusal == NULL},
                 {MODELS_KEY, "models", 1},
+                {SESSIONS_KEY, "sessions", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
                 {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
@@ -285,6 +343,7 @@ static void tell(claude_pages *pages, page_texts *texts) {
     pages->writer->title(pages->writer->context, "", claude_version_said(pages, texts));
     tell_place(pages, texts);
     tell_starts(pages, texts);
+    tell_waiting(pages, texts);
     tell_models(pages, texts);
     tell_others(pages, texts);
     tell_keys(pages);
@@ -307,13 +366,18 @@ static int start(claude_pages *pages, const char *word) {
     if (words == NULL) {
         return 0;
     }
-    pages->place->start(pages->place->context, words);
+    pages->place->start(pages->place->context, words, NULL);
     cJSON_Delete(words);
     return 1;
 }
 
 static int is_key(const char *row, const char *key, const char *id, const char *letter) {
     return (letter != NULL && strcmp(key, letter) == 0) || (strcmp(key, PAGE_ENTER) == 0 && strcmp(row, id) == 0);
+}
+
+/** The page that has row too; NULL for none. */
+static const char *page_of_row(const char *row) {
+    return is_model_row(row) ? MODELS_PAGE : is_open_session_row(row) ? SESSIONS_PAGE : NULL;
 }
 
 /** The page row and key lead to; NULL for none. */
@@ -323,6 +387,7 @@ static const char *page_behind(const char *row, const char *key) {
         const char *key;
         const char *page;
     } WAYS[] = {{MODELS_PAGE, MODELS_KEY, MODELS_PAGE},
+                {SESSIONS_PAGE, SESSIONS_KEY, SESSIONS_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
                 {APPLICATION_ROW, NULL, APPLICATION_PAGE},
@@ -333,13 +398,13 @@ static const char *page_behind(const char *row, const char *key) {
             return WAYS[index].page;
         }
     }
-    return strcmp(key, PAGE_ENTER) == 0 && is_model_row(row) ? MODELS_PAGE : NULL;
+    return strcmp(key, PAGE_ENTER) == 0 ? page_of_row(row) : NULL;
 }
 
 static int chosen(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
     const char *page = page_behind(row, key);
     if (page != NULL) {
-        pages_stand(pages, is_model_row(row) && strcmp(key, PAGE_ENTER) == 0 ? row : "");
+        pages_stand(pages, strcmp(key, PAGE_ENTER) == 0 && page_of_row(row) != NULL ? row : "");
         pages->writer->go(pages->writer->context, page);
         return 1;
     }
@@ -361,4 +426,4 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
     return 1;
 }
 
-const own_page OWN_HOME_PAGE = {HOME_PAGE, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN), tell, chosen};
+const own_page OWN_HOME_PAGE = {HOME_PAGE, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN) | ASKS(QUESTION_SESSIONS), tell, chosen};

@@ -13,6 +13,11 @@ static cJSON *gone_refusal(void) {
     return cli_refusal(&GONE, 1, "go into another folder and start again");
 }
 
+static cJSON *closed_refusal(const char *folder) {
+    const char *parts[] = {"the folder ", folder, " is gone or may not be entered" NOTHING_STARTED};
+    return cli_refusal(parts, sizeof parts / sizeof *parts, "bring it back, or start a new session in another folder");
+}
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -36,6 +41,23 @@ char *current_folder(cJSON **refusal) {
     return folder;
 }
 
+static wchar_t *wide_of(const char *text) {
+    int size = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
+    wchar_t *wide = size <= 0 ? NULL : spisor_memory_allocate((size_t)size * sizeof *wide);
+    if (wide != NULL) {
+        (void)MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, size);
+    }
+    return wide;
+}
+
+int enter_folder(const char *folder, cJSON **refusal) {
+    wchar_t *wide = wide_of(folder);
+    int is_entered = wide != NULL && SetCurrentDirectoryW(wide);
+    *refusal = wide == NULL || is_entered ? NULL : closed_refusal(folder);
+    spisor_memory_release(wide);
+    return is_entered;
+}
+
 #else
 
 #include <errno.h>
@@ -57,6 +79,12 @@ char *current_folder(cJSON **refusal) {
             return NULL;
         }
     }
+}
+
+int enter_folder(const char *folder, cJSON **refusal) {
+    int is_entered = chdir(folder) == 0;
+    *refusal = is_entered ? NULL : closed_refusal(folder);
+    return is_entered;
 }
 
 #endif

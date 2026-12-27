@@ -1,10 +1,19 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "pages/ago.h"
 
 #include <stdio.h>
+#include <time.h>
 
 #define MINUTE INT64_C(60000)
 #define HOUR (60 * MINUTE)
 #define DAY (24 * HOUR)
+#define WEEK (7 * DAY)
+
+static const char *const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+static const char *const WEEK_DAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
 void ago_said(char text[AGO_SIZE], int64_t moment, int64_t now) {
     int64_t passed = now - moment;
@@ -18,8 +27,40 @@ void ago_said(char text[AGO_SIZE], int64_t moment, int64_t now) {
     snprintf(text, AGO_SIZE, "%lld %s%s ago", count, name, count == 1 ? "" : "s");
 }
 
+static int local_time(int64_t moment, struct tm *local) {
+    time_t seconds = (time_t)(moment / 1000);
+#if defined(_WIN32)
+    return localtime_s(local, &seconds) == 0;
+#else
+    return localtime_r(&seconds, local) != NULL;
+#endif
+}
+
+void time_said(char text[MOMENT_SIZE], int64_t moment) {
+    struct tm local;
+    text[0] = '\0';
+    if (local_time(moment, &local)) {
+        snprintf(text, MOMENT_SIZE, "%02d:%02d", local.tm_hour, local.tm_min);
+    }
+}
+
+void moment_said(char text[MOMENT_SIZE], int64_t moment, int64_t now) {
+    struct tm then;
+    struct tm today;
+    text[0] = '\0';
+    if (!local_time(moment, &then) || !local_time(now, &today)) {
+        return;
+    }
+    int is_today = then.tm_year == today.tm_year && then.tm_yday == today.tm_yday;
+    int is_recent = moment <= now && now - moment < WEEK - DAY;
+    if (is_today || is_recent) {
+        snprintf(text, MOMENT_SIZE, "%s %02d:%02d", is_today ? "today" : WEEK_DAYS[then.tm_wday], then.tm_hour, then.tm_min);
+    } else {
+        snprintf(text, MOMENT_SIZE, "%s %d", MONTHS[then.tm_mon], then.tm_mday);
+    }
+}
+
 int day_said(char text[DAY_SIZE], const char *moment) {
-    static const char *const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     int year = 0;
     int month = 0;
     int day = 0;
