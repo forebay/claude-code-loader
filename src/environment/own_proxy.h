@@ -17,7 +17,7 @@ int is_proxy_passed_by(const claude_session *session, const cJSON *layers, cJSON
  * Adds this computer to the exceptions of environment under both names, keeping what the user has there; 0 when memory runs
  * out.
  *
- * @implNote Of one name alone the other gets a copy, since a program that reads that first would lose the user's.
+ * @implNote Of one name alone, the other empty or missing, that other gets a copy, since a program that reads that first would lose the user's.
  */
 int pass_proxy_by(cJSON *environment);
 

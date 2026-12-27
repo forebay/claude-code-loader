@@ -97,7 +97,7 @@ static int except_here(cJSON *environment, const char *name, const char *excepti
 }
 
 static char *exceptions_of(const cJSON *environment, const char *name, const char *other_name) {
-    const char *exceptions = spisor_program_variable(environment, name);
+    const char *exceptions = filled_text(spisor_program_variable(environment, name));
     const char *found = exceptions != NULL ? exceptions : spisor_program_variable(environment, other_name);
     return spisor_memory_duplicate_text(found == NULL ? "" : found);
 }
