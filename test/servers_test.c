@@ -20,7 +20,7 @@
 #define VARIABLE "an address with a variable in it"
 #define SERVER_SHOWN(id, name, scope, kind, address, state, can_sign_in)                                                             \
     "{\"id\":\"" id "\",\"name\":\"" name "\",\"scope\":\"" scope "\",\"kind\":\"" kind "\",\"address\":\"" address                      \
-    "\",\"state\":\"" state "\",\"canSignIn\":" can_sign_in "}"
+    "\",\"state\":\"" state "\",\"canSignIn\":" can_sign_in ",\"signInRefusal\":null}"
 #define SERVER(name, scope, kind, address, state, can_sign_in)                                                         \
     SERVER_SHOWN(name, name, scope, kind, address, state, can_sign_in)
 #define RECORDED                                                                                                       \
@@ -99,7 +99,7 @@ static claude_session session_of(const asking_page *page, const char *managed, c
 static void expect_servers(const asking_page *page, const char *expected, const char *unreadable, const char *label) {
     cJSON *refusal = NULL;
     const claude_session session = session_of(page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, &refusal);
+    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
     CHECK(refusal == NULL);
     CHECK(cJSON_IsNull(member(servers, "refusal")));
     expect_json(member(servers, "servers"), expected, label);
@@ -115,7 +115,7 @@ static void expect_servers(const asking_page *page, const char *expected, const 
 /** Expects the first server a page started with session shows to be in state. */
 static void expect_session_state(const claude_session *session, const char *state, const char *label) {
     cJSON *refusal = NULL;
-    cJSON *servers = claude_servers(session, &refusal);
+    cJSON *servers = claude_servers(session, FAKE_CLAUDE_PATH, &refusal);
     CHECK(refusal == NULL);
     check_text(json_text(cJSON_GetArrayItem(member(servers, "servers"), 0), "state"), state, label);
     cJSON_Delete(servers);
@@ -473,7 +473,7 @@ static void no_state_is_guessed_when_settings_cannot_be_read(void) {
     write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
     cJSON *refusal = NULL;
     const claude_session session = session_of(&page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, &refusal);
+    cJSON *servers = claude_servers(&session, page.place.binary, &refusal);
     CHECK(refusal == NULL);
     expect_json(member(servers, "servers"),
                 "[" SERVER("twice", "project", "stdio", "here", "not-known", "false") ","
@@ -613,13 +613,42 @@ static void a_project_is_found_by_the_letters_it_was_typed_in(void) {
     write_project(&page, lower, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
     page.place.directory = lower;
     expect_servers(&page, "[{\"id\":\"twice\",\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
-                          "\"state\":\"on\",\"canSignIn\":false}]", NULL, "the folder as it was typed");
+                          "\"state\":\"on\",\"canSignIn\":false,\"signInRefusal\":null}]", NULL, "the folder as it was typed");
     if (IS_WINDOWS) {
         page.place.directory = upper;
         expect_servers(&page, "[]", NULL, "the folder in other letters");
     }
     spisor_memory_release(upper);
     spisor_memory_release(lower);
+    close_page(&page);
+}
+
+/** Expects the first server of the page to be signed in to, or the page to be told that said is in the way. */
+static void expect_sign_in(const asking_page *page, const char *said, const char *label) {
+    cJSON *refusal = NULL;
+    const claude_session session = session_of(page, NULL, NULL, 0);
+    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
+    const cJSON *server = cJSON_GetArrayItem(member(servers, "servers"), 0);
+    CHECK(cJSON_IsBool(member(server, "canSignIn")) && cJSON_IsTrue(member(server, "canSignIn")) == (said == NULL));
+    check_text_or_none(json_text(member(server, "signInRefusal"), "message"), said, label);
+    cJSON_Delete(servers);
+}
+
+static void a_sign_in_is_offered_where_the_name_reaches_claude_code(void) {
+    asking_page page;
+    open_configured(&page, "sign-in-rows");
+    write_text(page.folder, "claude.cmd", "@exit\r\n");
+    char *batch = below(page.folder, "claude.cmd");
+    write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a&b\":{\"url\":\"http://127.0.0.1:9\"}}}");
+    expect_sign_in(&page, NULL, "a program");
+    if (IS_WINDOWS) {
+        page.place.binary = batch;
+        expect_sign_in(&page, "there is an ampersand in its name, which Windows may act on instead of handing it to Claude Code",
+                       "a batch file");
+        write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"--scope\":{\"url\":\"http://127.0.0.1:9\"}}}");
+        expect_sign_in(&page, NULL, "a batch file and a name it does not act on");
+    }
+    spisor_memory_release(batch);
     close_page(&page);
 }
 
@@ -634,7 +663,7 @@ static void a_folder_behind_a_link_is_the_one_it_leads_to(void) {
     if (create_folder_link_or_skip(link, project)) {
         page.place.directory = behind;
         expect_servers(&page, "[{\"id\":\"twice\",\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
-                              "\"state\":\"on\",\"canSignIn\":false}]", NULL, "a folder behind a link");
+                              "\"state\":\"on\",\"canSignIn\":false,\"signInRefusal\":null}]", NULL, "a folder behind a link");
     }
     spisor_memory_release(behind);
     spisor_memory_release(link);
@@ -769,6 +798,7 @@ int main(void) {
     a_project_is_filed_under_its_main_checkout();
     a_worktree_git_does_not_know_there_is_filed_under_itself();
     a_project_is_found_by_the_letters_it_was_typed_in();
+    a_sign_in_is_offered_where_the_name_reaches_claude_code();
     a_folder_behind_a_link_is_the_one_it_leads_to();
     a_worktree_without_a_main_checkout_is_filed_under_its_repository();
     a_check_says_how_each_is_and_no_key();

@@ -12,6 +12,7 @@
 #include "real_folder.h"
 #include "said.h"
 #include "server_address.h"
+#include "server_sign_in.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
 #include "spisor/path.h"
@@ -28,6 +29,8 @@
  * it and the folder Claude Code is started in is.
  */
 typedef struct server_reading {
+    const char *binary;
+    const cJSON *environment;
     cJSON *state;
     const cJSON *project;
     int is_project_trusted;
@@ -141,6 +144,17 @@ static const char *kind_of(const cJSON *server) {
     return type != NULL ? type : json_text(server, "url") != NULL ? "http" : "stdio";
 }
 
+/** Adds whether server can be signed in to and, when only its name is in the way, why not; 0 when memory runs out. */
+static int add_sign_in(cJSON *read, const server_reading *reading, const cJSON *server) {
+    int has_sign_in = json_text(server, "url") != NULL;
+    cJSON *refusal = NULL;
+    cJSON *command = has_sign_in ? server_sign_in(reading->binary, reading->environment, server->string, &refusal) : NULL;
+    int is_whole = (!has_sign_in || command != NULL || refusal != NULL) &&
+                   cJSON_AddBoolToObject(read, "canSignIn", command != NULL) != NULL;
+    cJSON_Delete(command);
+    return add_new_item(read, "signInRefusal", refusal == NULL ? cJSON_CreateNull() : refusal) && is_whole;
+}
+
 static cJSON *read_server(const server_reading *reading, const char *scope, const cJSON *server) {
     cJSON *read = cJSON_CreateObject();
     char *address = server_address(server);
@@ -150,7 +164,7 @@ static cJSON *read_server(const server_reading *reading, const char *scope, cons
                    add_visible(read, "kind", kind_of(server)) &&
                    add_visible(read, "address", address) &&
                    cJSON_AddStringToObject(read, "state", state_of(reading, scope, server->string)) != NULL &&
-                   cJSON_AddBoolToObject(read, "canSignIn", json_text(server, "url") != NULL) != NULL;
+                   add_sign_in(read, reading, server);
     spisor_memory_release(address);
     return whole_or_nothing(read, is_whole);
 }
@@ -261,13 +275,13 @@ static void read_all_behind_links(server_reading *reading, const claude_session 
     spisor_memory_release(folder);
 }
 
-cJSON *claude_servers(const claude_session *session, cJSON **refusal) {
+cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **refusal) {
     char *home = spisor_program_home(session->environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, refusal);
     if (home == NULL) {
         return NULL;
     }
     spisor_memory_release(home);
-    server_reading reading = {.servers = cJSON_CreateArray(), .unreadable = cJSON_CreateArray()};
+    server_reading reading = {.binary = binary, .environment = session->environment, .servers = cJSON_CreateArray(), .unreadable = cJSON_CreateArray()};
     reading.is_whole = reading.servers != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
         read_all_behind_links(&reading, session);
