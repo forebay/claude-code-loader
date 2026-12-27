@@ -5,17 +5,19 @@
 #include "application.h"
 #include "login.h"
 #include "plugins.h"
+#include "servers.h"
 #include "sessions.h"
 #include "spisor/allocation.h"
 #include "text.h"
 #include "version.h"
 
 static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
-                                                                    &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION, &CLAUDE_PLUGIN_CHANGE};
+                                                                    &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION, &CLAUDE_PLUGIN_CHANGE,
+                                                                    &CLAUDE_SERVER_CHECK};
 
 static void have_all_due(page_questions *questions) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
-        questions->is_due[index] = 1;
+        questions->is_due[index] = index != QUESTION_PLUGIN_CHANGE && index != QUESTION_SERVER_CHECK;
     }
 }
 
@@ -83,9 +85,13 @@ static int look(page_questions *questions) {
 }
 
 /** @implNote An older Claude Code may read the words of a question as something else, so only its version is asked before. */
-static int is_askable(const page_questions *questions, int index) {
+int page_questions_can_ask(const page_questions *questions) {
     const char *state = json_text(questions->application, "state");
-    return questions->binary != NULL && (index == QUESTION_VERSION || strcmp(state, "usable") == 0);
+    return questions->binary != NULL && state != NULL && strcmp(state, "usable") == 0;
+}
+
+static int is_askable(const page_questions *questions, int index) {
+    return questions->binary != NULL && (index == QUESTION_VERSION || page_questions_can_ask(questions));
 }
 
 /** Asks with `more` as claude_ask; 0 when memory runs out. */
@@ -133,6 +139,14 @@ int page_questions_bring(page_questions *questions, const char *binary, unsigned
 void page_questions_ask_again(page_questions *questions, unsigned asks) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
         questions->is_due[index] |= (asks & ASKS(index)) != 0;
+    }
+}
+
+void page_questions_leave(page_questions *questions, page_question question) {
+    questions->is_due[question] = 0;
+    if (questions->askers[question] != NULL) {
+        claude_leave(questions->askers[question]);
+        (void)look_at(questions, question);
     }
 }
 

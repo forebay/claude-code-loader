@@ -15,6 +15,9 @@ typedef struct page_facts {
     cJSON *start_refusal;
     /** What start_settings answers. */
     cJSON *start;
+    /** What claude_servers answers. */
+    cJSON *servers;
+    cJSON *servers_refusal;
     /** What sessions_seen answers, and the last one of the folder among them. */
     cJSON *seen;
     cJSON *seen_refusal;

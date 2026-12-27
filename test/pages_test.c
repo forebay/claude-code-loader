@@ -10,6 +10,7 @@
 #include "cli/refusal.h"
 #include "page_book.h"
 #include "pages/ago.h"
+#include "pages/server_rows.h"
 
 #if defined(_WIN32)
 #include <direct.h>
@@ -163,10 +164,11 @@ static void home_tells_what_the_files_know(void) {
                "heading \n"
                "row Sessions | none open\n"
                "row Plugins | 0 on\n"
+               "row Servers | none added\n"
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmspiogr", "the keys of the page");
+    check_text(opened.keys, "cmspviogr", "the keys of the page");
     end_book();
 }
 
@@ -225,7 +227,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "mspiogr", "no key continues");
+    check_text(opened.keys, "mspviogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -243,6 +245,7 @@ static void in_a_folder_that_is_gone_the_pages_stand(void) {
     open_home();
     book_expect(&opened.book, "text a folder that is gone. Claude login: ");
     book_expect(&opened.book, "not possible here | The folder you are in is gone or may not be read. Go into another folder");
+    book_expect(&opened.book, "row Servers | cannot be read\n");
     book_choose(&opened.book, "continue");
     expect_started("nothing", "without a folder");
     end_book();
@@ -855,6 +858,145 @@ static void a_change_is_waited_for_when_the_pages_close(void) {
     CHECK(now_milliseconds() - before < 20000);
 }
 
+/* The servers of Claude Code. */
+
+static void open_servers_page(void) {
+    lay_out(NULL);
+    add_servers();
+    answer_claude("mcp-list.out", CHECKED_SERVERS);
+    open_at(SERVERS_PAGE);
+    while (!page_questions_can_ask(&opened.scene.pages->questions)) {
+        book_wait(&opened.book);
+    }
+}
+
+static void check_servers(void) {
+    book_press(&opened.book, "server/weather", "c");
+    book_choose(&opened.book, "yes");
+}
+
+static void servers_are_told_from_the_files_and_started_by_nobody(void) {
+    open_servers_page();
+    book_expect(&opened.book, "title Servers | not checked\n");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | on | Whether it answers shows after a check. Its keys are "
+                              "never shown.\n"
+                              "row barn | npx | by you | on | ");
+    book_expect(&opened.book, "row seeds | mcp.seeds.example | by the project | waits for approval | ");
+    book_expect(&opened.book, "row Check all of them | Those of plugins and of your Claude account show once they are checked.\n");
+    book_expect_keys(&opened.book, "server/weather", "enter details, l sign in");
+    book_expect_keys(&opened.book, "server/barn", "enter details");
+    book_expect_keys(&opened.book, "server/seeds", "enter details");
+    book_choose(&opened.book, "server/barn");
+    book_expect(&opened.book, "title barn\ntext On.\n");
+    book_expect(&opened.book, "text Added by you.\ntext Program or address: npx\n");
+    CHECK(strstr(opened.book.told, "secret") == NULL);
+    expect_calls("mcp", 0);
+    end_book();
+}
+
+static void a_check_starts_them_after_a_yes_alone(void) {
+    open_servers_page();
+    book_press(&opened.book, "server/weather", "c");
+    book_expect(&opened.book, "title Check all of them?\ntext Claude Code starts every server that is on to see whether it answers. ");
+    book_choose(&opened.book, "no");
+    book_expect(&opened.book, "title Servers | not checked\n");
+    expect_calls("mcp list", 0);
+    check_servers();
+    wait_for_text("title Servers | checked ");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | needs a sign-in | ");
+    book_expect(&opened.book, "row barn | npx | by you | failed | It ended before it answered.\n");
+    book_expect(&opened.book, "row seeds | mcp.seeds.example | by the project | waits for approval | ");
+    book_expect(&opened.book, "row plugin:harvest:db |  | by a plugin | connected | ");
+    book_expect(&opened.book, "row claude.ai Calendar |  | by your account | needs a sign-in | ");
+    book_expect(&opened.book, "row Check again\n");
+    book_expect_keys(&opened.book, "server/claude.ai Calendar", "enter details, l sign in");
+    CHECK(strstr(opened.book.told, "secret") == NULL);
+    end_book();
+}
+
+static void leaving_the_page_stops_the_check(void) {
+    open_servers_page();
+    answer_claude("mcp-list.hang", "");
+    check_servers();
+    book_expect(&opened.book, "title Servers | checking\n");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | asking | Leaving this page stops the check.\n");
+    book_expect(&opened.book, "row seeds | mcp.seeds.example | by the project | waits for approval | ");
+    int64_t before = now_milliseconds();
+    book_open(&opened.book, HOME_PAGE);
+    book_escape(&opened.book);
+    book_escape(&opened.book);
+    CHECK(now_milliseconds() - before < 20000);
+    CHECK(!are_servers_being_checked(opened.scene.pages));
+    end_book();
+}
+
+static void a_check_that_fails_is_said_without_a_key(void) {
+    open_servers_page();
+    answer_claude("mcp-list.code", "1");
+    answer_claude("mcp-list.err", "cannot start secret-argument\n");
+    check_servers();
+    wait_for_text("status The check failed: claude mcp list ended with 1.");
+    book_expect(&opened.book, "title Servers | not checked\n");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | on | ");
+    CHECK(strstr(opened.book.told, "secret") == NULL);
+    end_book();
+}
+
+static void a_sign_in_takes_the_terminal_and_comes_back(void) {
+    open_servers_page();
+    book_press(&opened.book, "server/weather", "l");
+    CHECK(opened.hand_over_count == 1 && opened.await_count == 0);
+    expect_calls("mcp login -- weather", 1);
+    book_expect(&opened.book, "status The sign-in to weather is over. A check says whether it answers now.");
+    answer_claude("mcp-login.code", "1");
+    book_press(&opened.book, "server/weather", "l");
+    CHECK(opened.hand_over_count == 2 && opened.await_count == 1);
+    book_expect(&opened.book, "status The sign-in to weather ended before it was done.");
+    book_press(&opened.book, "server/barn", "l");
+    CHECK(opened.hand_over_count == 2);
+    end_book();
+}
+
+static void where_no_server_is_added_those_of_plugins_can_be_checked(void) {
+    lay_out(NULL);
+    open_at(SERVERS_PAGE);
+    book_expect(&opened.book, "text You added no server, and this project brings none.\n");
+    book_expect(&opened.book, "row Check those of plugins and of your Claude account | ");
+    end_book();
+}
+
+static void a_file_of_servers_that_cannot_be_read_is_named(void) {
+    lay_out(NULL);
+    add_servers();
+    write_scene_file(ORCHARD, ".mcp.json", "{\"mcpServers\": ");
+    open_at(SERVERS_PAGE);
+    book_expect(&opened.book, ".mcp.json cannot be read, so its servers are missing here.\n");
+    book_expect(&opened.book, "row weather | ");
+    end_book();
+}
+
+static void without_a_claude_code_nothing_is_checked(void) {
+    lay_out(NULL);
+    add_servers();
+    stand_in.claude = NULL;
+    open_at(SERVERS_PAGE);
+    book_expect_keys(&opened.book, "server/weather", "enter details");
+    book_choose(&opened.book, "check");
+    check_text(book_page(&opened.book), SERVERS_PAGE, "the page seen");
+    book_expect(&opened.book, "status Only Claude Code can check them, and it is not there, too old, or did not answer yet.");
+    end_book();
+}
+
+static void home_tells_how_many_servers_wait(void) {
+    lay_out(NULL);
+    add_servers();
+    open_home();
+    book_expect(&opened.book, "row Servers | 3 added, 1 to approve\n");
+    book_press(&opened.book, "start", "v");
+    check_text(book_page(&opened.book), SERVERS_PAGE, "the page of the servers");
+    end_book();
+}
+
 /* Models. */
 
 static void models_tells_every_place_and_how_it_stands(void) {
@@ -1001,6 +1143,15 @@ int main(void) {
     plugins_that_are_not_told_are_asked_for_again();
     home_tells_how_a_change_ended_that_was_left();
     a_change_is_waited_for_when_the_pages_close();
+    servers_are_told_from_the_files_and_started_by_nobody();
+    a_check_starts_them_after_a_yes_alone();
+    leaving_the_page_stops_the_check();
+    a_check_that_fails_is_said_without_a_key();
+    a_sign_in_takes_the_terminal_and_comes_back();
+    where_no_server_is_added_those_of_plugins_can_be_checked();
+    a_file_of_servers_that_cannot_be_read_is_named();
+    without_a_claude_code_nothing_is_checked();
+    home_tells_how_many_servers_wait();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

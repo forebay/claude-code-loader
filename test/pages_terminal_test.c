@@ -48,6 +48,7 @@ static const shown_scene SCENES[] = {
     {"models", MODELS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
     {"missing", HOME_PAGE, NULL, 0, 1, "{}", NULL, NULL, NULL},
     {"too-old", HOME_PAGE, CHOSEN, 1, 1, "{}", "2.1.310 (Claude Code)\n", NULL, NULL},
+    {"servers", SERVERS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
     {"plugins", CLAUDE_PLUGINS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, SOME_PLUGINS},
 };
 
@@ -98,6 +99,10 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     if (shown->plugins != NULL) {
         answer_claude("plugin-list.out", shown->plugins);
     }
+    if (shown->agents != NULL || strcmp(shown->page, SERVERS_PAGE) == 0) {
+        add_servers();
+    }
+    answer_claude("mcp-list.out", CHECKED_SERVERS);
     answer_claude("plugin-install.out", "{\"outcome\": \"error\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "
                                         "\"command\": \"npm install --global cider-press\", \"sha256\": \"5e1f\"}}\n");
     stand_in.claude = shown->version == NULL ? NULL : FAKE_CLAUDE_PATH;
@@ -227,6 +232,29 @@ static void plugins_are_shown_searched_and_added(int columns) {
     finish_with(&terminal, "starts nothing");
 }
 
+static void servers_are_shown_and_checked(int columns) {
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, "servers");
+    terminal_wait_for(&terminal, "seeds");
+    keep_screen(&terminal, "servers");
+    terminal_press(&terminal, "c");
+    terminal_wait_for(&terminal, "Yes, check them");
+    keep_screen(&terminal, "servers-check");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Calendar");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, DOWN);
+    terminal_wait_for(&terminal, "It ended before it");
+    keep_screen(&terminal, "servers-checked");
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Added by you");
+    keep_screen(&terminal, "servers-one");
+    terminal_press(&terminal, ESCAPE);
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+}
+
 static void a_first_start_and_a_refused_one_are_told(int columns) {
     static const struct {
         const char *name;
@@ -270,6 +298,7 @@ int main(int count, char **arguments) {
         home_leads_to_the_models_and_back_and_starts(WIDTHS[index]);
         the_sessions_are_shown_and_a_waiting_one_is_pointed_at(WIDTHS[index]);
         plugins_are_shown_searched_and_added(WIDTHS[index]);
+        servers_are_shown_and_checked(WIDTHS[index]);
         a_model_is_asked_for_before_it_is_taken_out(WIDTHS[index]);
         a_first_start_and_a_refused_one_are_told(WIDTHS[index]);
         claude_is_offered_where_it_is_missing_or_too_old(WIDTHS[index]);
