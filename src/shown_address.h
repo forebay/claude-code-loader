@@ -1,7 +1,8 @@
 #ifndef SHOWN_ADDRESS_H
 #define SHOWN_ADDRESS_H
 
-/** @file The address of a marketplace as the user may be shown it: a key can stand in its user part, its query and its fragment. */
+/** @file The address of a marketplace as the user may be shown it: a key can stand in its user part,
+ * its query, its fragment and, with a scheme, behind a `;` or a `&` in the last part of its path. */
 
 /**
  * address without any of these, or that it cannot be read where it is not sure what they are; a folder of this computer
