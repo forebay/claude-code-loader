@@ -65,6 +65,7 @@ add_library(claude_objects OBJECT
     src/said.c
     src/server_address.c
     src/server_check.c
+    src/server_sign_in.c
     src/servers.c
     src/service_refusal.c
     src/sessions.c
