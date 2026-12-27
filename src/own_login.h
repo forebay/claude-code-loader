@@ -25,7 +25,8 @@ int has_bare_login(const cJSON *environment, const char *placeholder);
  * Sets *path to the file Claude Code keeps its state in, freed by the caller, NULL when no folder for it is known; 0 when
  * memory runs out.
  *
- * @implNote Measured with Claude Code 2.1.358: a CLAUDE_CONFIG_DIR of blanks alone is a folder, and only an empty one is none.
+ * @implNote Measured with Claude Code 2.1.358: a CLAUDE_CONFIG_DIR of blanks alone is a folder, and only an empty one is none. It
+ * goes by CLAUDE_OLDER_STATE_FILE alone where that is a file of any byte, a blank or half a JSON too, and reads no other then.
  */
 int claude_state_file(const cJSON *environment, char **path);
 
