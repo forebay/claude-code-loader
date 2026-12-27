@@ -36,6 +36,24 @@ claude_test(model_choices_test)
 target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry)
 
+function(claude_pages_test name)
+    claude_test(${name})
+    target_link_libraries(${name} PRIVATE forebay_objects runtime_objects runtime_secret_store runtime_path_entry)
+    target_include_directories(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/runtime/src)
+    target_compile_definitions(${name} PRIVATE RUNTIME_PATH="$<TARGET_FILE:runtime>")
+    target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
+    add_dependencies(${name} runtime)
+endfunction()
+
+claude_pages_test(pages_test)
+
+# The library that draws is no part of this build, so only a build told where it stands sees the pages in a terminal.
+set(SPISOR_TERMINAL_LIBRARY "" CACHE FILEPATH "The library answering terminal.pages.0, for pages_terminal_test")
+if(SPISOR_TERMINAL_LIBRARY)
+    claude_pages_test(pages_terminal_test)
+    target_compile_definitions(pages_terminal_test PRIVATE TERMINAL_LIBRARY_PATH="${SPISOR_TERMINAL_LIBRARY}")
+endif()
+
 add_executable(launch_out_of_memory_test launch_out_of_memory_test.c ${PROJECT_SOURCE_DIR}/src/current_folder.c
     ${PROJECT_SOURCE_DIR}/src/launch_providers.c ${PROJECT_SOURCE_DIR}/src/launch_settings.c
     ${PROJECT_SOURCE_DIR}/src/users_environment.c)

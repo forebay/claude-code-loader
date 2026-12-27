@@ -10,6 +10,8 @@
 #include "system.h"
 
 #define GIT_FOLDER ".git"
+#define GIT_BRANCH_FILE "HEAD"
+#define GIT_BRANCH_LINE "ref: refs/heads/"
 #define GIT_FOLDER_LINE "gitdir: "
 #define GIT_SHARED_FOLDER_FILE "commondir"
 #define GIT_WORKTREE_FILE "gitdir"
@@ -163,4 +165,16 @@ char *claude_project_folder(const char *folder) {
     char *filed = is_out_of_memory ? NULL : root == NULL ? path_in(folder, ".") : filed_checkout(root, &is_out_of_memory);
     spisor_memory_release(root);
     return filed;
+}
+
+char *checkout_branch(const char *root, int *is_out_of_memory) {
+    char *elsewhere = folder_elsewhere(root, is_out_of_memory);
+    char *own = elsewhere != NULL ? elsewhere : path_unless_failed(root, GIT_FOLDER, is_out_of_memory);
+    char *line = own == NULL ? NULL : first_line(own, GIT_BRANCH_FILE, is_out_of_memory);
+    int is_named = line != NULL && strncmp(line, GIT_BRANCH_LINE, strlen(GIT_BRANCH_LINE)) == 0;
+    char *branch = is_named ? spisor_memory_duplicate_text(line + strlen(GIT_BRANCH_LINE)) : NULL;
+    *is_out_of_memory |= is_named && branch == NULL;
+    spisor_memory_release(line);
+    spisor_memory_release(own);
+    return branch;
 }

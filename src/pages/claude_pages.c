@@ -1,0 +1,195 @@
+#include "pages/own.h"
+
+#include <string.h>
+
+#include "program/environment.h"
+#include "service_refusal.h"
+#include "spisor/allocation.h"
+#include "spisor/definition.h"
+
+static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_MODELS_PAGE, &OWN_TAKE_OUT_PAGE};
+
+/** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
+static const own_page *page_named(const char *name) {
+    for (size_t index = 0; index < sizeof OWN_PAGES / sizeof *OWN_PAGES; index++) {
+        if (strcmp(OWN_PAGES[index]->name, name) == 0) {
+            return OWN_PAGES[index];
+        }
+    }
+    return NULL;
+}
+
+void pages_read_again(claude_pages *pages) {
+    pages->are_facts_read = 0;
+}
+
+static int take_offer_news(claude_pages *pages) {
+    spisor_mutex_lock(&pages->lock);
+    int is_new = pages->is_offer_new;
+    pages->is_offer_new = 0;
+    spisor_mutex_unlock(&pages->lock);
+    return is_new;
+}
+
+/** Whether the page shown last was somebody else's, which may have changed what ours tell. */
+static int is_back_from_others(const claude_pages *pages) {
+    return pages->table.shown != NULL && pages->table.shown->program != &pages->own;
+}
+
+/** Reads the files where they may tell something else by now; 0 when memory runs out. */
+static int bring_facts(claude_pages *pages) {
+    int is_new = take_offer_news(pages);
+    if (is_new || is_back_from_others(pages) || !pages->are_facts_read) {
+        pages->are_facts_read = page_facts_read(&pages->facts, pages->place, pages->provider_pages);
+    }
+    return pages->are_facts_read;
+}
+
+static spisor_status tell(void *context, const char *name) {
+    claude_pages *pages = context;
+    const own_page *page = page_named(name);
+    page_texts texts = {NULL, 0};
+    if (page == NULL) {
+        return SPISOR_MALFORMED;
+    }
+    if (!bring_facts(pages)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    page->tell(pages, &texts);
+    if (pages->stand[0] != '\0') {
+        pages->writer->stand(pages->writer->context, pages->stand);
+        pages->stand[0] = '\0';
+    }
+    spisor_status status = texts.has_failed ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
+    page_texts_end(&texts);
+    return status;
+}
+
+static spisor_status chosen(void *context, const char *name, const char *row, const char *key) {
+    claude_pages *pages = context;
+    const own_page *page = page_named(name);
+    page_texts texts = {NULL, 0};
+    if (page == NULL) {
+        return SPISOR_MALFORMED;
+    }
+    int is_done = page->chosen(pages, &texts, row, key) && !texts.has_failed;
+    page_texts_end(&texts);
+    return is_done ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+}
+
+/** @implNote None of our pages has a field or an area. */
+static spisor_status filled(void *context, const char *name, const char *field, const char *value) {
+    (void)context, (void)name, (void)field, (void)value;
+    return SPISOR_OK;
+}
+
+static spisor_status left(void *context, const char *name) {
+    claude_pages *pages = context;
+    if (strcmp(name, MODELS_PAGE) == 0) {
+        spisor_memory_release(pages->news);
+        pages->news = NULL;
+    }
+    return SPISOR_OK;
+}
+
+static spisor_status draw(void *context, const char *name, const char *area, uint32_t columns, uint32_t lines) {
+    (void)context, (void)name, (void)area, (void)columns, (void)lines;
+    return SPISOR_OK;
+}
+
+static spisor_status take_choice(void *context, const forebay_pages_choice *choice) {
+    return models_take_choice(context, choice);
+}
+
+/** @implNote Told on any thread, so the files are left to the one that draws. */
+static spisor_status take_changed_offers(void *context) {
+    claude_pages *pages = context;
+    spisor_mutex_lock(&pages->lock);
+    pages->is_offer_new = 1;
+    spisor_mutex_unlock(&pages->lock);
+    return pages->writer->changed(pages->writer->context);
+}
+
+claude_pages *claude_pages_make(const claude_pages_place *place) {
+    claude_pages *pages = spisor_memory_allocate_zeroed(1, sizeof *pages);
+    if (pages == NULL) {
+        return NULL;
+    }
+    pages->place = place;
+    pages->lock = (spisor_mutex)SPISOR_MUTEX_INIT;
+    pages->own = (terminal_program){(uint32_t)sizeof pages->own, pages, tell, chosen, filled, left, draw};
+    pages->chooser = (forebay_pages_chooser){(uint32_t)sizeof pages->chooser, pages, take_choice, take_changed_offers};
+    pages_table_start(&pages->table);
+    return pages;
+}
+
+const terminal_program *claude_pages_program(const claude_pages *pages) {
+    return &pages->table.program;
+}
+
+static spisor_status open_plugin_pages(claude_pages *pages, const runtime_variable *variables, size_t count, cJSON **refusal) {
+    const runtime_pages_definition *definition = pages->place->plugin_pages;
+    const terminal_program *program = NULL;
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    runtime_pages_open_argument argument = SPISOR_INIT(runtime_pages_open_argument);
+    argument.writer = pages->writer;
+    argument.prefix = PLUGIN_PAGES;
+    argument.environment = variables;
+    argument.environment_count = count;
+    argument.host_id = pages->place->session->loader_id;
+    spisor_status status = definition->open(definition->context, &argument, &pages->plugin_pages, &program, &why);
+    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    definition->release_refusal(definition->context, &why);
+    pages_table_add(&pages->table, (pages_part){PLUGIN_PAGES, program});
+    return status;
+}
+
+static spisor_status open_provider_pages(claude_pages *pages, const runtime_variable *variables, size_t count, cJSON **refusal) {
+    const claude_pages_place *place = pages->place;
+    const forebay_pages_definition *definition = place->provider_pages;
+    const terminal_program *program = NULL;
+    spisor_refusal why = SPISOR_INIT(spisor_refusal);
+    forebay_pages_open_argument argument = SPISOR_INIT(forebay_pages_open_argument);
+    argument.writer = pages->writer;
+    argument.prefix = PROVIDER_PAGES;
+    argument.environment = variables;
+    argument.environment_count = count;
+    argument.host_id = place->session->loader_id;
+    argument.plugin_pages = PLUGIN_PAGES;
+    argument.chooser = &pages->chooser;
+    argument.ui = place->ui;
+    argument.processes = place->processes;
+    argument.places = place->places;
+    spisor_status status = definition->open(definition->context, &argument, &pages->provider_pages, &program, &why);
+    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    definition->release_refusal(definition->context, &why);
+    pages_table_add(&pages->table, (pages_part){PROVIDER_PAGES, program});
+    return status;
+}
+
+int claude_pages_open(claude_pages *pages, const terminal_writer *writer, cJSON **refusal) {
+    size_t count = 0;
+    runtime_variable *variables = spisor_program_variables(pages->place->session->environment, &count);
+    pages->writer = writer;
+    *refusal = NULL;
+    int is_open = variables != NULL && open_plugin_pages(pages, variables, count, refusal) == SPISOR_OK &&
+                  open_provider_pages(pages, variables, count, refusal) == SPISOR_OK;
+    pages_table_add(&pages->table, (pages_part){"", &pages->own});
+    spisor_memory_release(variables);
+    return is_open;
+}
+
+void claude_pages_close(claude_pages *pages) {
+    if (pages == NULL) {
+        return;
+    }
+    const claude_pages_place *place = pages->place;
+    place->provider_pages->close(place->provider_pages->context, pages->provider_pages);
+    if (pages->plugin_pages != NULL) {
+        place->plugin_pages->close(place->plugin_pages->context, pages->plugin_pages);
+    }
+    page_facts_end(&pages->facts, place);
+    models_forget_place(pages);
+    spisor_memory_release(pages->news);
+    spisor_memory_release(pages);
+}
