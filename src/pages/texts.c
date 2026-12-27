@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <stdarg.h>
+#include <string.h>
 
 #include "nothing_started.h"
 #include "spisor/allocation.h"
@@ -67,6 +68,32 @@ const char *page_text_of_refusal(page_texts *texts, const cJSON *refusal) {
     }
     return page_text_joined(texts, page_text_begun_large(texts, page_text_taken(texts, unstarted_text(message))), ". ",
                             page_text_begun_large(texts, fix), ".", NULL);
+}
+
+const cJSON *item_called(const cJSON *list, const char *name, const char *value) {
+    const cJSON *item;
+    cJSON_ArrayForEach(item, list) {
+        const char *held = json_text(item, name);
+        if (held != NULL && strcmp(held, value) == 0) {
+            return item;
+        }
+    }
+    return NULL;
+}
+
+/** @implNote The first item of a list has the last one before it, whose next is none. */
+int is_first_called(const cJSON *item, const char *name) {
+    const char *value = json_text(item, name);
+    if (value == NULL) {
+        return 0;
+    }
+    for (const cJSON *before = item->prev; before != NULL && before->next != NULL; before = before->prev) {
+        const char *held = json_text(before, name);
+        if (held != NULL && strcmp(held, value) == 0) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 void page_texts_end(page_texts *texts) {

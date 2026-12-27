@@ -4,11 +4,13 @@
 
 #include "application.h"
 #include "login.h"
+#include "sessions.h"
 #include "spisor/allocation.h"
 #include "text.h"
 #include "version.h"
 
-static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION};
+static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
+                                                                    &CLAUDE_SESSIONS_QUESTION};
 
 static void have_all_due(page_questions *questions) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {

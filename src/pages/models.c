@@ -184,24 +184,23 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
 }
 
 static void tell_slots(const claude_pages *pages, page_texts *texts) {
-    static const char *const COLUMNS[] = {"Slot", "Of", "How it stands"};
+    static const page_column COLUMNS[] = {{"Slot", 0}, {"Of", 1}, {"How it stands", 0}};
     const char *doubt = json_text(pages->facts.choices, "doubt");
     const cJSON *slot;
     if (doubt != NULL) {
         pages->writer->text(pages->writer->context, doubt, TERMINAL_ROLE_WARNING_TEXT);
     }
-    paint_columns(pages->writer, COLUMNS, 3, 1);
+    paint_columns(pages->writer, COLUMNS, 3);
     cJSON_ArrayForEach(slot, member(pages->facts.choices, "slots")) {
         tell_slot(pages, texts, slot);
     }
 }
 
 static void tell_unreadable(const claude_pages *pages, page_texts *texts) {
-    static const char *const COLUMNS[] = {""};
     const char *why = page_text_of_refusal(texts, pages->facts.choices_refusal);
     pages->writer->text(pages->writer->context, page_text_joined(texts, "What you chose cannot be read. ", why, NULL),
                         TERMINAL_ROLE_DANGER_TEXT);
-    paint_columns(pages->writer, COLUMNS, 1, 1);
+    paint_plain_columns(pages->writer);
     paint_row(pages->writer, &(page_row){.id = AGAIN_ROW,
                                          .label = "Read it again",
                                          .about = "Nothing is changed while it is so.",

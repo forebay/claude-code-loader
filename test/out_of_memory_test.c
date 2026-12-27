@@ -66,8 +66,7 @@ static cJSON *read_start(const claude_place *place, char *said, cJSON **refusal)
 
 static cJSON *read_seen(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
-    (void)refusal;
-    return sessions_seen(place->directory);
+    return sessions_seen(place->directory, refusal);
 }
 
 /** Reads the choices of models that said holds. */

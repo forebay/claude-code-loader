@@ -6,6 +6,9 @@
 /** A file for one session of Claude Code that only the user may read, held as long as this process lives. */
 typedef struct session_file session_file;
 
+/** The folder of these files below state, the state folder of spisor, freed; NULL when memory runs out. */
+char *session_files_folder(const char *state);
+
 /**
  * Writes text to a file of a name that says nothing in folder, which is made if need be, and removes what processes that
  * live no more left there, but for what a background session in the folder its writer gave for jobs still names, NULL for

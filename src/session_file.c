@@ -8,6 +8,7 @@
 #include "cli/refusal.h"
 #include "directory_tree.h"
 #include "folder_names.h"
+#include "loader_id.h"
 #include "nothing_started.h"
 #include "random_value.h"
 #include "spisor/allocation.h"
@@ -24,6 +25,11 @@
 /** Beside the file, the folder of the background sessions that may name it. */
 #define JOBS_ENDING ".jobs"
 #define NAME_SIZE 33
+
+char *session_files_folder(const char *state) {
+    const char *segments[] = {state, "entries", LOADER_ID, "sessions"};
+    return spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
+}
 
 struct session_file {
     char *folder;
