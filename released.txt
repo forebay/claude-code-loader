@@ -1,6 +1,6 @@
 # What the last release holds of this repo: each program with its number, the commit it was built from, and where the
 # number stands. CI refuses a program that changed since and kept its number. The release writes the numbers and commits.
-program claude-code-loader 1.14.0 71e1d481dd4d4aadeae6e0886c49cf4dd2dea5fc package.json "version":
+program claude-code-loader 1.15.0 092a40804df1a0915c8f0a1d419abc66c3a336c7 package.json "version":
 
 # No program is built from these.
 without * .github
