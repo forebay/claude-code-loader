@@ -286,7 +286,7 @@ static void ours_stands_first_and_alone(void) {
     expect_arguments(&(launch){.arguments = {"--model", "--settings", "a"}}, "[\"--settings\",\"ours\",\"--model\",\"--settings\",\"a\"]");
     expect_arguments(&(launch){.arguments = {"-p", "--", "--settings", "a"}}, "[\"--settings\",\"ours\",\"-p\",\"--\",\"--settings\",\"a\"]");
     expect_arguments(&(launch){.arguments = {"--model", "--", "--settings", "a"}}, "[\"--settings\",\"ours\",\"--model\",\"--\"]");
-    expect_arguments(&(launch){.arguments = {"mcp", "list"}}, "[\"--settings\",\"ours\",\"mcp\",\"list\"]");
+    expect_arguments(&(launch){.arguments = {"mcp", "serve"}}, "[\"--settings\",\"ours\",\"mcp\",\"serve\"]");
 }
 
 /** Claude Code refuses one in front of these words, or takes the word for a prompt. */

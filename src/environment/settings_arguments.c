@@ -78,6 +78,15 @@ static const char *background_option(const char *argument) {
     return NULL;
 }
 
+static const claude_elsewhere *elsewhere_option(const char *argument) {
+    size_t length = strcspn(argument, "=");
+    const claude_elsewhere *option = CLAUDE_ELSEWHERE;
+    while (option->name != NULL && (option->name[0] != '-' || strlen(option->name) != length || strncmp(option->name, argument, length) != 0)) {
+        option++;
+    }
+    return option->name == NULL ? NULL : option;
+}
+
 /** Reads the option at `at`. */
 static void read_option(const char *const *arguments, size_t count, size_t at, settings_arguments *read) {
     const char *settings = value_of(arguments, count, CLAUDE_SETTINGS_ARGUMENT, at);
@@ -86,6 +95,7 @@ static void read_option(const char *const *arguments, size_t count, size_t at, s
     read->is_settings_unsure = read->is_settings_unsure || (read->is_unsure && settings != NULL);
     read->project_root = root != NULL ? root : read->project_root;
     read->background = read->background != NULL ? read->background : background_option(arguments[at]);
+    read->elsewhere = read->elsewhere != NULL || read->is_unsure ? read->elsewhere : elsewhere_option(arguments[at]);
     read->settings = settings != NULL ? settings : read->settings;
     read->sources = sources != NULL ? sources_in(sources) : read->sources;
 }
@@ -138,7 +148,10 @@ claude_word_kind settings_place(const char *const *arguments, size_t count) {
     while (count > 0 && word->name != NULL && strcmp(word->name, arguments[0]) != 0) {
         word++;
     }
-    return count > 0 ? word->kind : CLAUDE_WORD_BEHIND_SETTINGS;
+    int is_promptless = count > 1 && word->promptless != NULL && is_one_of(word->promptless, arguments[1]);
+    return count == 0      ? CLAUDE_WORD_BEHIND_SETTINGS
+           : is_promptless ? CLAUDE_WORD_WITHOUT_SETTINGS
+                           : word->kind;
 }
 
 cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path) {

@@ -136,28 +136,37 @@ extern const char *const CLAUDE_OTHER_OPTIONS[];
 typedef enum claude_word_kind {
     /** In front of it, as of every word that is none of these. */
     CLAUDE_WORD_BEHIND_SETTINGS,
-    /** It starts no session, or takes none and has a session go by the file it was started with. */
+    /** None do: it sends no prompt, or has a session send one that goes by the settings it was started with. */
     CLAUDE_WORD_WITHOUT_SETTINGS,
-    CLAUDE_WORD_BEFORE_SETTINGS,
-    /** It starts sessions that cannot be handed any. */
-    CLAUDE_WORD_OF_SESSIONS_ELSEWHERE
+    CLAUDE_WORD_BEFORE_SETTINGS
 } claude_word_kind;
 
 typedef struct claude_word {
     const char *name;
     claude_word_kind kind;
+    /** The words behind it with which it is CLAUDE_WORD_WITHOUT_SETTINGS all the same, ending with NULL; NULL for none. */
+    const char *const *promptless;
 } claude_word;
 
 /**
  * The words of Claude Code 2.1.358 that are no prompt when they stand first, ending with one of no name. They count there
  * alone, spelled so.
  *
- * @implNote Measured on Windows and Linux: with `--settings` in front of one CLAUDE_WORD_WITHOUT_SETTINGS that is its own
- * reader of arguments, as `logs`, the word is a prompt, and `remote-control` starts nothing. Record a later version as with
- * CLAUDE_VALUED_OPTIONS below, in words.txt what `claude --help` prints from "Commands:" on and in documented-words.txt the
- * first cells of https://code.claude.com/docs/en/cli-reference.md that begin with "| `claude ".
+ * @implNote Measured on Windows and Linux: with `--settings` in front of one that reads its arguments itself, as `logs`, the
+ * word is a prompt, and `remote-control` starts nothing. Record a later version as with CLAUDE_VALUED_OPTIONS above, in
+ * words.txt what `claude --help` prints from "Commands:" on and in documented-words.txt the first cells of
+ * https://code.claude.com/docs/en/cli-reference.md that begin with "| `claude ".
  */
 extern const claude_word CLAUDE_WORDS[];
+
+/** What has work done where nothing of this program's reaches, and what the user is told of it. */
+typedef struct claude_elsewhere {
+    const char *name;
+    const char *told;
+} claude_elsewhere;
+
+/** Options, and words that count as those of CLAUDE_WORDS, ending with one of no name. */
+extern const claude_elsewhere CLAUDE_ELSEWHERE[];
 
 #define CLAUDE_ENVIRONMENT_SETTING "env"
 /** The rules of an organization, the user and a repository for what a tool may do, each "Tool(pattern)". */

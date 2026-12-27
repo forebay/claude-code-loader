@@ -31,6 +31,8 @@ typedef struct settings_arguments {
     int is_settings_unsure;
     /** The option that has the session go on in the background, borrowed; NULL for none. */
     const char *background;
+    /** The option that has the work done elsewhere, NULL for none and where it may be the value of one this program does not know. */
+    const claude_elsewhere *elsewhere;
 } settings_arguments;
 
 /**
@@ -44,13 +46,13 @@ typedef struct settings_arguments {
  */
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count);
 
-/** How the count arguments that follow `cc` are handed settings of this program's own, by the first of them. */
+/** How the count arguments that follow `cc` are handed settings of this program's own, by the first two of them. */
 claude_word_kind settings_place(const char *const *arguments, size_t count);
 
 /**
  * The arguments with `--settings path` in front of them, where it is an option whatever follows, or behind the first where
- * settings_place says CLAUDE_WORD_BEFORE_SETTINGS, and without each
- * `--settings` read_settings_arguments goes by, which would win over it; a list freed by the caller, NULL when memory runs out.
+ * settings_place says CLAUDE_WORD_BEFORE_SETTINGS, and without each `--settings` read_settings_arguments goes by, which would
+ * win over it; a list freed by the caller, NULL when memory runs out.
  */
 cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path);
 
