@@ -14,7 +14,4 @@
  */
 int carry_settings(cJSON *environment, const cJSON *layers, int is_host_ours);
 
-/** The one of layers that names a proxy carry_settings leaves out, borrowed; NULL for none. */
-const cJSON *layer_with_untaken_proxy(const cJSON *layers);
-
 #endif
