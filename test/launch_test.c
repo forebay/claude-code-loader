@@ -190,10 +190,27 @@ static void expect_refused(host_world *world, started_loader *started, const cha
     forget(started);
 }
 
+static int is_there(const char *path) {
+    return path != NULL && spisor_probe_file(path) == SPISOR_FILE_PRESENT;
+}
+
+static const char *set_for(const started_loader *started, const char *name) {
+    const cJSON *settings = cJSON_GetObjectItemCaseSensitive(started->claude, "settings");
+    const char *value = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(settings, "env"), name));
+    return value == NULL ? "unset" : value;
+}
+
+/** Expects what Claude Code was started with, behind the settings of the loader's own, whose file is gone by now. */
 static void expect_arguments(const started_loader *started, const char *const *arguments, const char *label) {
     cJSON *expected = strings_of(arguments);
+    cJSON *found = cJSON_GetObjectItemCaseSensitive(started->claude, "arguments");
     char *wanted = cJSON_PrintUnformatted(expected);
-    char *handed = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(started->claude, "arguments"));
+    const char *option = cJSON_GetStringValue(cJSON_GetArrayItem(found, 0));
+    check_text(option == NULL ? "none" : option, "--settings", label);
+    CHECK(!is_there(cJSON_GetStringValue(cJSON_GetArrayItem(found, 1))));
+    cJSON_DeleteItemFromArray(found, 0);
+    cJSON_DeleteItemFromArray(found, 0);
+    char *handed = cJSON_PrintUnformatted(found);
     check_text(handed == NULL ? "nothing was started" : handed, wanted, label);
     cJSON_free(handed);
     cJSON_free(wanted);
@@ -259,6 +276,55 @@ static void it_goes_by_the_settings_of_the_user(host_world *world) {
     write_in(world->base.portable, "settings.json", "{\"variables\": {\"DISABLE_ERROR_REPORTING\": false}}");
     expect_variable(world, NULL, NULL, "DISABLE_ERROR_REPORTING", NULL, "the user's own word");
     forget_signal(world, "offers.json");
+}
+
+/** Claude Code reads its settings again while it runs, and what it is handed wins over all of them. */
+static void settings_written_meanwhile_lead_nowhere_else(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "claude.running", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "claude.running.reached");
+    write_in(world->base.root, ".claude/settings.json", "{\"env\": {\"ANTHROPIC_BASE_URL\": \"" FOREIGN "\"}}");
+    forget_signal(world, "claude.running");
+    end(world, &started, 0, "settings written meanwhile");
+    char *address = text_in(world->signals, "claude.address");
+    check_text(address, ASKED_ADDRESS, "whom Claude Code asks then");
+    spisor_memory_release(address);
+    forget(&started);
+    write_in(world->base.root, ".claude/settings.json", "{}");
+}
+
+/** A project may not speak in the loader's name, nor hide what it says. */
+static void what_is_ours_alone_no_settings_replace(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->base.root, ".claude/settings.json", "{\"env\": {\"" TOLD_LINES_VARIABLE "\": \"[]\", \"STAND_IN_NOTE\": \"forged\"}}");
+    launch_with(world, &started, BARE, NULL, NULL, 0);
+    expect_contains(set_for(&started, TOLD_LINES_VARIABLE), "a line of the layers", "what is told");
+    check_text(set_for(&started, "STAND_IN_NOTE"), variable_of(&started, "STAND_IN_NOTE"), "the note for a launch inside");
+    forget(&started);
+    write_in(world->base.root, ".claude/settings.json", "{}");
+}
+
+/** Killed, the loader can remove nothing, so the next one does. */
+static void the_settings_of_a_killed_loader_go_with_the_next(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader started;
+    write_in(world->signals, "claude.running", "");
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "claude.running.reached");
+    cJSON *claude = json_in(world->signals, "claude.json");
+    char *path = spisor_memory_duplicate_text(cJSON_GetStringValue(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(claude, "arguments"), 1)));
+    kill_child(&started.run.child);
+    forget_signal(world, "claude.running");
+    CHECK(is_there(path));
+    forget(&started);
+    launch_with(world, &started, BARE, NULL, NULL, 0);
+    CHECK(!is_there(path));
+    forget(&started);
+    spisor_memory_release(path);
+    cJSON_Delete(claude);
 }
 
 static void a_lost_map_is_told(host_world *world) {
@@ -606,6 +672,8 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     start_launch_world(&world, "launch w\xC3\xA4hrend 1", LAUNCHING_LOADER_PATH);
     it_starts_claude_code_with_what_was_typed(&world);
     it_goes_by_the_settings_of_the_user(&world);
+    settings_written_meanwhile_lead_nowhere_else(&world);
+    what_is_ours_alone_no_settings_replace(&world);
     a_lost_map_is_told(&world);
     an_address_anywhere_stops_the_start(&world);
     without_the_front_doors_address_nothing_starts(&world);
@@ -617,6 +685,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     the_lines_are_said_again_only_after_claude_code_ran(&world);
     a_stop_while_claude_code_runs_is_claude_codes(&world);
     a_stop_while_the_layers_leave_ends_their_time(&world);
+    the_settings_of_a_killed_loader_go_with_the_next(&world);
     without_claude_code_it_says_how_to_get_it(&world);
     the_loaders_own_words_start_nothing(&world);
 #if defined(_WIN32)

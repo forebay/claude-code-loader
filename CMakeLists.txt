@@ -24,8 +24,10 @@ add_library(claude_objects OBJECT
     src/entry.c
     src/environment/address.c
     src/environment/awaited.c
+    src/environment/carried_settings.c
     src/environment/compaction.c
     src/environment/environment.c
+    src/environment/inner_claude.c
     src/environment/lines.c
     src/environment/layer_refusal.c
     src/environment/listing.c
@@ -35,7 +37,10 @@ add_library(claude_objects OBJECT
     src/environment/other_service.c
     src/environment/own_header.c
     src/environment/own_proxy.c
+    src/environment/session_settings.c
     src/environment/settings_files.c
+    src/environment/settings_rules.c
+    src/environment/variable_names.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c
     src/environment/settings_layers.c
@@ -48,6 +53,7 @@ add_library(claude_objects OBJECT
     src/find_claude.c
     src/fitting_lines.c
     src/folder_names.c
+    src/session_file.c
     src/model_answers.c
     src/model_choices.c
     src/model_words.c
@@ -61,8 +67,8 @@ add_library(claude_objects OBJECT
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
-# The threads of runtime, which spisor_program holds and no public header offers yet.
-set_property(SOURCE src/stoppable_fetch.c APPEND PROPERTY
+# What spisor_program holds of runtime and no public header offers yet: its threads, its random source, the removal of a file.
+set_property(SOURCE src/stoppable_fetch.c src/session_file.c APPEND PROPERTY
     INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
 
 # What starts Claude Code, apart from the two files a test puts a stand-in for: what forms the layers, and where an

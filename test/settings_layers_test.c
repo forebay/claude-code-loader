@@ -342,14 +342,16 @@ static void a_login_in_any_settings_keeps_the_placeholder_out(void) {
     expect_placeholder(&(launch){.files = {{FILES[0], "{\"env\": {\"ANTHROPIC_API_KEY\": {}}}"}}}, 1, "no text");
 }
 
-/** Expects the launch to be refused, as what is called name empties the token and Claude Code has no other login. */
-static void expect_emptied(const launch *given, const char *name, const char *label) {
-    char message[1024];
-    char fix[1024];
-    snprintf(message, sizeof message, "%s empties ANTHROPIC_AUTH_TOKEN, and with no login of its own Claude Code then says that "
-             "it is not logged in, so nothing was started", name);
-    snprintf(fix, sizeof fix, "take ANTHROPIC_AUTH_TOKEN out of the env in %s, or sign in to Claude Code itself", name);
-    expect(given, message, fix, label);
+/** Expects the launch to start on the placeholder, which Claude Code then takes from its variables alone. */
+static void expect_emptied(const launch *given, const char *label) {
+    cJSON *refusal = NULL;
+    cJSON *started = start(given, &refusal);
+    const char *token = spisor_program_variable(started, "ANTHROPIC_AUTH_TOKEN");
+    const char *host = spisor_program_variable(started, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST");
+    check_text(token == NULL ? "none" : token, PLACEHOLDER, label);
+    check_text(host == NULL ? "unset" : host, "1", label);
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
 }
 
 static void expect_managed_emptied(const launch *given, const char *label) {
@@ -372,17 +374,17 @@ static void expect_told_of_emptied(const launch *given, const char *name, const 
     cJSON_Delete(started);
 }
 
-static void a_token_the_settings_empty_is_told_or_refused(void) {
+static void a_token_the_settings_empty_is_told_or_not_missed(void) {
     const char *user = USER "/.claude/settings.json";
     const char *shared = PROJECT "/.claude/settings.json";
     const char *argument = "the --settings argument";
     char name[1024];
     snprintf(name, sizeof name, "%s", native(user));
-    expect_emptied(&(launch){.files = {{user, TOKEN("")}}}, name, "empty");
-    expect_emptied(&(launch){.files = {{user, TOKEN("  ")}}}, name, "blank");
-    expect_emptied(&(launch){.files = {{user, TOKEN("")}}, .variables = "{\"ANTHROPIC_AUTH_TOKEN\": \"mine\"}"}, name, "a token");
-    expect_emptied(&(launch){.arguments = {"--settings", TOKEN("")}}, argument, "the argument");
-    expect_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"\"")}}}, name, "an emptied helper");
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}}}, "empty");
+    expect_emptied(&(launch){.files = {{user, TOKEN("  ")}}}, "blank");
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}}, .variables = "{\"ANTHROPIC_AUTH_TOKEN\": \"mine\"}"}, "a token");
+    expect_emptied(&(launch){.arguments = {"--settings", TOKEN("")}}, "the argument");
+    expect_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"\"")}}}, "an emptied helper");
     expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("ANTHROPIC_API_KEY")}}}, name, "a key in the settings");
     expect_told_of_emptied(&(launch){.files = {{user, EMPTIED_BESIDE("CLAUDE_CODE_OAUTH_TOKEN")}}}, name, "a login token");
     expect_told_of_emptied(&(launch){.files = {{user, TOKEN("")}, {shared, HELPER("\"none\"")}}}, name, "a helper");
@@ -482,13 +484,7 @@ static void bare_mode_goes_by_fewer_logins(void) {
         expect_placeholder(&(launch){.files = {account}, .variables = SIMPLE[index].variables}, SIMPLE[index].is_bare, SIMPLE[index].variables);
     }
     expect_placeholder(&(launch){.files = {account, {user, "{\"env\": {\"CLAUDE_CODE_SIMPLE\": \"1\"}}"}}}, 1, "bare by the settings");
-    char message[1024];
-    snprintf(message, sizeof message, "%s empties ANTHROPIC_AUTH_TOKEN, and with no login of its own Claude Code then says that it is "
-             "not logged in, so nothing was started", native(user));
-    char fix[1024];
-    snprintf(fix, sizeof fix, "take ANTHROPIC_AUTH_TOKEN out of the env in %s, or set ANTHROPIC_API_KEY, since Claude Code goes by no "
-             "account in bare mode", native(user));
-    expect(&(launch){.files = {account, {user, TOKEN("")}}, .arguments = {"--bare"}}, message, fix, "emptied in bare mode");
+    expect_emptied(&(launch){.files = {account, {user, TOKEN("")}}, .arguments = {"--bare"}}, "emptied in bare mode");
 }
 
 static void a_folder_called_as_a_managed_file_is_passed_by(void) {
@@ -528,14 +524,14 @@ static void the_settings_that_win_in_claude_code_say_whether_there_is_a_login(vo
         launch emptied = {.files = {{RISING[index], TOKEN("mine")}, {RISING[index + 1], TOKEN("")}}};
         launch filled = {.files = {{RISING[index], TOKEN("")}, {RISING[index + 1], TOKEN("mine")}}};
         if (index + 1 < FIRST_MANAGED) {
-            expect_emptied(&emptied, native(RISING[index + 1]), RISING[index + 1]);
+            expect_emptied(&emptied, RISING[index + 1]);
         } else {
             expect_managed_emptied(&emptied, RISING[index + 1]);
         }
         expect_placeholder(&filled, 0, RISING[index + 1]);
     }
     expect_emptied(&(launch){.files = {{RISING[2], TOKEN("mine")}}, .arguments = {"--settings", TOKEN("")}},
-                   "the --settings argument", "argument, local");
+                   "argument, local");
     expect_managed_emptied(&(launch){.files = {{RISING[3], TOKEN("")}}, .arguments = {"--settings", TOKEN("mine")}}, "argument");
     expect_placeholder(&(launch){.arguments = {"--settings", TOKEN("mine"), "--settings", "{}"}}, 1, "the last argument alone");
     expect_placeholder(&(launch){.arguments = {"--settings", "{}", "--settings", TOKEN("mine")}}, 0, "the last argument");
@@ -636,6 +632,42 @@ static void a_policy_in_the_registry_counts_as_the_documentation_says(void) {}
 
 #endif
 
+/** Claude Code keeps variables in its state file too, which no option takes away. */
+static void the_state_file_counts_below_every_other(void) {
+    static const char *const OPTIONS[] = {"--restricted", "--bare", "--setting-sources=", "--verbose"};
+    settings_place state = {USER "/.claude.json", GATEWAY};
+    settings_place user = {USER "/.claude/settings.json", TOKEN("")};
+    for (size_t index = 0; index < sizeof OPTIONS / sizeof *OPTIONS; index++) {
+        expect_gateway(&(launch){.files = {state}, .arguments = {OPTIONS[index]}}, native(state.path));
+    }
+    state.text = TOKEN("mine");
+    expect_placeholder(&(launch){.files = {state}}, 0, "a login in the state file");
+    expect_placeholder(&(launch){.files = {state, user}}, 1, "emptied by the user's file");
+    state.text = HELPER("\"none\"");
+    expect_placeholder(&(launch){.files = {state}}, 1, "no helper is read there");
+    state.text = "{ broken";
+    expect_started(&(launch){.files = {state}}, "a broken one, which Claude Code sets aside");
+    state.path = PROJECT "/of-the-user/.claude.json";
+    state.text = GATEWAY;
+    expect_gateway(&(launch){.files = {state}, .variables = "{\"CLAUDE_CONFIG_DIR\": \"" PROJECT "/of-the-user\"}"}, native(state.path));
+}
+
+/** The project's settings files are those of the folder the option names, and no longer those of the start folder. */
+static void the_project_may_be_configured_elsewhere(void) {
+    static const char *const FILES[] = {"settings.json", "settings.local.json"};
+    char there[512];
+    char here[512];
+    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
+        snprintf(there, sizeof there, ROOT "/elsewhere/.claude/%s", FILES[index]);
+        snprintf(here, sizeof here, PROJECT "/.claude/%s", FILES[index]);
+        settings_place elsewhere = {there, GATEWAY};
+        expect_gateway(&(launch){.files = {elsewhere}, .arguments = {"--project-config-root", ROOT "/elsewhere"}}, native(there));
+        expect_gateway(&(launch){.files = {elsewhere}, .arguments = {"--project-config-root=../elsewhere"}}, native(there));
+        expect_started(&(launch){.files = {elsewhere}}, "not named");
+        expect_started(&(launch){.files = {{here, GATEWAY}}, .arguments = {"--project-config-root", ROOT "/elsewhere"}}, here);
+    }
+}
+
 int main(void) {
     an_address_an_organization_manages_is_refused();
     what_claude_code_does_not_read_beside_the_managed_files_is_not_read();
@@ -645,7 +677,9 @@ int main(void) {
     a_login_in_any_settings_keeps_the_placeholder_out();
     the_settings_that_win_in_claude_code_say_whether_there_is_a_login();
     a_login_variable_the_settings_empty_is_none();
-    a_token_the_settings_empty_is_told_or_refused();
+    a_token_the_settings_empty_is_told_or_not_missed();
+    the_state_file_counts_below_every_other();
+    the_project_may_be_configured_elsewhere();
     a_key_helper_is_a_login_and_is_not_run();
     what_an_organization_empties_is_told_as_its_doing();
     only_the_last_settings_argument_before_the_words_of_a_prompt_counts();

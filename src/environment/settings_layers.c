@@ -5,6 +5,7 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "environment/inner_claude.h"
 #include "environment/managed_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_files.h"
@@ -22,7 +23,9 @@
 
 /** What a layer comes from, and whether what it says is what Claude Code goes by. */
 typedef enum layer_kind {
+    STATE_LAYER,
     FILE_LAYER,
+    PROJECT_LAYER,
     ARGUMENT_LAYER,
     UNSURE_LAYER,
     BEHIND_LAYER,
@@ -59,7 +62,7 @@ static cJSON *unreadable_refusal(const layer_origin *origin) {
     if (origin->kind >= USER_POLICY_LAYER) {
         return managed_refusal(origin->name, UNREAD);
     }
-    if (origin->kind != FILE_LAYER) {
+    if (origin->kind != FILE_LAYER && origin->kind != PROJECT_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
     }
     char *way_out = joined_text(fix, 3);
@@ -128,6 +131,16 @@ static int add_key_helper(cJSON *layer, const cJSON *settings) {
                            : cJSON_AddBoolToObject(layer, "hasKeyHelper", helper[0] != '\0')) != NULL;
 }
 
+/** Keeps a copy of all the settings of `--settings`, which are handed on in this program's own; 0 when memory runs out. */
+static int keep_whole(cJSON *layer, const layer_origin *origin, const cJSON *settings) {
+    cJSON *copy = origin->kind == ARGUMENT_LAYER && settings != NULL ? cJSON_Duplicate(settings, 1) : NULL;
+    if (origin->kind != ARGUMENT_LAYER || settings == NULL || (copy != NULL && cJSON_AddItemToObject(layer, "settings", copy))) {
+        return 1;
+    }
+    cJSON_Delete(copy);
+    return 0;
+}
+
 /** A layer of what settings sets, freed; NULL when memory runs out. */
 static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
     cJSON *layer = cJSON_CreateObject();
@@ -139,17 +152,18 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
     if (is_kept && cJSON_AddStringToObject(layer, "name", origin->name) != NULL &&
         cJSON_AddNumberToObject(layer, "kind", origin->kind) != NULL &&
         cJSON_AddBoolToObject(layer, "isPolicy", is_policy(settings)) != NULL &&
-        cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings)) {
+        cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings) &&
+        cJSON_AddBoolToObject(layer, "startsClaude", starts_claude_in_hook(settings)) != NULL && keep_whole(layer, origin, settings)) {
         return layer;
     }
     cJSON_Delete(layer);
     return NULL;
 }
 
-/** @implNote What is broken in the part of the registry the user may write does not stop Claude Code, and a word nobody
- * can read is none it would go by. */
+/** @implNote What is broken in the part of the registry the user may write does not stop Claude Code, which sets a broken
+ * state file aside, and a word nobody can read is none it would go by. */
 static int is_broken_one_passed_by(layer_kind kind) {
-    return kind == USER_POLICY_LAYER || is_doubtful(kind);
+    return kind == USER_POLICY_LAYER || kind == STATE_LAYER || is_doubtful(kind);
 }
 
 /** Adds what settings, which is freed, sets; 0 with *refusal set, or with it NULL when memory runs out. */
@@ -186,15 +200,69 @@ static int add_files(cJSON *layers, const cJSON *paths, layer_kind kind, cJSON *
     return are_added;
 }
 
-static int add_users_files(cJSON *layers, const claude_session *session, int sources, cJSON **refusal) {
-    cJSON *paths = claude_settings_files(session->environment, session->folder, sources, !IS_WINDOWS);
-    int are_added = add_files(layers, paths, FILE_LAYER, refusal);
+/** The path of Claude Code's state file, freed, NULL when memory runs out; *path NULL when no folder is the user's. */
+static int find_state_file(const cJSON *environment, char **path) {
+    const char *configured = filled_text(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE));
+    const char *segments[2] = {configured != NULL ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
+    *path = segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
+    return segments[0] == NULL || *path != NULL;
+}
+
+/** Of everything else settings, which is freed, holds; NULL when memory runs out or settings is NULL. */
+static cJSON *variables_alone(cJSON *settings) {
+    cJSON *alone = settings == NULL ? NULL : cJSON_CreateObject();
+    cJSON *variables = cJSON_DetachItemFromObjectCaseSensitive(settings, CLAUDE_ENVIRONMENT_SETTING);
+    if (variables != NULL && (alone == NULL || !cJSON_AddItemToObject(alone, CLAUDE_ENVIRONMENT_SETTING, variables))) {
+        cJSON_Delete(variables);
+        cJSON_Delete(alone);
+        alone = NULL;
+    }
+    cJSON_Delete(settings);
+    return alone;
+}
+
+/** Adds what Claude Code's state file sets, whose variables alone count, whatever keeps the settings files from counting. */
+static int add_state_file(cJSON *layers, const claude_session *session, cJSON **refusal) {
+    settings_file_state state = SETTINGS_FILE_READ;
+    char *path = NULL;
+    if (!find_state_file(session->environment, &path)) {
+        return 0;
+    }
+    cJSON *held = path == NULL ? NULL : read_settings_file(path, &state);
+    int is_held = held != NULL;
+    cJSON *variables = variables_alone(held);
+    const layer_origin origin = {STATE_LAYER, path};
+    int is_added = is_held ? variables != NULL && add_layer(layers, &origin, variables, state, refusal)
+                           : state != SETTINGS_FILE_OUT_OF_MEMORY;
+    spisor_memory_release(path);
+    return is_added;
+}
+
+static int add_files_of(cJSON *layers, const claude_session *session, const char *folder, int sources, layer_kind kind,
+                        cJSON **refusal) {
+    cJSON *paths = claude_settings_files(session->environment, folder, sources, !IS_WINDOWS);
+    int are_added = add_files(layers, paths, kind, refusal);
     cJSON_Delete(paths);
     return are_added;
 }
 
-/** Whether text is JSON to Claude Code and no path, which it tells by the braces around it. */
-static int is_json_argument(const char *text) {
+/** path, from folder on where it is relative; freed, NULL when memory runs out. */
+static char *path_from(const char *folder, const char *path) {
+    const char *segments[2] = {folder, path};
+    return spisor_path_is_absolute(IS_WINDOWS, path) ? spisor_memory_duplicate_text(path)
+                                                     : spisor_path_join(IS_WINDOWS, segments, 2);
+}
+
+static int add_users_files(cJSON *layers, const claude_session *session, const settings_arguments *read, cJSON **refusal) {
+    char *root = path_from(session->folder, read->project_root == NULL ? "." : read->project_root);
+    int are_added = root != NULL &&
+                    add_files_of(layers, session, session->folder, read->sources & USERS_SETTINGS, FILE_LAYER, refusal) &&
+                    add_files_of(layers, session, root, read->sources & ~USERS_SETTINGS, PROJECT_LAYER, refusal);
+    spisor_memory_release(root);
+    return are_added;
+}
+
+int is_json_argument(const char *text) {
     size_t length = strlen(text);
     const char *begin = text + strspn(text, " \t\r\n");
     while (length > 0 && strchr(" \t\r\n", text[length - 1]) != NULL) {
@@ -206,9 +274,7 @@ static int is_json_argument(const char *text) {
 /** @implNote Its name is never told: it can be JSON that lacks a brace, with a key in it. */
 static int add_named_file(cJSON *layers, const char *folder, const char *name, layer_kind kind, cJSON **refusal) {
     const layer_origin origin = {kind, "the file named by " CLAUDE_SETTINGS_ARGUMENT};
-    const char *segments[2] = {folder, name};
-    char *path = spisor_path_is_absolute(IS_WINDOWS, name) ? spisor_memory_duplicate_text(name)
-                                                           : spisor_path_join(IS_WINDOWS, segments, 2);
+    char *path = path_from(folder, name);
     int is_added = path != NULL && add_file(layers, path, &origin, refusal);
     spisor_memory_release(path);
     return is_added;
@@ -269,6 +335,20 @@ int is_managed_layer(const cJSON *layer) {
     return kind_of(layer) >= USER_POLICY_LAYER;
 }
 
+cJSON *take_given_settings(cJSON *layers) {
+    cJSON *layer;
+    cJSON_ArrayForEach(layer, layers) {
+        if (kind_of(layer) == ARGUMENT_LAYER) {
+            return cJSON_DetachItemFromObjectCaseSensitive(layer, "settings");
+        }
+    }
+    return NULL;
+}
+
+int is_repositorys_layer(const cJSON *layer) {
+    return kind_of(layer) == PROJECT_LAYER;
+}
+
 int is_doubtful_layer(const cJSON *layer) {
     return is_doubtful(kind_of(layer));
 }
@@ -314,7 +394,7 @@ cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal) {
     const settings_arguments arguments = read_settings_arguments(session->arguments, session->argument_count);
     cJSON *layers = cJSON_CreateArray();
     *refusal = NULL;
-    if (layers != NULL && add_users_files(layers, session, arguments.sources, refusal) &&
+    if (layers != NULL && add_state_file(layers, session, refusal) && add_users_files(layers, session, &arguments, refusal) &&
         add_argument(layers, session->folder, arguments.settings, ARGUMENT_LAYER, refusal) &&
         add_doubtful(layers, session, &arguments, refusal) &&
         add_managed(layers, &session->managed, refusal)) {

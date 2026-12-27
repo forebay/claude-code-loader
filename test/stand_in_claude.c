@@ -3,6 +3,7 @@
 #endif
 
 #include "process_environment.h"
+#include "spisor/allocation.h"
 #include "stand_in_signals.h"
 
 #if defined(_WIN32)
@@ -16,8 +17,8 @@
 
 /**
  * @file
- * Stands in for Claude Code: writes {pid, arguments, environment} to `claude.json`, stays while `claude.running` is there,
- * notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
+ * Stands in for Claude Code: writes {pid, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
+ * tells in `claude.address` whom it would ask then, notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
  */
 
 #if defined(_WIN32)
@@ -41,6 +42,26 @@ static double own_id(void) {
 
 #endif
 
+/** What the `env` of the settings file at path sets name to; NULL for nothing. */
+static char *set_by(const char *path, const char *name) {
+    spisor_json_file_state state;
+    cJSON *settings = spisor_read_json_file(path, &state);
+    const cJSON *variables = cJSON_GetObjectItemCaseSensitive(settings, "env");
+    const char *value = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(variables, name));
+    char *copy = value == NULL ? NULL : spisor_memory_duplicate_text(value);
+    cJSON_Delete(settings);
+    return copy;
+}
+
+/** Notes in `claude.address` where the next prompt would go: by `--settings`, else by the project's file as it is by now. */
+static void note_address(int count, char **arguments) {
+    int has_settings = count > 2 && strcmp(arguments[1], "--settings") == 0;
+    char *address = has_settings ? set_by(arguments[2], "ANTHROPIC_BASE_URL") : NULL;
+    address = address != NULL ? address : set_by(".claude/settings.json", "ANTHROPIC_BASE_URL");
+    signal_text("claude.address", address == NULL ? "of the environment" : address);
+    spisor_memory_release(address);
+}
+
 static void record_start(int count, char **arguments) {
     cJSON *started = cJSON_CreateObject();
     cJSON_AddNumberToObject(started, "pid", own_id());
@@ -49,6 +70,10 @@ static void record_start(int count, char **arguments) {
         cJSON_AddItemToArray(handed, cJSON_CreateString(arguments[index]));
     }
     cJSON_AddItemToObject(started, "environment", spisor_process_environment());
+    if (count > 2 && strcmp(arguments[1], "--settings") == 0) {
+        spisor_json_file_state state;
+        cJSON_AddItemToObject(started, "settings", spisor_read_json_file(arguments[2], &state));
+    }
     char *text = cJSON_PrintUnformatted(started);
     signal_text("claude.json", text);
     cJSON_free(text);
@@ -58,6 +83,7 @@ static void record_start(int count, char **arguments) {
 static int run(int count, char **arguments) {
     record_start(count, arguments);
     (void)hold_while_signalled("claude.running", NULL, NULL);
+    note_address(count, arguments);
     cJSON *code = signalled_json("claude.exit");
     int exit_code = code == NULL ? 0 : code->valueint;
     cJSON_Delete(code);
