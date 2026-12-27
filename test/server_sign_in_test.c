@@ -25,6 +25,16 @@ static void expect_handed_on(const asking_page *page, const cJSON *command, cons
     remove_text(page->folder, "calls");
 }
 
+static void expect_refused(const asking_page *page, const char *binary, const char *id, const char *said) {
+    cJSON *refusal = NULL;
+    cJSON *command = server_sign_in(binary, page->environment, id, &refusal);
+    CHECK(command == NULL);
+    check_text_or_none(json_text(refusal, "message"), said, id);
+    CHECK(json_text(refusal, "fix") != NULL);
+    cJSON_Delete(command);
+    cJSON_Delete(refusal);
+}
+
 static void any_name_is_handed_on_by_a_program(void) {
     asking_page page;
     open_page(&page, "sign-in");
@@ -60,16 +70,6 @@ static void npms_batch_file_is_started_as_its_program(void) {
     close_page(&page);
 }
 
-static void expect_refused(const asking_page *page, const char *binary, const char *id, const char *said) {
-    cJSON *refusal = NULL;
-    cJSON *command = server_sign_in(binary, page->environment, id, &refusal);
-    CHECK(command == NULL);
-    check_text_or_none(json_text(refusal, "message"), said, id);
-    CHECK(json_text(refusal, "fix") != NULL);
-    cJSON_Delete(command);
-    cJSON_Delete(refusal);
-}
-
 static void another_batch_file_is_handed_no_name_it_may_act_on(void) {
     asking_page page;
     open_page(&page, "sign-in-batch");
@@ -92,6 +92,11 @@ static void another_batch_file_is_handed_no_name_it_may_act_on(void) {
     memset(longest, 'a', sizeof longest - 1);
     longest[sizeof longest - 1] = '\0';
     expect_refused(&page, batch, longest, "its name is too long for Windows to hand it to Claude Code");
+    char *far = below(page.folder, longest);
+    char *far_batch = below(far, "claude.cmd");
+    expect_refused(&page, far_batch, "seeds", "the path of Claude Code is too long for Windows to start it");
+    spisor_memory_release(far_batch);
+    spisor_memory_release(far);
     CHECK(!has_file(page.folder, "calls"));
     spisor_memory_release(batch);
     close_page(&page);
