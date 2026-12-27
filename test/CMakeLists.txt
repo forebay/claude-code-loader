@@ -143,6 +143,7 @@ claude_asking_test(server_sign_in_test)
 claude_asking_test(auto_mode_test)
 target_link_libraries(auto_mode_test PRIVATE forebay_objects runtime_objects runtime_secret_store runtime_path_entry)
 claude_asking_test(start_settings_test)
+claude_asking_test(start_overruled_test)
 claude_asking_test(application_test)
 
 add_executable(out_of_memory_test out_of_memory_test.c)

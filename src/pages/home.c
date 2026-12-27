@@ -13,7 +13,7 @@
 #include "pages/plugin_rows.h"
 #include "pages/server_rows.h"
 #include "pages/session_rows.h"
-#include "start_settings.h"
+#include "pages/settings_rows.h"
 #include "text.h"
 #include "visible_text.h"
 
@@ -34,29 +34,20 @@
 #define CLAUDE_PLUGINS_KEY "p"
 #define SERVERS_KEY "v"
 #define AUTO_MODE_KEY "a"
+#define SETTINGS_KEY "t"
 #define SIGN_IN_KEY "g"
 
-static const char *label_of(const start_choice *choices, size_t count, const char *value) {
-    for (size_t index = 0; index < count; index++) {
-        if (strcmp(choices[index].value, value) == 0) {
-            return choices[index].label;
-        }
-    }
-    return value;
-}
-
-/** What a session starts with, as far as the user's settings say. */
+/** What a session starts with, as far as the settings say. */
 static const char *start_said(const page_facts *facts, page_texts *texts) {
-    const char *model = json_text(facts->start, "model");
-    const char *mode = json_text(facts->start, "mode");
+    const char *model = start_value_here(facts, START_MODEL);
+    const char *mode = start_value_here(facts, START_MODE);
     int has_model = model != NULL && strcmp(model, START_MODELS[0].value) != 0;
-    const char *with = has_model ? page_text_joined(texts, "with ", label_of(START_MODELS, START_MODEL_COUNT, model), NULL) : "";
+    const char *with = has_model ? page_text_joined(texts, "with ", start_label(texts, START_MODEL, model), NULL) : "";
     if (mode == NULL) {
-        return has_model ? page_text_taken(texts, visible_text(with)) : "a new session in this folder";
+        return has_model ? with : "a new session in this folder";
     }
-    const char *in = page_text_begun_small(texts, label_of(START_MODES, START_MODE_COUNT, mode));
-    const char *said = page_text_joined(texts, with, has_model ? ", in " : "in ", in, " mode", NULL);
-    return page_text_taken(texts, visible_text(said));
+    const char *in = page_text_begun_small(texts, start_label(texts, START_MODE, mode));
+    return page_text_joined(texts, with, has_model ? ", in " : "in ", in, " mode", NULL);
 }
 
 static const char *continue_said(const page_facts *facts, page_texts *texts) {
@@ -314,6 +305,10 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
                                          .label = "Auto mode",
                                          .cells = {auto_mode_said(pages, texts)},
                                          .keys = {{PAGE_ENTER, "open"}}});
+    paint_row(pages->writer, &(page_row){.id = SETTINGS_PAGE,
+                                         .label = "Settings",
+                                         .cells = {settings_said(pages, texts)},
+                                         .keys = {{PAGE_ENTER, "open"}}});
     paint_row(pages->writer, &(page_row){.id = PROVIDERS_ROW,
                                          .label = "Providers",
                                          .cells = {{providers_said(facts, texts), TERMINAL_ROLE_TEXT}},
@@ -337,6 +332,7 @@ static void tell_keys(const claude_pages *pages) {
                 {CLAUDE_PLUGINS_KEY, "plugins", 1},
                 {SERVERS_KEY, "servers", 1},
                 {AUTO_MODE_KEY, "auto mode", 1},
+                {SETTINGS_KEY, "settings", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
                 {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
@@ -417,6 +413,7 @@ static const char *page_behind(const char *row, const char *key) {
                 {CLAUDE_PLUGINS_PAGE, CLAUDE_PLUGINS_KEY, CLAUDE_PLUGINS_PAGE},
                 {SERVERS_PAGE, SERVERS_KEY, SERVERS_PAGE},
                 {AUTO_MODE_PAGE, AUTO_MODE_KEY, AUTO_MODE_PAGE},
+                {SETTINGS_PAGE, SETTINGS_KEY, SETTINGS_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
                 {APPLICATION_ROW, NULL, APPLICATION_PAGE},
