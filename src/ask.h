@@ -13,8 +13,8 @@
  */
 
 /**
- * Where every command runs: Claude Code's absolute path, the user's environment as layers_users_environment answers it
- * (layers.h), without what a `cc` around this one set, and the folder the user is in. `changed`
+ * Where every command runs: Claude Code's absolute path, the user's environment as users_environment answers it
+ * (users_environment.h), without what a `cc` around this one set, and the folder the user is in. `changed`
  * is told, with `context` and always on another thread than the one that asks, that an asker has something new; it must not
  * wait for that thread, and may be told until the asker is closed.
  */

@@ -22,17 +22,6 @@ static cJSON *unsure_refusal(void) {
     return cli_refusal(&MESSAGE, 1, "put " CLAUDE_SETTINGS_ARGUMENT " right behind `cc`, or leave the option cc does not know out");
 }
 
-/** Takes each spelling of name that is one variable out of variables. */
-static void forget_variable(cJSON *variables, const char *name) {
-    cJSON *next = NULL;
-    for (cJSON *variable = variables->child; variable != NULL; variable = next) {
-        next = variable->next;
-        if (is_variable(variable->string, name)) {
-            cJSON_Delete(cJSON_DetachItemViaPointer(variables, variable));
-        }
-    }
-}
-
 /** The variable at index of those that say whom Claude Code asks; NULL behind the last. */
 static const char *settled_name(size_t index) {
     static const char *const SETTLED[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_SOCKET_VARIABLE,  CLAUDE_HOST_VARIABLE,

@@ -361,13 +361,21 @@ static char *sorted_text(const cJSON *environment) {
     return text;
 }
 
-/** What a program inside the session of started finds: Claude Code hands on its variables, those of its settings over them. */
+/**
+ * What a program inside the session of started finds: Claude Code hands on its variables, those of its settings over them.
+ *
+ * @implNote Seen in a hook of Claude Code 2.1.358 on Windows: it keeps these two back once it is told that its host decides whom it asks.
+ */
 static cJSON *environment_inside(const started_loader *started) {
     cJSON *inside = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(started->claude, "environment"), 1);
     const cJSON *settings = cJSON_GetObjectItemCaseSensitive(started->claude, "settings");
     const cJSON *variable;
     cJSON_ArrayForEach(variable, cJSON_GetObjectItemCaseSensitive(settings, "env")) {
         set_variable(inside, variable->string, variable->valuestring);
+    }
+    if (strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(inside, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST")), "1") == 0) {
+        cJSON_DeleteItemFromObjectCaseSensitive(inside, "ANTHROPIC_AUTH_TOKEN");
+        cJSON_DeleteItemFromObjectCaseSensitive(inside, "ANTHROPIC_API_KEY");
     }
     return inside;
 }
@@ -402,6 +410,76 @@ static void inside_a_session_the_users_own_login_is_asked_for(host_world *world)
     forget(&around);
     forget(&outside);
     forget_signal(world, "offers.json");
+}
+
+/** Starts a session in the environment users with settings as the user's own, and expects its note without a secret of either. */
+static void expect_no_secret_noted(host_world *world, const cJSON *users, const char *settings, started_loader *started, const char *label) {
+    static const char *const BARE[] = {"open", NULL};
+    write_in(world->base.root, "user/.claude/settings.json", settings);
+    begin_in(world, started, BARE, users);
+    end(world, started, 0, label);
+    const char *note = variable_of(started, "STAND_IN_NOTE");
+    expect_contains(note, "\"" TOLD_LINES_VARIABLE "\"", label);
+    if (note != NULL && strstr(note, "hidden") != NULL) {
+        fprintf(stderr, "%s: a secret is in %s\n", label, note);
+        check_failures++;
+    }
+    write_in(world->base.root, "user/.claude/settings.json", "{}");
+}
+
+/** Expects a login asked for in the session of around to be asked for with name set to value, "unset" for not at all. */
+static void expect_inside(host_world *world, const started_loader *around, const char *name, const char *value) {
+    static const char *const STATUS[] = {"open", "auth", "status", NULL};
+    started_loader inside;
+    cJSON *found = environment_inside(around);
+    begin_in(world, &inside, STATUS, found);
+    end(world, &inside, 0, name);
+    const char *handed = variable_of(&inside, name);
+    check_text(handed == NULL ? "unset" : handed, value, name);
+    cJSON_Delete(found);
+    forget(&inside);
+}
+
+/** Every hook, server and command of the session can read the note, also where Claude Code keeps the variable itself back. */
+static void no_secret_of_the_user_is_in_the_note(host_world *world) {
+#define GATEWAY "https://gateway.example/hidden-path"
+    static const char *const SECRETS[][2] = {{"ANTHROPIC_API_KEY", "hidden-key"},
+                                             {"CLAUDE_CODE_OAUTH_TOKEN", "hidden-login"},
+                                             {"ANTHROPIC_AUTH_TOKEN", "hidden-token"},
+                                             {"ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: hidden-header"},
+                                             {"ANTHROPIC_BASE_URL", GATEWAY},
+                                             {"HTTPS_PROXY", "http://user:hidden-password@127.0.0.1:9"},
+                                             {"AWS_SECRET_ACCESS_KEY", "hidden-aws"},
+                                             {"AWS_BEARER_TOKEN_BEDROCK", "hidden-bedrock"},
+                                             {"ANTHROPIC_FOUNDRY_API_KEY", "hidden-foundry"},
+                                             {"GOOGLE_APPLICATION_CREDENTIALS", "hidden-google"}};
+    started_loader around;
+    cJSON *users = world_environment(world);
+    for (size_t index = 0; index < sizeof SECRETS / sizeof *SECRETS; index++) {
+        set_variable(users, SECRETS[index][0], SECRETS[index][1]);
+    }
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" GATEWAY "\"}");
+    expect_no_secret_noted(world, users, "{}", &around, "a login of the user's own");
+    expect_contains(variable_of(&around, "ANTHROPIC_CUSTOM_HEADERS"), "x-claude-code-proxy-upstream", "where that login may go");
+    expect_inside(world, &around, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: hidden-header");
+    expect_inside(world, &around, "ANTHROPIC_API_KEY", "hidden-key");
+    expect_inside(world, &around, "ANTHROPIC_BASE_URL", "unset");
+    forget(&around);
+    expect_no_secret_noted(world, users,
+                           "{\"env\": {\"ANTHROPIC_API_KEY\": \"\", \"CLAUDE_CODE_OAUTH_TOKEN\": \"\", \"ANTHROPIC_AUTH_TOKEN\": \"\"}}",
+                           &around, "logins the settings emptied");
+    check_text(variable_of(&around, "ANTHROPIC_AUTH_TOKEN"), "placeholder", "what it signs in with then");
+    forget(&around);
+    expect_no_secret_noted(world, users,
+                           "{\"env\": {\"ANTHROPIC_API_KEY\": \"\", \"CLAUDE_CODE_OAUTH_TOKEN\": \"\", \"ANTHROPIC_AUTH_TOKEN\": \"\", "
+                           "\"HTTPS_PROXY\": \"http://user:hidden-other@127.0.0.1:9\", "
+                           "\"ANTHROPIC_CUSTOM_HEADERS\": \"x-of-settings: hidden-too\"}}",
+                           &around, "a proxy and headers of the settings");
+    expect_inside(world, &around, "HTTPS_PROXY", "http://user:hidden-other@127.0.0.1:9");
+    forget(&around);
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
+    cJSON_Delete(users);
+#undef GATEWAY
 }
 
 /** Killed, the loader can remove nothing, so the next one does. */
@@ -928,6 +1006,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     settings_written_meanwhile_lead_nowhere_else(&world);
     what_is_ours_alone_no_settings_replace(&world);
     inside_a_session_the_users_own_login_is_asked_for(&world);
+    no_secret_of_the_user_is_in_the_note(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);
     a_lost_map_is_told(&world);
