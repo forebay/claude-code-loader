@@ -4,10 +4,10 @@
 
 #include "application.h"
 #include "claude.h"
+#include "pages/claude_state.h"
 #include "pages/paint.h"
 #include "pages/programs.h"
 #include "pages/question.h"
-#include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 #include "text.h"
@@ -38,14 +38,8 @@ static int is_missing(const claude_pages *pages) {
 
 /** Where a Claude Code that was not found was looked for. */
 static const char *looked_for(const claude_pages *pages, page_texts *texts) {
-    const cJSON *environment = pages->place->session->environment;
-    if (spisor_program_user_home(environment) == NULL) {
-        return "It was looked for on your PATH.";
-    }
-    char *binary = vendors_binary(environment);
-    const char *place = page_text_taken(texts, binary == NULL ? NULL : shortened_path(environment, binary));
-    spisor_memory_release(binary);
-    return page_text_joined(texts, "It was looked for on your PATH and at ", place, NULL);
+    const char *places = page_text_taken(texts, claude_places_said(pages->place->session->environment));
+    return page_text_joined(texts, "It was not found ", places, ".", NULL);
 }
 
 static const char *question_of(const claude_pages *pages, page_texts *texts) {
@@ -59,6 +53,18 @@ static const char *question_of(const claude_pages *pages, page_texts *texts) {
                             json_text(application, "lowest"), " or later. Its vendor updates it with:", NULL);
 }
 
+/** Tells that there is nothing to install or to update, or not known what. */
+static void tell_no_command(claude_pages *pages, page_texts *texts) {
+    const cJSON *refusal = pages->facts.search_refusal;
+    const char *said = refusal != NULL ? page_text_of_refusal(texts, refusal) : "There is nothing to install or to update.";
+    if (pages->is_looking_for_application) {
+        pages->writer->back(pages->writer->context);
+        return;
+    }
+    paint_gone(pages->writer, claude_version_said(pages, texts), said);
+    pages->writer->key(pages->writer->context, AGAIN_KEY, "look again");
+}
+
 static void tell(claude_pages *pages, page_texts *texts) {
     const command_words *words = is_missing(pages) ? &INSTALLING : &UPDATING;
     const char *command = json_text(member(pages->questions.application, "command"), "text");
@@ -66,9 +72,11 @@ static void tell(claude_pages *pages, page_texts *texts) {
                                             SPISOR_INIT(runtime_pages_note)};
     runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
     if (command == NULL) {
-        pages->writer->back(pages->writer->context);
+        tell_no_command(pages, texts);
+        pages->is_looking_for_application = 0;
         return;
     }
+    pages->is_looking_for_application = 0;
     notes[0].text = command;
     notes[0].role = TERMINAL_ROLE_ACCENT_TEXT;
     notes[1].text = words->does;
@@ -84,6 +92,7 @@ static void tell(claude_pages *pages, page_texts *texts) {
 }
 
 static void look_again(claude_pages *pages) {
+    pages->is_looking_for_application = 1;
     pages_read_again(pages);
     page_questions_ask_again(&pages->questions, ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN));
 }

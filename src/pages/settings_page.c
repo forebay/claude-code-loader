@@ -200,7 +200,8 @@ static void tell_choosing(claude_pages *pages, page_texts *texts, start_setting 
     const char *value = start_value(&pages->facts, setting);
     const char *label = value == NULL ? UNSET_LABEL : start_label(texts, setting, value);
     if (pages->facts.start == NULL) {
-        pages->writer->back(pages->writer->context);
+        paint_gone(pages->writer, setting == START_MODEL ? "Model" : "Mode",
+                   page_text_of_refusal(texts, pages->facts.settings_refusal));
         return;
     }
     pages->writer->title(pages->writer->context, setting == START_MODEL ? "Model" : "Mode",

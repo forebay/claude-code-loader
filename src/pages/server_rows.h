@@ -9,9 +9,10 @@
 #define CHECK_SERVERS_PAGE "servers/check"
 
 /**
- * The servers of the files with what a check says of them, and those only a check knows, as an array of {id, name, address,
- * added, state, why, canSignIn, signInRefusal}, freed by the caller; NULL when memory runs out. `added` says in words by whom,
- * `state` is one of servers.h or `asking` while a check runs; the rest is as there.
+ * The servers of the files, with what a check says of those that are still the entries that were checked, and those only a
+ * check knows, as an array of {id, name, address, added, state, why, canSignIn, signInRefusal}, freed by the caller; NULL
+ * when memory runs out. `added` says in words by whom, `state` is one of servers.h or `asking` while a check runs; the rest
+ * is as there.
  */
 cJSON *shown_servers(const claude_pages *pages);
 
@@ -25,6 +26,9 @@ terminal_cell server_standing(const cJSON *server);
 
 /** What more there is to say of how server stands: why it failed, why no sign-in is possible, what happens to it next. */
 const char *server_about(page_texts *texts, const cJSON *server);
+
+/** Remembers the entries of the files as those a check now begins with; 0 when memory runs out. */
+int remember_checked_servers(claude_pages *pages);
 
 /** Whether the servers were checked and no check runs or failed since. */
 int are_servers_checked(const claude_pages *pages);

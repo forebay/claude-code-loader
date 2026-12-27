@@ -30,9 +30,12 @@
  * When settings cannot be read, `refusal` says which and what to do, null otherwise, and each server of the project is
  * `not-known`.
  *
+ * *entries, freed by the caller, is of the same servers {id, scope, state, entry}, `entry` being all the file has of one with
+ * its keys: it tells whether an entry is still the one it was, and is never shown. NULL where `entries` is.
+ *
  * NULL with *refusal set when Claude Code's folder is not known, and with it NULL when memory runs out.
  */
-cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **refusal);
+cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **entries, cJSON **refusal);
 
 /**
  * Has Claude Code start and reach each server, for an array of {id, name, state, why}, its plugins' and account's too.

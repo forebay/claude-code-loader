@@ -65,6 +65,8 @@ static struct {
     const runtime_config_plugin *front_door;
     /** Claude Code's path, NULL while it is not there. */
     const char *claude;
+    /** Why it cannot be looked for, NULL when it can. */
+    const char *search_refusal;
     /** How often the loader was registered in it, and why it cannot be, NULL when it can. */
     int registered_count;
     const char *unregistered;
@@ -325,9 +327,10 @@ static inline void scene_start(void *context, const cJSON *words, const char *fo
 
 static inline int scene_find(void *context, char **binary, cJSON **refusal) {
     (void)context;
-    *refusal = NULL;
-    *binary = stand_in.claude == NULL ? NULL : spisor_memory_duplicate_text(stand_in.claude);
-    return stand_in.claude == NULL || *binary != NULL;
+    int is_refused = stand_in.search_refusal != NULL;
+    *refusal = is_refused ? cli_refusal(&stand_in.search_refusal, 1, "make it readable") : NULL;
+    *binary = is_refused || stand_in.claude == NULL ? NULL : spisor_memory_duplicate_text(stand_in.claude);
+    return !is_refused && (stand_in.claude == NULL || *binary != NULL);
 }
 
 static inline int scene_register(void *context, cJSON **refusal) {

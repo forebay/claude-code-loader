@@ -203,7 +203,7 @@ static void tell_one(claude_pages *pages, page_texts *texts) {
     const terminal_writer *writer = pages->writer;
     texts->has_failed |= servers == NULL;
     if (server == NULL) {
-        writer->back(writer->context);
+        paint_gone(writer, "Server", "It is not there any more.");
         cJSON_Delete(servers);
         return;
     }
@@ -240,6 +240,7 @@ static int answer_question(claude_pages *pages, page_texts *texts, const char *r
     uint32_t reply = page_reply(pages, row, key);
     (void)texts;
     if (reply == RUNTIME_PAGES_ANSWER_YES) {
+        pages_read_again(pages);
         page_questions_ask_again(&pages->questions, ASKS(QUESTION_SERVER_CHECK));
     }
     if (reply != RUNTIME_PAGES_ANSWER_NONE) {
