@@ -9,6 +9,8 @@
 #define FRONT_DOOR_AUTHORIZATION_SETTING "proxy.placeholderAuthorization"
 #define FRONT_DOOR_UPSTREAM_SETTING "upstream"
 #define FRONT_DOOR_UPSTREAM "the setting " FRONT_DOOR_UPSTREAM_SETTING " of " FRONT_DOOR_PLUGIN
+/** What a request names the `upstream` with that its login may go to, in lower case. */
+#define FRONT_DOOR_UPSTREAM_HEADER "x-claude-code-proxy-upstream"
 #define FRONT_DOOR_MODEL_MAP_SETTING "routing.modelMap"
 #define FRONT_DOOR_MODEL_MAP "the setting " FRONT_DOOR_MODEL_MAP_SETTING " of " FRONT_DOOR_PLUGIN
 
