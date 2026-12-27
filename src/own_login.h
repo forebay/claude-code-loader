@@ -27,7 +27,11 @@ int has_bare_login(const cJSON *environment, const char *placeholder);
  *
  * @implNote Measured with Claude Code 2.1.358: a CLAUDE_CONFIG_DIR of blanks alone is a folder, and only an empty one is none. It
  * goes by CLAUDE_OLDER_STATE_FILE alone where that is a file of any byte, a blank or half a JSON too, and reads no other then.
+ * One that cannot be read counts as well, since Claude Code may read it a moment later.
  */
 int claude_state_file(const cJSON *environment, char **path);
+
+/** Whether path, one of claude_state_file, is CLAUDE_OLDER_STATE_FILE, which Claude Code does not start with when it is broken. */
+int is_older_state_file(const char *path);
 
 #endif
