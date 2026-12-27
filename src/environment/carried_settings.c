@@ -35,13 +35,3 @@ int carry_settings(cJSON *environment, const cJSON *layers, int is_host_ours) {
     }
     return are_carried;
 }
-
-const cJSON *layer_with_untaken_proxy(const cJSON *layers) {
-    const cJSON *layer;
-    cJSON_ArrayForEach(layer, layers) {
-        if (is_repositorys_layer(layer) && names_proxy(member(layer, "env"))) {
-            return layer;
-        }
-    }
-    return NULL;
-}

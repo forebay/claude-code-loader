@@ -12,6 +12,8 @@
  * itself, as an outer launch leaves it: a token the user gave for that address would go to another. One in the `env` of
  * layers (settings_layers.h) is refused whatever it is, since Claude Code goes by it and past the front door.
  *
+ * The user's variable is left alone while the address of session is not known, which it is compared with.
+ *
  * @implNote Each layer's counts, also where another's would win: a project's are read only once the user trusts it.
  */
 int is_address_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal);

@@ -5,6 +5,7 @@
 #include "address_text.h"
 #include "claude.h"
 #include "cli/refusal.h"
+#include "environment/layer_refusal.h"
 #include "environment/settings_layers.h"
 #include "front_door.h"
 #include "program/environment.h"
@@ -21,7 +22,8 @@
  * another front door before this one may have been called `localhost`.
  */
 static int is_front_door(const claude_session *session, const char *address) {
-    return download_same_origin(address, session->address) || is_same_port_here(address, session->address);
+    return session->address != NULL &&
+           (download_same_origin(address, session->address) || is_same_port_here(address, session->address));
 }
 
 static int is_passed_on_to(const claude_session *session, const char *address) {
@@ -106,9 +108,9 @@ static cJSON *address_refusal(const claude_session *session, const char *name, c
     return layer_refusal(name, described, may_be_passed_on_to);
 }
 
-static cJSON *managed_refusal(void) {
+static cJSON *managed_address_refusal(void) {
     const char *message = "Your organization sets the address " CLAUDE_LABEL " uses, so " MANAGED_END;
-    return cli_refusal(&message, 1, MANAGED_WAY_OUT);
+    return managed_refusal(&message, 1, MANAGED_WAY_OUT);
 }
 
 /** The refusal of address in a `--settings` that may be none, a word of the prompt with is_behind; NULL when memory runs out. */
@@ -136,7 +138,7 @@ static int is_layer_left_to_us(const claude_session *session, const cJSON *layer
     if (address == NULL || (is_passed_over(layer) && !is_doubtful_layer(layer))) {
         return 1;
     }
-    *refusal = is_managed_layer(layer)    ? managed_refusal()
+    *refusal = is_managed_layer(layer)    ? managed_address_refusal()
                : is_doubtful_layer(layer) ? doubtful_refusal(address, is_behind_options(layer))
                                           : address_refusal(session, json_text(layer, "name"), address);
     return 0;
@@ -144,7 +146,7 @@ static int is_layer_left_to_us(const claude_session *session, const cJSON *layer
 
 int is_address_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal) {
     *refusal = NULL;
-    int is_left = is_variable_left_to_us(session, refusal);
+    int is_left = session->address == NULL || is_variable_left_to_us(session, refusal);
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
         is_left = is_left && is_layer_left_to_us(session, layer, refusal);
