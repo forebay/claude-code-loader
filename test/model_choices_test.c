@@ -25,7 +25,7 @@ static void expect_said(char *said, const char *expected, const char *label) {
 
 static void expect_answer(const cJSON *choices, const char *slot, const char *expected) {
     int is_out_of_memory = 0;
-    expect_said(model_answer_said(slot_of(choices, slot), &is_out_of_memory), expected, slot);
+    expect_said(model_answer_said(slot_of(choices, slot), &MODEL_CLAUDE_LOGIN, &is_out_of_memory), expected, slot);
     CHECK(!is_out_of_memory);
 }
 
@@ -76,7 +76,7 @@ static void a_model_that_is_gone_is_replaced_by_none_but_the_one_behind_it(void)
 static void expect_entry(const cJSON *entry, const char *standing, const char *said) {
     int is_out_of_memory = 0;
     check_text(json_text(entry, "standing"), standing, said);
-    expect_said(model_entry_said(entry, &is_out_of_memory), said, standing);
+    expect_said(model_entry_said(entry, &MODEL_CLAUDE_LOGIN, &is_out_of_memory), said, standing);
 }
 
 static void the_chain_of_a_slot_names_what_is_gone(void) {
@@ -93,13 +93,13 @@ static void the_chain_of_a_slot_names_what_is_gone(void) {
     expect_entry(cJSON_GetArrayItem(chain, 1), "there", "Big One");
     expect_entry(cJSON_GetArrayItem(chain, 2), "there", "your Claude login");
     expect_entry(cJSON_GetArrayItem(chain, 3), "unknown", "x");
-    expect_said(model_gone_said(slot_of(choices, "opus"), &is_out_of_memory),
+    expect_said(model_gone_said(slot_of(choices, "opus"), &MODEL_CLAUDE_LOGIN, &is_out_of_memory),
                 "Old One is not there any more, so Big One answers, which you put behind it.", "one behind");
-    expect_said(model_gone_said(slot_of(choices, "sonnet"), &is_out_of_memory),
+    expect_said(model_gone_said(slot_of(choices, "sonnet"), &MODEL_CLAUDE_LOGIN, &is_out_of_memory),
                 "Old One is not there any more, so nobody answers. No other model takes its place by itself: choose one, or your "
                 "Claude login.", "nobody behind");
-    expect_said(model_gone_said(slot_of(choices, "haiku"), &is_out_of_memory), NULL, "all there");
-    expect_said(model_gone_said(slot_of(choices, "fable"), &is_out_of_memory), NULL, "nothing chosen");
+    expect_said(model_gone_said(slot_of(choices, "haiku"), &MODEL_CLAUDE_LOGIN, &is_out_of_memory), NULL, "all there");
+    expect_said(model_gone_said(slot_of(choices, "fable"), &MODEL_CLAUDE_LOGIN, &is_out_of_memory), NULL, "nothing chosen");
     close_scene(&opened, choices);
 }
 
@@ -174,7 +174,7 @@ static void one_that_is_gone_behind_the_one_that_answers_is_told_too(void) {
     int is_out_of_memory = 0;
     open_scene(&opened, MAP("\"opus\": [" BIG ", " GONE "]"), PROVIDERS, 1);
     cJSON *choices = choices_of(&opened);
-    expect_said(model_gone_said(slot_of(choices, "opus"), &is_out_of_memory),
+    expect_said(model_gone_said(slot_of(choices, "opus"), &MODEL_CLAUDE_LOGIN, &is_out_of_memory),
                 "Old One is not there any more. It stands behind Big One, which answers.", "gone behind");
     close_scene(&opened, choices);
 }
@@ -284,7 +284,7 @@ static void expect_told_before(const char *stored, int has_own_login, const char
     model_change change = {slot, member(slot_of(choices, slot), "stored"), at, chosen, NULL};
     cJSON *after = model_choices_after(&opened.place, &change, &refusal);
     CHECK(after != NULL && refusal == NULL);
-    expect_said(model_change_said(choices, after, &is_out_of_memory), expected, stored == NULL ? "nothing" : stored);
+    expect_said(model_change_said(choices, after, &MODEL_CLAUDE_LOGIN, &is_out_of_memory), expected, stored == NULL ? "nothing" : stored);
     cJSON *now = choices_of(&opened);
     CHECK(cJSON_Compare(choices, now, 1));
     cJSON_Delete(now);
@@ -320,7 +320,7 @@ static void expect_offer(const char *stored, int has_own_login, const char *expe
     int is_out_of_memory = 0;
     open_scene(&opened, stored, PROVIDERS, has_own_login);
     cJSON *choices = choices_of(&opened);
-    expect_said(model_check_offer(choices, has_own_login, &is_out_of_memory), expected, stored == NULL ? "nothing" : stored);
+    expect_said(model_check_offer(choices, has_own_login ? &MODEL_CLAUDE_LOGIN : NULL, &is_out_of_memory), expected, stored == NULL ? "nothing" : stored);
     close_scene(&opened, choices);
 }
 

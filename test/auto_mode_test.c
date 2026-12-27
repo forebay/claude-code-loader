@@ -76,7 +76,7 @@ static void expect_check(const char *stored, int has_own_login, const char *expe
     scene opened;
     open_scene(&opened, stored, PROVIDERS, has_own_login);
     cJSON *choices = choices_of(&opened);
-    cJSON *check = auto_mode_check(choices, has_own_login);
+    cJSON *check = auto_mode_check(choices, has_own_login ? &MODEL_CLAUDE_LOGIN : NULL);
     expect_json(check, expected, stored == NULL ? "nothing chosen" : stored);
     cJSON_Delete(check);
     close_scene(&opened, choices);
