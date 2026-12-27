@@ -20,4 +20,15 @@ extern const claude_question CLAUDE_AUTO_MODE_QUESTION;
  */
 cJSON *auto_mode_check(const cJSON *choices, int has_own_login);
 
+/**
+ * The variable that has another model than Claude Code's own Sonnet asked, by environment with layers (settings_layers.h),
+ * NULL where they cannot be read, set over it: {value, variable, file, isManaged}, the last two as start_overruled has them;
+ * a JSON null for none. NULL when memory runs out.
+ *
+ * @implNote By the messages in Claude Code 2.1.358, not measured: CLAUDE_CHECK_VARIABLE names the model, and is ignored where
+ * a model comes from the server or an organization does not allow the one named. CLAUDE_CHECK_TIER_VARIABLE names it as well, and
+ * is passed by for its own Sonnet where that model cannot check. So neither tells who answers in the end.
+ */
+cJSON *auto_mode_named(const cJSON *environment, const cJSON *layers);
+
 #endif

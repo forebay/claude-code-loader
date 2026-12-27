@@ -24,6 +24,8 @@
 #define EACH_UP_TO 400
 #define STRIDE 37
 #define USERS_SETTINGS "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"
+#define PROJECTS_SETTINGS "{\"model\": \"haiku\", \"env\": {\"CLAUDE_CODE_LOADER_TOLD\": \"1\"}}"
+#define NAMING_SETTINGS "{\"env\": {\"CLAUDE_CODE_AUTO_MODE_MODEL\": \"pear-9\"}}"
 #define NO_MEMORY_SAID "status Memory ran out. Close something else, then try again.\n"
 
 /** A page, and a key pressed on one of its rows, NULL for the page to be told alone. */
@@ -36,6 +38,8 @@ typedef struct subject {
     const char *otherwise;
     /** Whether the files are read for it too. */
     int is_first;
+    /** What stands in the project's settings. */
+    const char *projects;
 } subject;
 
 typedef struct outcome {
@@ -208,28 +212,32 @@ static void look_before(const subject *asked, outcome *before) {
 }
 
 static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode) {
-    static const subject SUBJECTS[] = {{"the files", HOME_PAGE, NULL, NO_KEY, NULL, 1},
-                                       {"home", HOME_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"install", APPLICATION_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"models", MODELS_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"start", HOME_PAGE, "start", "enter", NULL, 0},
-                                       {"continue", HOME_PAGE, "continue", "enter", NULL, 0},
-                                       {"sessions", SESSIONS_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"take up", SESSIONS_PAGE, "earlier/quince", "enter", NULL, 0},
-                                       {"plugins", CLAUDE_PLUGINS_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"details of a plugin", CLAUDE_PLUGINS_PAGE, "installed/user/grafting@orchard-tools", "enter", NULL, 0},
-                                       {"ask before removing", CLAUDE_PLUGINS_PAGE, "installed/user/weather@meadow", "d", NULL, 0},
-                                       {"servers", SERVERS_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"details of a server", SERVERS_PAGE, "server/weather", "enter", NULL, 0},
-                                       {"auto mode", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"a rule", AUTO_MODE_PAGE, "rule/softDeny/0", "enter", NULL, 0},
-                                       {"settings", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0},
-                                       {"the modes", "settings/mode", NULL, NO_KEY, NULL, 0},
-                                       {"unset the model", SETTINGS_PAGE, "model", "d", NULL, 0},
-                                       {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0},
-                                       {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0},
-                                       {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0},
-                                       {"ask before taking out", MODELS_PAGE, "place/opus/0", "d", NULL, 0}};
+    static const subject SUBJECTS[] = {{"the files", HOME_PAGE, NULL, NO_KEY, NULL, 1, PROJECTS_SETTINGS},
+                                       {"home", HOME_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"install", APPLICATION_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"models", MODELS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"start", HOME_PAGE, "start", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"continue", HOME_PAGE, "continue", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"sessions", SESSIONS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"take up", SESSIONS_PAGE, "earlier/quince", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"plugins", CLAUDE_PLUGINS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"details of a plugin", CLAUDE_PLUGINS_PAGE, "installed/user/grafting@orchard-tools", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"ask before removing", CLAUDE_PLUGINS_PAGE, "installed/user/weather@meadow", "d", NULL, 0, PROJECTS_SETTINGS},
+                                       {"servers", SERVERS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"details of a server", SERVERS_PAGE, "server/weather", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"auto mode", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"a rule", AUTO_MODE_PAGE, "rule/softDeny/0", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"settings", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"the modes", "settings/mode", NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
+                                       {"unset the model", SETTINGS_PAGE, "model", "d", NULL, 0, PROJECTS_SETTINGS},
+                                       {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0, PROJECTS_SETTINGS},
+                                       {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0, PROJECTS_SETTINGS},
+                                       {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0, PROJECTS_SETTINGS},
+                                       {"ask before taking out", MODELS_PAGE, "place/opus/0", "d", NULL, 0, PROJECTS_SETTINGS},
+                                       {"files with one that is broken", HOME_PAGE, NULL, NO_KEY, NULL, 1, "{ no json"},
+                                       {"home with a broken file", HOME_PAGE, NULL, NO_KEY, NULL, 0, "{ no json"},
+                                       {"settings with a broken file", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0, "{ no json"},
+                                       {"auto mode with a variable", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 1, NAMING_SETTINGS}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         static outcome before;
         static outcome whole;
@@ -237,6 +245,7 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
         uint64_t attempt = 1;
         int64_t blocks = spisor_memory_live_blocks();
         stand_in.claude = strcmp(SUBJECTS[index].page, APPLICATION_PAGE) == 0 ? NULL : FAKE_CLAUDE_PATH;
+        write_scene_file(ORCHARD "/.claude", "settings.json", SUBJECTS[index].projects);
         open_pages(SUBJECTS[index].page);
         look_before(&SUBJECTS[index], &before);
         run_with(&SUBJECTS[index], mode, 0, &whole);
@@ -263,7 +272,6 @@ int main(void) {
     lay_out_scene(&scene_now, STORED);
     set_scene_variable(&scene_now, "CLAUDE_CODE_LOADER_TOLD", "by the user");
     write_scene_file(USER_FOLDER "/.claude", "settings.json", USERS_SETTINGS);
-    write_scene_file(ORCHARD "/.claude", "settings.json", "{\"model\": \"haiku\", \"env\": {\"CLAUDE_CODE_LOADER_TOLD\": \"1\"}}");
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
     add_servers();

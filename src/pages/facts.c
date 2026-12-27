@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "auto_mode.h"
 #include "checkout.h"
 #include "claude.h"
 #include "cli/refusal.h"
@@ -98,7 +99,8 @@ static int read_binary(page_facts *facts, const claude_pages_place *place) {
 static int read_refusal(page_facts *facts, const claude_session *session, cJSON **layers, cJSON **refusal) {
     *layers = claude_settings_layers(session, refusal);
     if (*layers == NULL) {
-        return is_told(*refusal);
+        facts->unread_refusal = cJSON_Duplicate(*refusal, 1);
+        return is_told(facts->unread_refusal);
     }
     facts->uncounted = uncounted_settings(session, *layers, refusal);
     return facts->uncounted != NULL || is_told(*refusal);
@@ -138,6 +140,7 @@ static int read_start_refusal(page_facts *facts, const claude_pages_place *place
     if (place->start_refusal != NULL) {
         refusal = cJSON_Duplicate(place->start_refusal, 1);
     } else if (!read_refusal(facts, place->session, layers, &refusal)) {
+        cJSON_Delete(refusal);
         return 0;
     }
     if (refusal != NULL) {
@@ -151,9 +154,19 @@ static int read_start(page_facts *facts, const claude_pages_place *place) {
     cJSON *layers = NULL;
     int is_read = read_start_refusal(facts, place, &layers) && read_login(facts, place->session, layers) &&
                   read_overruled(facts, place->session, layers);
+    facts->check_named = is_read ? auto_mode_named(place->session->environment, layers) : NULL;
+    is_read = facts->check_named != NULL;
     cJSON_Delete(layers);
     facts->start = is_read ? start_settings(place->session->environment, &facts->settings_refusal) : NULL;
     return is_read && (facts->start != NULL || is_told(facts->settings_refusal));
+}
+
+int is_login_unknown(const page_facts *facts) {
+    return !facts->has_own_login && facts->unread_refusal != NULL;
+}
+
+const cJSON *unread_settings(const page_facts *facts) {
+    return facts->settings_refusal != NULL ? facts->settings_refusal : facts->unread_refusal;
 }
 
 int is_same_folder(const char *one, const char *other) {
@@ -372,6 +385,8 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
     cJSON_Delete(facts->settings_refusal);
+    cJSON_Delete(facts->unread_refusal);
+    cJSON_Delete(facts->check_named);
     cJSON_Delete(facts->overruled);
     cJSON_Delete(facts->uncounted);
     cJSON_Delete(facts->servers);

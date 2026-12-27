@@ -10,6 +10,7 @@
 #include "pages/claude_state.h"
 #include "pages/paint.h"
 #include "pages/question.h"
+#include "pages/settings_rows.h"
 #include "spisor/definition.h"
 #include "text.h"
 
@@ -45,14 +46,19 @@ static const char *asked_of(const cJSON *check) {
 
 terminal_cell auto_mode_said(const claude_pages *pages, page_texts *texts) {
     const page_facts *facts = &pages->facts;
+    if (cJSON_IsObject(facts->check_named)) {
+        return (terminal_cell){"a variable names whom", TERMINAL_ROLE_TEXT};
+    }
     if (!is_check_known(facts)) {
         return (terminal_cell){"not known", TERMINAL_ROLE_WARNING_TEXT};
     }
     cJSON *check = auto_mode_check(facts->choices, facts->has_own_login);
     const char *asked = asked_of(check);
     texts->has_failed |= check == NULL;
-    terminal_cell said = asked == NULL ? (terminal_cell){"nobody to ask", TERMINAL_ROLE_WARNING_TEXT}
-                                       : (terminal_cell){page_text_joined(texts, "asks ", asked, NULL), TERMINAL_ROLE_TEXT};
+    terminal_cell said = {is_login_unknown(facts) ? "not known" : "nobody to ask", TERMINAL_ROLE_WARNING_TEXT};
+    if (asked != NULL) {
+        said = (terminal_cell){page_text_joined(texts, "asks ", asked, NULL), TERMINAL_ROLE_TEXT};
+    }
     cJSON_Delete(check);
     return said;
 }
@@ -83,9 +89,37 @@ static void tell_ways(const claude_pages *pages, const cJSON *check) {
     }
 }
 
-static void tell_check(const claude_pages *pages, page_texts *texts) {
+/** Tells beside whom it asks who that is, answers standing behind it. */
+static void tell_asked(const claude_pages *pages, terminal_cell asked, const char *answers) {
     static const page_column COLUMNS[] = {{"", 0}, {"", 0}, {"", 1}};
+    paint_columns(pages->writer, COLUMNS, 3);
+    paint_row(pages->writer, &(page_row){.label = "Asked", .cells = {asked, {answers, TERMINAL_ROLE_TEXT_MUTED}}});
+}
+
+/** Tells that it is not known whom it asks, and why. */
+static void tell_not_known(const claude_pages *pages, const char *why) {
+    tell_asked(pages, (terminal_cell){"not known", TERMINAL_ROLE_WARNING_TEXT}, NULL);
+    pages->writer->text(pages->writer->context, why, TERMINAL_ROLE_TEXT_MUTED);
+}
+
+/** What the variable that names the model comes to. */
+static const char *naming_said(const claude_pages *pages, page_texts *texts, const cJSON *named) {
+    int is_of_check = strcmp(json_text(named, "variable"), CLAUDE_CHECK_VARIABLE) == 0;
+    const char *model = page_text_visible(texts, json_text(named, "value"));
+    return page_text_joined(texts, setter_said(pages, texts, named), " names ", model,
+                            is_of_check ? ". " CLAUDE_LABEL " asks that model, unless Anthropic or your organization has it ask another. "
+                                          "Who answers for it is not known here."
+                                        : ". " CLAUDE_LABEL " asks that model where it can check, and else its own Sonnet. "
+                                          "Which of them answers is not known here.",
+                            NULL);
+}
+
+static void tell_check(const claude_pages *pages, page_texts *texts) {
     const page_facts *facts = &pages->facts;
+    if (cJSON_IsObject(facts->check_named)) {
+        tell_not_known(pages, naming_said(pages, texts, facts->check_named));
+        return;
+    }
     if (!is_check_known(facts)) {
         tell_unknown_check(pages, texts);
         return;
@@ -94,11 +128,14 @@ static void tell_check(const claude_pages *pages, page_texts *texts) {
     const char *asked = page_text_visible(texts, asked_of(check));
     int is_anybody = asked[0] != '\0';
     texts->has_failed |= check == NULL;
-    paint_columns(pages->writer, COLUMNS, 3);
-    paint_row(pages->writer, &(page_row){.label = "Asked",
-                                         .cells = {{is_anybody ? asked : "nobody",
-                                                    is_anybody ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT},
-                                                   {is_anybody ? "answers for Sonnet" : NULL, TERMINAL_ROLE_TEXT_MUTED}}});
+    if (!is_anybody && is_login_unknown(facts)) {
+        tell_not_known(pages, page_text_joined(texts, "Whether you have a Claude login cannot be read. ",
+                                               page_text_of_refusal(texts, facts->unread_refusal), NULL));
+        cJSON_Delete(check);
+        return;
+    }
+    tell_asked(pages, (terminal_cell){is_anybody ? asked : "nobody", is_anybody ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT},
+               is_anybody ? "answers for Sonnet" : NULL);
     tell_ways(pages, check);
     cJSON_Delete(check);
 }

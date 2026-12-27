@@ -53,12 +53,25 @@ static const char *file_said(const page_facts *facts, page_texts *texts) {
     return page_text_joined(texts, named, model != NULL && mode != NULL ? ", " : "", in, mode == NULL ? "" : " mode", NULL);
 }
 
+const char *path_said(const claude_pages *pages, page_texts *texts, const char *path) {
+    return page_text_visible(texts, page_text_taken(texts, shortened_path(pages->place->session->environment, path)));
+}
+
+const char *setter_said(const claude_pages *pages, page_texts *texts, const cJSON *overruling) {
+    const char *file = json_text(overruling, "file");
+    const char *variable = json_text(overruling, "variable");
+    const char *where = file == NULL                                        ? "your environment"
+                        : cJSON_IsTrue(member(overruling, "isManaged")) ? "your organization's settings"
+                                                                            : path_said(pages, texts, file);
+    return page_text_joined(texts, variable == NULL ? "" : variable, variable == NULL ? "" : " in ", where, NULL);
+}
+
 terminal_cell settings_said(const claude_pages *pages, page_texts *texts) {
     char count[48];
     const page_facts *facts = &pages->facts;
     int uncounted = cJSON_GetArraySize(facts->uncounted);
     int overruled = (start_overruling(facts, START_MODEL) != NULL) + (start_overruling(facts, START_MODE) != NULL);
-    if (facts->start == NULL) {
+    if (unread_settings(facts) != NULL) {
         return (terminal_cell){"cannot be read", TERMINAL_ROLE_DANGER_TEXT};
     }
     if (uncounted == 0 && overruled == 0) {
