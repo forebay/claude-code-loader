@@ -88,23 +88,16 @@ def tool(name,inp,*args,**more):
     return str(res[-1:])[:900] if res else 'none '+str(r)[:900]
 def lay(path,text): os.makedirs(os.path.dirname(path),exist_ok=True); open(path,'w').write(text)
 fresh(); E2=D+'/elsewhere'; UID=os.getuid()
-RULE=json.dumps({'permissions':{'deny':['Read(/secret.txt)']}})
-def json_rule(name,places,**more):
-    for p in places:
-        lay(p+'/secret.txt','OPEN'); got=tool('Read',{'file_path':p+'/secret.txt'},'--settings',RULE,**more); print('json rule',name,p.replace(D,'D'),'|',got[:120],flush=True)
-json_rule('no variable',['/tmp/claude-%d'%UID,'/tmp',P])
-json_rule('TMPDIR',[D+'/t/claude-%d'%UID,D+'/t','/tmp/claude-%d'%UID],TMPDIR=D+'/t')
-json_rule('CLAUDE_CODE_TMPDIR',[D+'/c/claude-%d'%UID,D+'/c'],TMPDIR=D+'/t',CLAUDE_CODE_TMPDIR=D+'/c')
 SAND={'sandbox':{'enabled':True,'failIfUnavailable':True,'allowUnsandboxedCommands':False,'filesystem':{'denyRead':['./kept'],'allowWrite':['./made']}}}
 places={'project':P,'elsewhere':E2,'home .claude':W+'/.claude','temp':'/tmp/claude-%d'%UID,'home':W}
 def sand(name,*args):
     for p in places.values():
         lay(p+'/kept/x','OPEN'); os.makedirs(p+'/made',exist_ok=True)
     c='; '.join('echo "%s: $(cat \'%s/kept/x\' 2>&1 | tail -c 40) / $(echo a 2>&1 > \'%s/made/y\' && echo written)"'%(n,p,p) for n,p in places.items())
-    print('sandbox',name,'|',tool('Bash',{'command':c,'description':'look'},*args).replace('\\n','\n   '),flush=True)
+    lay(P+'/look.sh',c)
+    print('sandbox',name,'|',tool('Bash',{'command':'sh look.sh','description':'look'},*args).replace('\\n','\n   '),flush=True)
 sand('none'); lay(P+'/given.json',json.dumps(SAND)); lay(E2+'/given.json',json.dumps(SAND))
 sand('file in the project','--settings','given.json'); sand('file elsewhere','--settings',E2+'/given.json'); sand('json','--settings',json.dumps(SAND))
-lay(E2+'/empty.json','{}')
-for w in 'agents attach auth auto-mode bridge daemon doctor gateway import install kill logs mcp plugin plugins project purge rc remote remote-control respawn rm sandbox self-hosted-agent-proxy self-hosted-runner setup-token stop sync ultrareview update upgrade'.split():
-    say=lambda r:(r[0],'general' if 'Usage: claude [options] [command] [prompt]' in r[1] else r[1].strip().split('\n')[0][:90])
-    print('word',w,'|',say(run(w,'--help')),'|',say(run('--settings',E2+'/empty.json',w,'--help')),flush=True)
+lay(P+'/given.json',json.dumps(SAND).replace('./','')); sand('no dot','--settings','given.json')
+put(W+'/.claude/settings.json',dict(QUIET,**SAND)); sand('the user\'s own file'); put(W+'/.claude/settings.json',QUIET)
+lay(P+'/deep/given.json',json.dumps(SAND)); places['deep']=P+'/deep'; sand('file below the project','--settings','deep/given.json')
