@@ -28,20 +28,25 @@ static cJSON *variable_refusal(const char *name) {
     return refusal_with_fix(message, sizeof message / sizeof *message, fix, sizeof fix / sizeof *fix);
 }
 
-int is_service_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal) {
-    const char *name = other_service(session->environment);
+const char *other_service_set(const cJSON *environment, const cJSON *layers, const cJSON **setter) {
+    const char *name = other_service(environment);
     const cJSON *layer;
-    *refusal = NULL;
-    if (name != NULL) {
-        *refusal = variable_refusal(name);
-        return 0;
-    }
+    *setter = NULL;
     cJSON_ArrayForEach(layer, layers) {
-        name = may_count(layer) ? other_service(member(layer, "env")) : NULL;
-        if (name != NULL) {
-            *refusal = detour_refusal(layer, &(detour){name, EFFECT, "take ", " out of "});
-            return 0;
+        if (name == NULL && may_count(layer)) {
+            name = other_service(member(layer, "env"));
+            *setter = name == NULL ? NULL : layer;
         }
     }
-    return 1;
+    return name;
+}
+
+int is_service_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal) {
+    const cJSON *setter;
+    const char *name = other_service_set(session->environment, layers, &setter);
+    *refusal = NULL;
+    if (name != NULL) {
+        *refusal = setter == NULL ? variable_refusal(name) : detour_refusal(setter, &(detour){name, EFFECT, "take ", " out of "});
+    }
+    return name == NULL;
 }

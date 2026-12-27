@@ -9,9 +9,11 @@
 
 #define NOBODY "nobody"
 
+const model_login MODEL_CLAUDE_LOGIN = {"Claude login", "your Claude login"};
+
 const char MODEL_CHANGE_ON_OPEN_WINDOWS[] =
     "An open window follows with its next prompt. The new name and the new model's size show only in a new window, and a window "
-    "that was opened without " MODEL_LOGIN_NAME " needs a new one to use it. Shorten a long conversation with "
+    "that was opened without a login of your own needs a new one to use it. Shorten a long conversation with "
     "/compact before you choose a smaller model.";
 
 static char *said(const char *const *parts, size_t count, int *is_out_of_memory) {
@@ -25,13 +27,13 @@ static int is_text(const cJSON *object, const char *name, const char *expected) 
     return text != NULL && strcmp(text, expected) == 0;
 }
 
-static const char *entry_name(const cJSON *entry) {
-    return cJSON_IsTrue(member(entry, "isOwnLogin")) ? MODEL_LOGIN_NAME : json_text(entry, "name");
+static const char *entry_name(const cJSON *entry, const model_login *login) {
+    return cJSON_IsTrue(member(entry, "isOwnLogin")) ? login->name : json_text(entry, "name");
 }
 
-static const char *answerer(const cJSON *slot) {
+static const char *answerer(const cJSON *slot, const model_login *login) {
     return is_text(slot, "answeredBy", "model") ? json_text(slot, "answer")
-           : is_text(slot, "answeredBy", "login") ? MODEL_LOGIN_NAME
+           : is_text(slot, "answeredBy", "login") ? login->name
                                                   : NOBODY;
 }
 
@@ -39,13 +41,13 @@ static int is_answered(const cJSON *slot) {
     return !is_text(slot, "answeredBy", NOBODY);
 }
 
-char *model_entry_said(const cJSON *entry, int *is_out_of_memory) {
-    const char *parts[] = {entry_name(entry), is_text(entry, "standing", "gone") ? " (not there any more)" : ""};
+char *model_entry_said(const cJSON *entry, const model_login *login, int *is_out_of_memory) {
+    const char *parts[] = {entry_name(entry, login), is_text(entry, "standing", "gone") ? " (not there any more)" : ""};
     return said(parts, 2, is_out_of_memory);
 }
 
-char *model_answer_said(const cJSON *slot, int *is_out_of_memory) {
-    const char *parts[] = {is_text(slot, "answeredBy", "login") ? MODEL_LOGIN_LABEL : answerer(slot), " answers"};
+char *model_answer_said(const cJSON *slot, const model_login *login, int *is_out_of_memory) {
+    const char *parts[] = {is_text(slot, "answeredBy", "login") ? login->label : answerer(slot, login), " answers"};
     return said(parts, 2, is_out_of_memory);
 }
 
@@ -77,19 +79,20 @@ static int is_answered_behind(const cJSON *slot, const cJSON *gone) {
     return 0;
 }
 
-char *model_gone_said(const cJSON *slot, int *is_out_of_memory) {
+char *model_gone_said(const cJSON *slot, const model_login *login, int *is_out_of_memory) {
     const cJSON *gone = first_gone(slot);
     if (gone == NULL) {
         return NULL;
     }
-    const char *name = entry_name(gone);
+    const char *name = entry_name(gone, login);
     if (!is_answered(slot)) {
         const char *parts[] = {name, " is not there any more, so " NOBODY " answers. No other model takes its place by itself: "
-                               "choose one, or " MODEL_LOGIN_NAME "."};
-        return said(parts, 2, is_out_of_memory);
+                               "choose one, or ", login->name, "."};
+        return said(parts, 4, is_out_of_memory);
     }
     const char *parts[] = {name, " is not there any more", is_answered_behind(slot, gone) ? ", so " : ". It stands behind ",
-                           answerer(slot), is_answered_behind(slot, gone) ? " answers, which you put behind it." : ", which answers."};
+                           answerer(slot, login),
+                           is_answered_behind(slot, gone) ? " answers, which you put behind it." : ", which answers."};
     return said(parts, 5, is_out_of_memory);
 }
 
@@ -151,9 +154,10 @@ static char *tiers_that_go_along(const cJSON *before, const cJSON *after, int in
 }
 
 /** text, which is freed, with the sentence on who answers the tier at index after it; NULL when memory runs out. */
-static char *with_change(char *text, const cJSON *before, const cJSON *after, int index) {
+static char *with_change(char *text, const cJSON *before, const cJSON *after, const model_login *login, int index) {
     char *tiers = tiers_that_go_along(before, after, index);
-    const char *parts[] = {text, text[0] == '\0' ? "" : " ", tiers, ": ", answerer(slot_at(after, index)), " answers then."};
+    const char *parts[] = {text, text[0] == '\0' ? "" : " ", tiers, ": ",
+                           answerer(slot_at(after, index), login), " answers then."};
     char *longer = tiers == NULL ? NULL : joined_text(parts, 6);
     spisor_memory_release(tiers);
     spisor_memory_release(text);
@@ -161,21 +165,21 @@ static char *with_change(char *text, const cJSON *before, const cJSON *after, in
 }
 
 /** What is said once nothing is chosen any more. */
-static char *last_one_said(const cJSON *after, int *is_out_of_memory) {
+static char *last_one_said(const cJSON *after, const model_login *login, int *is_out_of_memory) {
     const cJSON *slot = slot_at(after, 0);
-    const char *parts[] = {"No model is chosen then, so ", answerer(slot), " answers",
+    const char *parts[] = {"No model is chosen then, so ", answerer(slot, login), " answers",
                            is_answered(slot) ? "." : " until you choose one or sign in to Claude."};
     return said(parts, 4, is_out_of_memory);
 }
 
-char *model_change_said(const cJSON *before, const cJSON *after, int *is_out_of_memory) {
+char *model_change_said(const cJSON *before, const cJSON *after, const model_login *login, int *is_out_of_memory) {
     if (cJSON_IsTrue(member(before, "isAnyChosen")) && !cJSON_IsTrue(member(after, "isAnyChosen"))) {
-        return last_one_said(after, is_out_of_memory);
+        return last_one_said(after, login, is_out_of_memory);
     }
     char *text = spisor_memory_duplicate_text("");
     for (int index = 0; text != NULL && index < cJSON_GetArraySize(member(after, "slots")); index++) {
         if (is_first_of_change(before, after, index)) {
-            text = with_change(text, before, after, index);
+            text = with_change(text, before, after, login, index);
         }
     }
     *is_out_of_memory |= text == NULL;
@@ -186,16 +190,17 @@ char *model_change_said(const cJSON *before, const cJSON *after, int *is_out_of_
     return text;
 }
 
-char *model_check_offer(const cJSON *choices, int has_own_login, int *is_out_of_memory) {
+char *model_check_offer(const cJSON *choices, const model_login *login, int *is_out_of_memory) {
     const cJSON *slot;
     cJSON_ArrayForEach(slot, member(choices, "slots")) {
-        if (has_own_login && is_text(slot, "name", CLAUDE_CHECK_TIER) && cJSON_GetArraySize(member(slot, "stored")) == 0 &&
+        if (login != NULL && is_text(slot, "name", CLAUDE_CHECK_TIER) && cJSON_GetArraySize(member(slot, "stored")) == 0 &&
             is_text(slot, "answeredBy", "model")) {
-            const char *parts[] = {"In auto mode Claude Code has Sonnet check what it is about to do, and ", answerer(slot),
-                                   " answers for Sonnet now. You can give Sonnet to " MODEL_LOGIN_NAME
+            const char *parts[] = {"In auto mode Claude Code has Sonnet check what it is about to do, and ",
+                                   answerer(slot, login),
+                                   " answers for Sonnet now. You can give Sonnet to ", login->name,
                                    ": parts of the conversation then go to Anthropic. If you do not, Claude Code may ask you each "
                                    "time instead."};
-            return said(parts, 3, is_out_of_memory);
+            return said(parts, 5, is_out_of_memory);
         }
     }
     return NULL;

@@ -11,4 +11,10 @@
  */
 int is_service_left_to_us(const claude_session *session, const cJSON *layers, cJSON **refusal);
 
+/**
+ * The name of the variable is_service_left_to_us refuses, borrowed, with the layer that sets it in *setter, NULL for
+ * environment; NULL for none.
+ */
+const char *other_service_set(const cJSON *environment, const cJSON *layers, const cJSON **setter);
+
 #endif

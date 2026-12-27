@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "claude.h"
-#include "model_words.h"
+#include "pages/login_words.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
 #include "pages/question.h"
@@ -142,15 +142,15 @@ static terminal_cell standing_of(const cJSON *entry, int is_one_before) {
     return (terminal_cell){is_one_before ? "behind it" : "there", TERMINAL_ROLE_TEXT};
 }
 
-/** The keys of the row for place at of a slot's chain of count; `has_behind` where one more behind the chain is offered. */
-static void name_keys(page_row *row, const cJSON *entry, int has_behind) {
+/** The keys of the row for a place of a chain, login being the user's own; `has_behind` where one more behind it is offered. */
+static void name_keys(page_row *row, const cJSON *entry, const char *login, int has_behind) {
     size_t count = 0;
     row->keys[count++] = (terminal_key){PAGE_ENTER, "choose"};
     if (has_behind) {
         row->keys[count++] = (terminal_key){BEHIND_KEY, "one behind it"};
     }
     if (!cJSON_IsTrue(member(entry, "isOwnLogin"))) {
-        row->keys[count++] = (terminal_key){LOGIN_KEY, MODEL_LOGIN_LABEL};
+        row->keys[count++] = (terminal_key){LOGIN_KEY, login};
     }
     if (entry != NULL) {
         row->keys[count] = (terminal_key){OUT_KEY, "take out"};
@@ -164,11 +164,12 @@ static void tell_entry(const claude_pages *pages, page_texts *texts, const cJSON
     snprintf(number, sizeof number, " %d ", at + 1);
     snprintf(place, sizeof place, "/%d", at);
     const char *provider = json_text(entry, "provider");
+    const char *login = login_words(&pages->facts, texts).label;
     page_row row = {.id = page_text_joined(texts, PLACE_ROW, json_text(slot, "name"), place, NULL),
-                    .label = page_text_joined(texts, number, entry_name(entry, MODEL_LOGIN_LABEL), NULL),
+                    .label = page_text_joined(texts, number, entry_name(entry, login), NULL),
                     .cells = {{provider == NULL ? "" : provider, TERMINAL_ROLE_TEXT}, standing_of(entry, is_one_before)},
                     .about = model_row_about(&pages->facts, texts, slot)};
-    name_keys(&row, entry, entry->next == NULL);
+    name_keys(&row, entry, login, entry->next == NULL);
     paint_row(pages->writer, &row);
 }
 
@@ -179,12 +180,13 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
     const cJSON *entry;
     const cJSON *chain = member(slot, "chain");
     uint32_t role = is_text(slot, "answeredBy", "nobody") ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT;
-    const char *said = page_text_taken(texts, model_answer_said(slot, &is_out_of_memory));
+    model_login login = login_words(&pages->facts, texts);
+    const char *said = page_text_taken(texts, model_answer_said(slot, &login, &is_out_of_memory));
     page_row row = {.id = model_row_id(texts, slot),
                     .label = page_text_begun_large(texts, json_text(slot, "name")),
                     .cells = {{"", role}, {is_model_row_unknown(&pages->facts, slot) ? MODEL_ROW_UNKNOWN : said, role}},
                     .about = model_row_about(&pages->facts, texts, slot)};
-    name_keys(&row, cJSON_GetArrayItem(chain, 0), cJSON_GetArraySize(chain) > 0);
+    name_keys(&row, cJSON_GetArrayItem(chain, 0), login.label, cJSON_GetArraySize(chain) > 0);
     paint_row(pages->writer, &row);
     cJSON_ArrayForEach(entry, chain) {
         tell_entry(pages, texts, slot, entry, at++, is_one_before);
@@ -262,8 +264,9 @@ static const char *change_of_taking_out(const claude_pages *pages, page_texts *t
     cJSON *refusal = NULL;
     model_place place = page_model_place(&pages->facts, pages->place);
     model_change change = change_to(pages, NULL);
+    model_login login = login_words(&pages->facts, texts);
     cJSON *after = model_choices_after(&place, &change, &refusal);
-    char *said = after == NULL ? NULL : model_change_said(pages->facts.choices, after, &is_out_of_memory);
+    char *said = after == NULL ? NULL : model_change_said(pages->facts.choices, after, &login, &is_out_of_memory);
     const char *text = after == NULL ? NULL : page_text_if_any(texts, said, is_out_of_memory);
     *is_known = after != NULL && !is_out_of_memory;
     cJSON_Delete(after);
@@ -339,7 +342,7 @@ static void tell_taking_out(claude_pages *pages, page_texts *texts) {
         return;
     }
     const char *changes = change_of_taking_out(pages, texts, &is_known);
-    question.title = page_text_joined(texts, "Take ", entry_name(entry, MODEL_LOGIN_NAME), " out?", NULL);
+    question.title = page_text_joined(texts, "Take ", entry_name(entry, login_words(&pages->facts, texts).name), " out?", NULL);
     question.question = changes != NULL ? changes : is_known ? "The same one answers then." : "Who answers then cannot be told.";
     page_ask(pages, texts, &question, "take it out");
 }

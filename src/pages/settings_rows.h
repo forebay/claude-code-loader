@@ -24,6 +24,9 @@ const char *start_label(page_texts *texts, start_setting setting, const char *va
 /** What sets overruling, of start_overruled or auto_mode_named: the variable, if one does, and where it stands. */
 const char *setter_said(const claude_pages *pages, page_texts *texts, const cJSON *overruling);
 
+/** Where setter, of add_setter (settings_layers.h), stands. */
+const char *setting_place(const claude_pages *pages, page_texts *texts, const cJSON *setter);
+
 /** path as the page tells it. */
 const char *path_said(const claude_pages *pages, page_texts *texts, const char *path);
 

@@ -21,6 +21,9 @@ int has_own_login(const cJSON *environment, const char *placeholder, int is_on_m
  */
 int has_bare_login(const cJSON *environment, const char *placeholder);
 
+/** Whether Claude Code keeps an API key in its state file. Sets *is_out_of_memory to 1 when memory runs out. */
+int has_kept_key(const cJSON *environment, int *is_out_of_memory);
+
 /**
  * Sets *path to the file Claude Code keeps its state in, freed by the caller, NULL when no folder for it is known; 0 when
  * memory runs out.

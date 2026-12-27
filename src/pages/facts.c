@@ -94,7 +94,8 @@ static int read_login(page_facts *facts, const claude_session *session, const cJ
     facts->has_own_login = layers == NULL
                                ? has_own_login(session->environment, NO_PLACEHOLDER, session->is_on_mac, &is_out_of_memory)
                                : is_own_login_settled(session, layers, NO_PLACEHOLDER, &is_out_of_memory);
-    return !is_out_of_memory;
+    facts->login_methods = is_out_of_memory ? NULL : login_methods_set(session, layers, facts->has_own_login);
+    return facts->login_methods != NULL;
 }
 
 static cJSON *missing_refusal(const cJSON *environment) {
@@ -362,13 +363,25 @@ static int add_silent_providers(cJSON *offered, const cJSON *choices) {
     return is_whole;
 }
 
+login_method page_login(const page_facts *facts) {
+    return login_method_of(facts->login_methods, facts->login_answer);
+}
+
+/** @implNote A start goes by the files alone, so where they know of no login it hands the front door's token, whatever is said. */
+int is_login_answering(const page_facts *facts) {
+    login_kind kind = page_login(facts).kind;
+    return facts->has_own_login && kind != LOGIN_NONE && kind != LOGIN_OTHER_SERVICE;
+}
+
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place) {
-    return (model_place){place->flow, place->config, facts->front_door, facts->offered, facts->has_own_login};
+    return (model_place){place->flow, place->config, facts->front_door, facts->offered, is_login_answering(facts)};
 }
 
 static int look_at_choices(page_facts *facts, const claude_pages_place *place) {
     model_place from = page_model_place(facts, place);
     cJSON_Delete(facts->choices);
+    cJSON_Delete(facts->choices_refusal);
+    facts->choices_refusal = NULL;
     facts->choices = model_choices(&from, &facts->choices_refusal);
     return facts->choices != NULL || is_told(facts->choices_refusal);
 }
@@ -392,6 +405,19 @@ static int read_choices(page_facts *facts, const claude_pages_place *place) {
            (add_silent_providers(facts->offered, facts->choices) && look_at_choices(facts, place));
 }
 
+int page_facts_take_login(page_facts *facts, const claude_pages_place *place, const cJSON *answer) {
+    int was_answering = is_login_answering(facts);
+    if (answer == NULL ? facts->login_answer == NULL : cJSON_Compare(facts->login_answer, answer, 1)) {
+        return 1;
+    }
+    cJSON_Delete(facts->login_answer);
+    facts->login_answer = answer == NULL ? NULL : cJSON_Duplicate(answer, 1);
+    if (answer != NULL && facts->login_answer == NULL) {
+        return 0;
+    }
+    return was_answering == is_login_answering(facts) || facts->front_door == NULL || look_at_choices(facts, place);
+}
+
 int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
     page_facts_end(facts, place);
     return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) &&
@@ -407,6 +433,8 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     spisor_memory_release(facts->folder);
     cJSON_Delete(facts->search_refusal);
     cJSON_Delete(facts->start_refusal);
+    cJSON_Delete(facts->login_methods);
+    cJSON_Delete(facts->login_answer);
     cJSON_Delete(facts->start);
     cJSON_Delete(facts->settings_refusal);
     cJSON_Delete(facts->unread_refusal);

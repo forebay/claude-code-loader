@@ -129,10 +129,10 @@ static const cJSON *check_slot(const cJSON *choices) {
     return NULL;
 }
 
-cJSON *auto_mode_check(const cJSON *choices, int has_own_login) {
+cJSON *auto_mode_check(const cJSON *choices, const model_login *login) {
     const cJSON *slot = check_slot(choices);
     int is_out_of_memory = 0;
-    char *offer = model_check_offer(choices, has_own_login, &is_out_of_memory);
+    char *offer = model_check_offer(choices, login, &is_out_of_memory);
     cJSON *check = is_out_of_memory ? NULL : cJSON_CreateObject();
     int is_whole = check != NULL && add_text_or_null(check, "answeredBy", slot, "answeredBy") &&
                    add_text_or_null(check, "model", slot, "model") && add_text_or_null(check, "name", slot, "answer") &&
