@@ -898,7 +898,7 @@ static void expect_pages(const host_world *world, const char *expected, const ch
     spisor_memory_release(told);
 }
 
-#define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable sessions plugins servers providers spisor-plugins\n"
+#define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable sessions plugins servers auto-mode providers spisor-plugins\n"
 #define MODELS_TOLD "models: slot/opus slot/sonnet slot/haiku slot/fable\n"
 
 static void without_words_it_shows_its_pages(host_world *world) {

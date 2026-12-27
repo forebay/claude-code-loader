@@ -33,6 +33,7 @@
 #define SESSIONS_KEY "s"
 #define CLAUDE_PLUGINS_KEY "p"
 #define SERVERS_KEY "v"
+#define AUTO_MODE_KEY "a"
 #define SIGN_IN_KEY "g"
 
 static const char *label_of(const start_choice *choices, size_t count, const char *value) {
@@ -309,6 +310,10 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
                                          .label = "Servers",
                                          .cells = {servers_said(pages, texts)},
                                          .keys = {{PAGE_ENTER, "open"}}});
+    paint_row(pages->writer, &(page_row){.id = AUTO_MODE_PAGE,
+                                         .label = "Auto mode",
+                                         .cells = {auto_mode_said(pages, texts)},
+                                         .keys = {{PAGE_ENTER, "open"}}});
     paint_row(pages->writer, &(page_row){.id = PROVIDERS_ROW,
                                          .label = "Providers",
                                          .cells = {{providers_said(facts, texts), TERMINAL_ROLE_TEXT}},
@@ -331,6 +336,7 @@ static void tell_keys(const claude_pages *pages) {
                 {SESSIONS_KEY, "sessions", 1},
                 {CLAUDE_PLUGINS_KEY, "plugins", 1},
                 {SERVERS_KEY, "servers", 1},
+                {AUTO_MODE_KEY, "auto mode", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
                 {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
@@ -410,6 +416,7 @@ static const char *page_behind(const char *row, const char *key) {
                 {SESSIONS_PAGE, SESSIONS_KEY, SESSIONS_PAGE},
                 {CLAUDE_PLUGINS_PAGE, CLAUDE_PLUGINS_KEY, CLAUDE_PLUGINS_PAGE},
                 {SERVERS_PAGE, SERVERS_KEY, SERVERS_PAGE},
+                {AUTO_MODE_PAGE, AUTO_MODE_KEY, AUTO_MODE_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
                 {APPLICATION_ROW, NULL, APPLICATION_PAGE},

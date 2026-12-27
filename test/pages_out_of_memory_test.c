@@ -212,6 +212,8 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"ask before removing", CLAUDE_PLUGINS_PAGE, "installed/user/weather@meadow", "d", NULL, 0},
                                        {"servers", SERVERS_PAGE, NULL, NO_KEY, NULL, 0},
                                        {"details of a server", SERVERS_PAGE, "server/weather", "enter", NULL, 0},
+                                       {"auto mode", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 0},
+                                       {"a rule", AUTO_MODE_PAGE, "rule/softDeny/0", "enter", NULL, 0},
                                        {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0},
                                        {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0},
                                        {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0},

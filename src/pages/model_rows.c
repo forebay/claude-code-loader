@@ -6,14 +6,12 @@
 #include "model_words.h"
 #include "text.h"
 
-#define SLOT_ROW "slot/"
-
 const char *model_row_id(page_texts *texts, const cJSON *slot) {
-    return page_text_joined(texts, SLOT_ROW, json_text(slot, "name"), NULL);
+    return page_text_joined(texts, MODEL_SLOT_ROW, json_text(slot, "name"), NULL);
 }
 
 int is_model_row(const char *id) {
-    return strncmp(id, SLOT_ROW, strlen(SLOT_ROW)) == 0;
+    return strncmp(id, MODEL_SLOT_ROW, strlen(MODEL_SLOT_ROW)) == 0;
 }
 
 const char *model_row_answerer(const cJSON *slot, const char *login) {
