@@ -19,4 +19,11 @@ int find_background_jobs(const cJSON *environment, char **folder);
  */
 int is_named_by_job(const char *jobs, const char *text);
 
+/**
+ * What the background sessions in the folder at jobs are started with again, each as text, that Claude Code finds under
+ * called: the begin of an id, a name in any case, or CLAUDE_EVERY_JOB_ARGUMENT. A list freed by the caller, NULL when memory
+ * runs out; one that cannot be read is left out.
+ */
+cJSON *background_jobs_called(const char *jobs, const char *called);
+
 #endif

@@ -189,3 +189,28 @@ int session_file_end(session_file *file) {
     spisor_memory_release(file);
     return is_kept;
 }
+
+/** Whether the process that wrote the file called stem in folder has ended. */
+static int is_left(const char *folder, const char *stem) {
+    char *lock_path = path_in(folder, stem, LOCK_ENDING);
+    int is_gone = lock_path != NULL && spisor_probe_file(lock_path) == SPISOR_FILE_MISSING;
+    spisor_lock *lock = NULL;
+    int is_free = lock_path != NULL && !is_gone && spisor_try_lock_file(lock_path, &lock) == SPISOR_OK;
+    spisor_unlock(lock);
+    spisor_memory_release(lock_path);
+    return is_gone || is_free;
+}
+
+int names_left_session_file(const char *folder, const char *text) {
+    folder_names_state state;
+    cJSON *names = folder_names(folder, &state);
+    int is_named_so = 0;
+    const cJSON *name;
+    cJSON_ArrayForEach(name, names) {
+        char stem[NAME_SIZE];
+        snprintf(stem, sizeof stem, "%.*s", (int)strcspn(name->valuestring, "."), name->valuestring);
+        is_named_so = is_named_so || (stem[0] != '\0' && strstr(text, stem) != NULL && is_left(folder, stem));
+    }
+    cJSON_Delete(names);
+    return is_named_so;
+}

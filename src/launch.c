@@ -2,8 +2,8 @@
 
 #include <string.h>
 
-#include "claude.h"
 #include "background_jobs.h"
+#include "claude.h"
 #include "cli/child.h"
 #include "cli/output.h"
 #include "cli/refusal.h"
@@ -33,6 +33,7 @@
 #include "system.h"
 #include "text.h"
 #include "told_lines.h"
+#include "woken_session.h"
 
 /** Whoever hears what the launch says: the terminal, and in `told` the hook Claude Code asks once it has drawn over that. */
 typedef struct launch_voice {
@@ -193,10 +194,15 @@ static cJSON *add_ours(claude_start *start, cJSON *environment) {
     return ours;
 }
 
+/** The folder of the settings files, freed; NULL when memory runs out. */
+static char *sessions_folder(const spisor_program *program) {
+    const char *segments[] = {spisor_program_state(program), "entries", LOADER_ID, "sessions"};
+    return spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
+}
+
 /** Writes settings to a file of this session's; NULL as session_file_write. */
 static session_file *write_settings(const claude_start *start, const cJSON *settings, cJSON **refusal) {
-    const char *segments[] = {spisor_program_state(start->voice.program), "entries", LOADER_ID, "sessions"};
-    char *folder = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
+    char *folder = sessions_folder(start->voice.program);
     char *text = settings == NULL ? NULL : cJSON_PrintUnformatted(settings);
     char *jobs = NULL;
     int is_ready = folder != NULL && text != NULL && find_background_jobs(start->users, &jobs);
@@ -295,17 +301,25 @@ static int start_claude(spisor_program *program, const char *binary, int count, 
     return code;
 }
 
-/** Runs Claude Code as typed, with what the user has, and says before whom it asks where that is not the front door. */
+/** Says what the user has to know of arguments that go past the front door. */
+static void say_of_left(spisor_program *program, const cJSON *environment, const char *const *arguments, size_t count) {
+    char *sessions = sessions_folder(program);
+    const char *elsewhere = told_elsewhere(arguments, count);
+    const char *told = elsewhere != NULL || sessions == NULL ? elsewhere : told_of_woken_session(environment, sessions, arguments, count);
+    if (told != NULL) {
+        spisor_program_say(program, told);
+    }
+    spisor_memory_release(sessions);
+}
+
+/** Runs Claude Code as typed, with what the user has. */
 static int leave_to_claude(spisor_program *program, const char *binary, int count, char **arguments) {
-    const char *told = told_elsewhere((const char *const *)arguments, (size_t)count);
     cJSON *environment = layers_users_environment(spisor_program_environment(program));
     cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
     cJSON *refusal = NULL;
     int code = 0;
     cli_outlive_readers();
-    if (told != NULL) {
-        spisor_program_say(program, told);
-    }
+    say_of_left(program, environment, (const char *const *)arguments, (size_t)count);
     if (environment == NULL || typed == NULL || !run_claude(binary, typed, environment, NULL, &code, &refusal)) {
         code = cli_refuse_printably(refusal);
     }
