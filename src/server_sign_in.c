@@ -1,0 +1,66 @@
+#include "server_sign_in.h"
+
+#include "cli/npm_shim.h"
+#include "cli/refusal.h"
+#include "cli/windows_command.h"
+#include "said.h"
+#include "spisor/allocation.h"
+#include "system.h"
+#include "text.h"
+#if defined(_WIN32)
+#include "cli/windows_line.h"
+#endif
+
+static cJSON *start_of(const char *binary, const cJSON *words, const cJSON *environment) {
+    int is_out_of_memory = 0;
+    int may_be_npms = IS_WINDOWS && cli_needs_command_shell(binary);
+    cJSON *start = may_be_npms ? cli_npm_shim_start(binary, words, environment, &is_out_of_memory) : NULL;
+    if (start != NULL || is_out_of_memory) {
+        return start;
+    }
+    start = cJSON_CreateObject();
+    return whole_or_nothing(start, start != NULL && cJSON_AddStringToObject(start, "executable", binary) != NULL &&
+                                       add_new_item(start, "arguments", cJSON_Duplicate(words, 1)));
+}
+
+#if defined(_WIN32)
+static cJSON *name_refusal(const char *hazard) {
+    const char *acted_on[3] = {"there is ", hazard, " in its name, which Windows may act on instead of handing it to Claude Code"};
+    const char *too_long = "its name is too long for Windows to hand it to Claude Code";
+    return hazard != NULL ? cli_refusal(acted_on, 3, "give it another name where it is set up, or install Claude Code with "
+                                                     "the vendor's own installer")
+                          : cli_refusal(&too_long, 1, "give it a shorter name where it is set up");
+}
+
+/** Whether start reaches its program as it stands; 0 with *refusal set when not, or with it NULL when memory runs out. */
+static int is_handed_on(const cJSON *start, const cJSON *environment, cJSON **refusal) {
+    const char *executable = json_text(start, "executable");
+    const cJSON *arguments = member(start, "arguments");
+    cJSON *refused = NULL;
+    wchar_t *line = cli_windows_line(executable, arguments, environment, &refused);
+    int position;
+    if (refused != NULL) {
+        *refusal = name_refusal(cli_needs_command_shell(executable) ? cli_batch_hazard(arguments, &position) : NULL);
+    }
+    int is_whole = line != NULL;
+    cJSON_Delete(refused);
+    spisor_memory_release(line);
+    return is_whole;
+}
+#else
+static int is_handed_on(const cJSON *start, const cJSON *environment, cJSON **refusal) {
+    (void)start;
+    (void)environment;
+    (void)refusal;
+    return 1;
+}
+#endif
+
+cJSON *server_sign_in(const char *binary, const cJSON *environment, const char *id, cJSON **refusal) {
+    const char *const words[] = {"mcp", "login", "--", id};
+    cJSON *said = cJSON_CreateStringArray(words, sizeof words / sizeof *words);
+    cJSON *start = said == NULL ? NULL : start_of(binary, said, environment);
+    *refusal = NULL;
+    cJSON_Delete(said);
+    return whole_or_nothing(start, start != NULL && is_handed_on(start, environment, refusal));
+}
