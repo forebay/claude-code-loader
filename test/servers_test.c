@@ -7,6 +7,7 @@
 #include "asking.h"
 #include "checkout.h"
 #include "environment/session.h"
+#include "held_file.h"
 #include "links.h"
 #include "real_folder.h"
 #include "server_address.h"
@@ -308,6 +309,44 @@ static void servers_and_trust_are_those_of_the_older_state_file(void) {
     write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
     expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "trust of the older, servers of the other alone");
     spisor_memory_release(trusting);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
+/** Expects the servers to be told with the file called name as unreadable, and why nothing is known of the project's. */
+static void expect_unreadable_state(const asking_page *page, const char *name) {
+    cJSON *refusal = NULL;
+    const claude_session session = session_of(page, NULL, NULL, 0);
+    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
+    const char *named = cJSON_GetStringValue(cJSON_GetArrayItem(member(servers, "unreadable"), 0));
+    const char *message = json_text(member(servers, "refusal"), "message");
+    CHECK(refusal == NULL);
+    expect_json(member(servers, "servers"), ONE_OF_THE_PROJECT("not-known"), name);
+    CHECK(named != NULL && strstr(named, name) != NULL);
+    CHECK(message != NULL && strstr(message, name) != NULL && strstr(message, " cannot be read") != NULL);
+    cJSON_Delete(servers);
+}
+
+static void a_state_file_nobody_can_read_is_told_and_not_taken_for_none(void) {
+    static const char *const FILES[] = {".claude.json", ".config.json"};
+    asking_page page;
+    char *project = open_project(&page, "held");
+    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
+        held_file held;
+        char *path = below(page.folder, FILES[index]);
+        write_text(page.folder, FILES[index], "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
+        if (hold_file(&held, path)) {
+            expect_unreadable_state(&page, FILES[index]);
+        }
+        let_go_soon(&held);
+        expect_servers(&page, "[" SERVER("twice", "project", "stdio", "here", "waits-for-approval", "false") "," SERVER("a", "user", "stdio", "c", "on", "false") "]",
+                       NULL, "held for a moment");
+        await_letting_go(&held);
+        remove_text(page.folder, FILES[index]);
+        spisor_memory_release(path);
+    }
+    write_text(page.folder, ".config.json", "{\"mcpServers\"");
+    expect_unreadable_state(&page, ".config.json");
     spisor_memory_release(project);
     close_page(&page);
 }
@@ -832,6 +871,7 @@ int main(void) {
     a_command_shows_its_program_alone();
     a_projects_own_approval_counts_once_it_is_trusted();
     servers_and_trust_are_those_of_the_older_state_file();
+    a_state_file_nobody_can_read_is_told_and_not_taken_for_none();
     the_projects_shared_settings_count_where_its_own_folder_is_trusted();
     a_worktree_is_trusted_by_its_main_checkout();
     without_git_the_folder_itself_is_trusted();
