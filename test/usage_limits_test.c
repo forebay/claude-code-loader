@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include "limits.h"
+#include "usage_limits.h"
 #include "pages/limit_rows.h"
 
 /**
@@ -271,5 +271,5 @@ int main(void) {
     a_window_of_no_known_length_is_out_of_date_after_a_day();
     more_windows_than_anybody_has_are_not_all_read();
     usage_limits_end(&limits);
-    return check_summary("limits_test");
+    return check_summary("usage_limits_test");
 }

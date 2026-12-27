@@ -1,7 +1,7 @@
 #ifndef PAGES_LIMIT_ROWS_H
 #define PAGES_LIMIT_ROWS_H
 
-#include "limits.h"
+#include "usage_limits.h"
 #include "pages/texts.h"
 #include "terminal/pages.h"
 
