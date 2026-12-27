@@ -103,13 +103,24 @@ static void end_book(void) {
     clear_scene(&opened.scene);
 }
 
+/** Waits until the page says text, or no more with is_gone; gives up once book_wait does, whatever failed before. */
+static void wait_until(const char *text, int is_gone) {
+    int failures = check_failures;
+    while ((strstr(opened.book.sheet, text) == NULL) != is_gone && check_failures == failures) {
+        book_wait(&opened.book);
+    }
+}
+
+static void wait_for_text(const char *text) {
+    wait_until(text, 0);
+    book_expect(&opened.book, text);
+}
+
 /** Waits until Claude Code has said what the page seen asks. */
 static void wait_for_claude(void) {
     static const char *const ASKED[] = {"Claude Code: asking", "Claude login: asking", "row Sessions | asking", "row Plugins | asking", "told asking"};
     for (size_t index = 0; index < sizeof ASKED / sizeof *ASKED; index++) {
-        while (strstr(opened.book.sheet, ASKED[index]) != NULL) {
-            book_wait(&opened.book);
-        }
+        wait_until(ASKED[index], 1);
     }
 }
 
@@ -714,13 +725,6 @@ static void open_plugins_page(void) {
     wait_for_claude();
 }
 
-/** Waits until the page says text. */
-static void wait_for_text(const char *text) {
-    while (strstr(opened.book.sheet, text) == NULL && check_failures == 0) {
-        book_wait(&opened.book);
-    }
-}
-
 static void plugins_are_told_with_what_is_wrong(void) {
     open_plugins_page();
     book_expect(&opened.book, "title Plugins of Claude Code | asked ");
@@ -1031,9 +1035,7 @@ static void open_auto_page(const char *stored) {
     lay_out(stored);
     sign_in(&opened.scene);
     open_at(AUTO_PAGE);
-    while (strstr(opened.book.sheet, "asking") != NULL) {
-        book_wait(&opened.book);
-    }
+    wait_until("asking", 1);
 }
 
 static void auto_mode_tells_whom_it_asks_and_its_rules(void) {
