@@ -74,7 +74,8 @@ static inline void start_claude_world(host_world *world, const char *label) {
     list_real_library(&world->base, "runtime", RUNTIME_DECLARATION_PATH, RUNTIME_PATH, RUNTIME_BINARY_NAME);
     list_real_library(&world->base, "forebay-library", FOREBAY_LIBRARY_DECLARATION_PATH, FOREBAY_LIBRARY_PATH,
                       FOREBAY_LIBRARY_NAME);
-    list_library(&world->base, "terminal-pages", "1.0.0");
+    list_real_library(&world->base, "terminal-pages", STAND_IN_TERMINAL_DECLARATION_PATH, STAND_IN_TERMINAL_PATH,
+                      STAND_IN_TERMINAL_NAME);
     list_plugin(&world->base, FRONT_DOOR, "1.0.0", "fixture-one");
 }
 
