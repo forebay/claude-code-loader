@@ -5,10 +5,11 @@
 #include "current_folder.h"
 
 #include "cli/refusal.h"
+#include "nothing_started.h"
 #include "spisor/allocation.h"
 
 static cJSON *gone_refusal(void) {
-    static const char *const GONE = "the folder you are in is gone or may not be read, so nothing was started";
+    static const char *const GONE = "the folder you are in is gone or may not be read" NOTHING_STARTED;
     return cli_refusal(&GONE, 1, "go into another folder and start again");
 }
 

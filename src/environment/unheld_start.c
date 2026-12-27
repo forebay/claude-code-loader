@@ -6,6 +6,7 @@
 #include "environment/layer_refusal.h"
 #include "environment/settings_arguments.h"
 #include "front_door.h"
+#include "nothing_started.h"
 
 const char *told_elsewhere(const char *const *arguments, size_t count) {
     const claude_elsewhere *option = read_settings_arguments(arguments, count).elsewhere;
@@ -25,7 +26,7 @@ int is_left_to_claude(const char *const *arguments, size_t count) {
 
 static cJSON *background_refusal(const char *option) {
     const char *message[] = {option, " has the session go on when cc has ended, and " FRONT_DOOR_PLUGIN
-                                     ", which it would ask for its models, ends with cc, so nothing was started"};
+                                     ", which it would ask for its models, ends with cc" NOTHING_STARTED};
     const char *fix[] = {"leave ", option, " out, or start " CLAUDE_LABEL " with `" CLAUDE_BINARY " ", option, "`"};
     return refusal_with_fix(message, sizeof message / sizeof *message, fix, sizeof fix / sizeof *fix);
 }

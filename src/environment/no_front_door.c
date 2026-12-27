@@ -3,9 +3,9 @@
 #include "claude.h"
 #include "cli/refusal.h"
 #include "front_door.h"
+#include "nothing_started.h"
 
 #define START_AGAIN "close every " CLAUDE_LABEL " window and start again"
-#define NOTHING_STARTED ", so nothing was started"
 
 int has_front_door(const claude_session *session) {
     return !session->is_door_missing && session->address != NULL && session->door.asked_address != NULL;

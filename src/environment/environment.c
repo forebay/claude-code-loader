@@ -19,13 +19,14 @@
 #include "environment/variables.h"
 #include "environment/warnings.h"
 #include "front_door.h"
+#include "nothing_started.h"
 #include "program/environment.h"
 #include "text.h"
 
 #define LISTING_DEADLINE_MILLISECONDS 10000
 #define LEARNING_DEADLINE_MILLISECONDS 3000
 #define UNREAD_CONSEQUENCE                                                                                            \
-    ", and " CLAUDE_LABEL " may still find an address in it and go past " FRONT_DOOR_PLUGIN ", so nothing was started"
+    ", and " CLAUDE_LABEL " may still find an address in it and go past " FRONT_DOOR_PLUGIN NOTHING_STARTED
 
 static int is_anything_mapped(const mapped_models *mapped) {
     return cJSON_GetArraySize(mapped->ids) > 0 || cJSON_GetArraySize(mapped->own_login) > 0;
