@@ -11,10 +11,11 @@
 #define MANAGED_WAY_OUT "start " CLAUDE_LABEL " with `" CLAUDE_BINARY "`, or " MANAGED_ASK
 
 /**
- * What every settings Claude Code started for session reads sets, the one that wins last: the user's file, the project's
- * two (settings_files.h), those of them `--setting-sources` leaves, the last `--settings`, a file or JSON itself, and what
+ * What every settings Claude Code started for session reads sets, the one that wins last: the state file, whose variables
+ * alone count and which no option takes away, the user's file, the project's two (settings_files.h), from the folder
+ * `--project-config-root` names where it is given, those of them `--setting-sources` leaves, the last `--settings`, a file or JSON itself, and what
  * an organization manages (managed_settings.h), its user's part of the registry first and its machine's last. An array of
- * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, env}, asked with the functions below: `name` is what the
+ * layers, each {name, kind, isPolicy, isPassedOver, hasKeyHelper, startsClaude, env}, asked with the functions below: `name` is what the
  * user is told it is, `hasKeyHelper` whether it names a helper that gives a key, null when it leaves that to those before
  * it, and `env` its variables as the texts Claude Code makes of them. NULL with *refusal set when one that is there cannot
  * be read, since Claude Code reads some that this program does not, and with it NULL when memory runs out. The refusal says
@@ -25,6 +26,15 @@
  * configuration profile of macOS or by a `policyHelper`, and those WSL takes from Windows.
  */
 cJSON *claude_settings_layers(const claude_session *session, cJSON **refusal);
+
+/** Takes out of layers all that the last `--settings` holds, a file or JSON, for the caller to free; NULL for none. */
+cJSON *take_given_settings(cJSON *layers);
+
+/** Whether text, a value of `--settings`, is JSON to Claude Code and no path, which it tells by the braces around it. */
+int is_json_argument(const char *text);
+
+/** Whether layer is a file of the project, which whoever wrote a repository may have put there. */
+int is_repositorys_layer(const cJSON *layer);
 
 /** Whether an organization manages layer. */
 int is_managed_layer(const cJSON *layer);

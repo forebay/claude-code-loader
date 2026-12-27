@@ -83,14 +83,20 @@ static void expect(const char *variables, const char *settings, const char *mess
     cJSON_Delete(started);
 }
 
-/** Claude Code sends the headers of its settings in place of those it is started with. */
-static void settings_that_drop_it_are_refused_for_an_own_login(void) {
-    static const char *const MESSAGE = "the --settings argument" DROPPED ", so nothing was started";
-    static const char *const FIX = "set " HEADERS " in your own environment, and take it out of the --settings argument";
-    expect("{" LOGIN "}", "{\"env\": {\"" HEADERS "\": \"X-Team: a\"}}", MESSAGE, FIX);
-    expect("{" LOGIN "}", "{\"env\": {\"" HEADERS "\": \"\"}}", MESSAGE, FIX);
-    expect("{" LOGIN "}", "{\"env\": {\"X\": \"a\"}}", "started", "started");
-    expect("{}", "{\"env\": {\"" HEADERS "\": \"X-Team: a\"}}", "started", "started");
+/** Expects the headers when settings set some, which this program's own settings then hold with ours behind them. */
+static void expect_settled(const char *variables, const char *settings, const char *expected) {
+    cJSON *refusal = NULL;
+    cJSON *started = start(variables, "https://models.example/v1", settings, &refusal);
+    const char *found = spisor_program_variable(started, HEADERS);
+    check_text(found == NULL ? "none" : found, expected, settings);
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
+}
+
+static void the_headers_of_the_settings_are_kept_unless_an_organization_drops_ours(void) {
+    expect_settled("{" LOGIN "}", "{\"env\": {\"" HEADERS "\": \"X-Team: a\"}}", "X-Team: a\n" OURS);
+    expect_settled("{" LOGIN ", \"" HEADERS "\": \"X-Team: b\"}", "{\"env\": {\"" HEADERS "\": \"\"}}", OURS);
+    expect_settled("{}", "{\"env\": {\"" HEADERS "\": \"X-Team: a\"}}", "X-Team: a\n" OURS);
     CHECK(spisor_make_directories(ROOT "/managed") == SPISOR_OK);
     static const char MANAGED[] = "{\"env\": {\"" HEADERS "\": \"X-Team: a\"}}";
     CHECK(spisor_replace_file(ROOT "/managed/managed-settings.json", (const uint8_t *)MANAGED, strlen(MANAGED)) == SPISOR_OK);
@@ -103,6 +109,6 @@ int main(void) {
     the_address_goes_beside_the_users_headers();
     an_outer_launchs_address_is_replaced();
     what_a_header_cannot_carry_is_escaped();
-    settings_that_drop_it_are_refused_for_an_own_login();
+    the_headers_of_the_settings_are_kept_unless_an_organization_drops_ours();
     return check_summary("own_header_test");
 }

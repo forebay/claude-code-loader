@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "text.h"
 
 /** What the argument at `at` gives to option, in its own word or in the next; NULL when it is another or gives nothing. */
 static const char *value_of(const char *const *arguments, size_t count, const char *option, size_t at) {
@@ -71,12 +72,15 @@ static int sources_in(const char *list) {
 static void read_option(const char *const *arguments, size_t count, size_t at, settings_arguments *read) {
     const char *settings = value_of(arguments, count, CLAUDE_SETTINGS_ARGUMENT, at);
     const char *sources = value_of(arguments, count, CLAUDE_SOURCES_ARGUMENT, at);
+    const char *root = value_of(arguments, count, CLAUDE_PROJECT_ROOT_ARGUMENT, at);
+    read->is_settings_unsure = read->is_settings_unsure || (read->is_unsure && settings != NULL);
+    read->project_root = root != NULL ? root : read->project_root;
     read->settings = settings != NULL ? settings : read->settings;
     read->sources = sources != NULL ? sources_in(sources) : read->sources;
 }
 
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count) {
-    settings_arguments read = {NULL, EVERY_SETTINGS, 0, 0, 0};
+    settings_arguments read = {.sources = EVERY_SETTINGS};
     int is_restricted = 0;
     int is_value = 0;
     for (; read.end < count && (is_value || strcmp(arguments[read.end], "--") != 0); read.end++) {
@@ -97,4 +101,33 @@ settings_arguments read_settings_arguments(const char *const *arguments, size_t 
 
 const char *settings_given_at(const char *const *arguments, size_t count, size_t at) {
     return value_of(arguments, count, CLAUDE_SETTINGS_ARGUMENT, at);
+}
+
+/** How many words the option at `at` is made of when it is `--settings`, 0 for another. */
+static size_t settings_words(const char *const *arguments, size_t count, size_t at) {
+    return settings_given_at(arguments, count, at) == NULL ? 0 : arguments[at][strlen(CLAUDE_SETTINGS_ARGUMENT)] == '=' ? 1 : 2;
+}
+
+static int keep_arguments(cJSON *kept, const char *const *arguments, size_t count) {
+    size_t end = read_settings_arguments(arguments, count).end;
+    int are_kept = 1;
+    for (size_t at = 0; are_kept && at < count;) {
+        size_t dropped = at < end ? settings_words(arguments, count, at) : 0;
+        size_t words = at + 1 < end && is_one_of(CLAUDE_VALUED_OPTIONS, arguments[at]) ? 2 : 1;
+        for (size_t word = 0; are_kept && dropped == 0 && word < words; word++) {
+            are_kept = add_text_to(kept, arguments[at + word]);
+        }
+        at += dropped == 0 ? words : dropped;
+    }
+    return are_kept;
+}
+
+cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path) {
+    cJSON *kept = cJSON_CreateArray();
+    if (kept != NULL && add_text_to(kept, CLAUDE_SETTINGS_ARGUMENT) && add_text_to(kept, path) &&
+        keep_arguments(kept, arguments, count)) {
+        return kept;
+    }
+    cJSON_Delete(kept);
+    return NULL;
 }

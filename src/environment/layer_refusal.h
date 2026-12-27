@@ -17,6 +17,9 @@ typedef struct detour {
 /** Whether Claude Code may go by layer, one of claude_settings_layers. */
 int may_count(const cJSON *layer);
 
+/** Whether Claude Code may go by layer before the settings it is handed of this program's own (own_settings.h). */
+int may_outrank_ours(const cJSON *layer);
+
 /** cli_refusal with a fix of fix_count parts as well; NULL when memory runs out. */
 cJSON *refusal_with_fix(const char *const *message, size_t count, const char *const *fix, size_t fix_count);
 
