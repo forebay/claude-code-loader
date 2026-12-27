@@ -112,13 +112,15 @@ static void record_start(int count, char **arguments) {
     cJSON_Delete(started);
 }
 
-/** Copies itself to where `claude.installs` says and records in `installer.json` how it was called; 0 when nothing says so. */
+/** Copies itself to where `claude.installs` says and records {arguments, environment} in `installer.json`; 0 when nothing says so. */
 static int install_itself(int count, char **arguments) {
     cJSON *target = signalled_json("claude.installs");
     if (target == NULL) {
         return 0;
     }
-    cJSON *called = cJSON_CreateStringArray((const char *const *)arguments + 1, count - 1);
+    cJSON *called = cJSON_CreateObject();
+    cJSON_AddItemToObject(called, "arguments", cJSON_CreateStringArray((const char *const *)arguments + 1, count - 1));
+    cJSON_AddItemToObject(called, "environment", spisor_process_environment());
     char *text = cJSON_PrintUnformatted(called);
     signal_text("installer.json", text);
     copy_itself(cJSON_GetStringValue(target));

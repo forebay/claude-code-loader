@@ -1180,6 +1180,15 @@ static void expect_registered(const host_world *world, int is_registered, const 
     cJSON_Delete(registration);
 }
 
+/** Expects what the page ran to have found the headers of the user alone, also inside a session, whose launch added one. */
+static void expect_users_headers(const host_world *world) {
+    cJSON *called = json_in(world->signals, "installer.json");
+    const cJSON *found = cJSON_GetObjectItemCaseSensitive(called, "environment");
+    const char *headers = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(found, "ANTHROPIC_CUSTOM_HEADERS"));
+    check_text(headers == NULL ? "unset" : headers, "x-of-the-user: 1", "the headers of what a page runs");
+    cJSON_Delete(called);
+}
+
 /** The loader was installed before Claude Code, which its page then has the vendor install. */
 static void claude_code_installed_from_the_page_is_registered(void) {
     static const char *const BARE[] = {"open", NULL};
@@ -1202,8 +1211,14 @@ static void claude_code_installed_from_the_page_is_registered(void) {
     expect_registered(&world, 0, "after a no");
     forget(&started);
     write_in(world.signals, "pages.keys", "yes enter\n");
-    launch_with(&world, &started, BARE, "SystemRoot", system, 0);
+    cJSON *inside = world_environment(&world);
+    set_variable(inside, "SystemRoot", system);
+    set_variable(inside, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1\nx-claude-code-proxy-upstream: https://api.example");
+    begin_in(&world, &started, BARE, inside);
+    end(&world, &started, 0, "after a yes");
+    cJSON_Delete(inside);
     CHECK(is_there(claude) && exists_in(world.signals, "installer.json"));
+    expect_users_headers(&world);
     expect_registered(&world, 1, "after a yes");
     forget(&started);
     cJSON_free(text);
