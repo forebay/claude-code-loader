@@ -2,6 +2,8 @@
 #define _XOPEN_SOURCE 700
 #endif
 
+#include <stdlib.h>
+
 #include "asking.h"
 #include "checkout.h"
 #include "environment/session.h"
@@ -9,6 +11,14 @@
 #include "real_folder.h"
 #include "server_address.h"
 #include "servers.h"
+
+#if defined(_WIN32)
+#include <direct.h>
+#define REMOVE_FOLDER _rmdir
+#else
+#include <unistd.h>
+#define REMOVE_FOLDER rmdir
+#endif
 
 /**
  * @file
@@ -347,20 +357,37 @@ static void a_worktree_is_trusted_by_its_main_checkout(void) {
     close_page(&page);
 }
 
+/** A new folder no checkout is around, freed. The scratch path is no place for it, which may lie in this repository's own. */
+static char *new_folder_outside_git(void) {
+    const char *temporary = getenv(IS_WINDOWS ? "TEMP" : "TMPDIR");
+    char *folder = new_folder_in(temporary == NULL ? "/tmp" : temporary, "cc-outside-git");
+    char *real = real_folder(folder);
+    int is_out_of_memory = 0;
+    char *root = checkout_root(real, &is_out_of_memory);
+    CHECK(root == NULL && !is_out_of_memory);
+    spisor_memory_release(root);
+    spisor_memory_release(folder);
+    return real;
+}
+
 /** @implNote As above. */
 static void without_git_the_folder_itself_is_trusted(void) {
     asking_page page;
     open_configured(&page, "plain");
-    char *deep = folder_in(page.folder, "deep");
+    char *plain = new_folder_outside_git();
+    char *deep = folder_in(plain, "deep");
     char *own = folder_in(deep, ".claude");
-    write_text(page.folder, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
+    write_text(plain, ".mcp.json", "{\"mcpServers\":{\"twice\":{\"command\":\"here\"}}}");
     page.place.directory = deep;
-    write_project(&page, page.folder, TRUSTED);
+    write_project(&page, plain, TRUSTED);
     expect_trusted(&page, own, WAITS, WAITS, "the folder above is trusted");
     write_project(&page, deep, TRUSTED);
     expect_trusted(&page, own, "on", "on", "the folder is trusted");
+    remove_text(plain, ".mcp.json");
+    CHECK(REMOVE_FOLDER(own) == 0 && REMOVE_FOLDER(deep) == 0 && REMOVE_FOLDER(plain) == 0);
     spisor_memory_release(own);
     spisor_memory_release(deep);
+    spisor_memory_release(plain);
     close_page(&page);
 }
 
@@ -610,6 +637,7 @@ static void a_project_is_found_by_the_letters_it_was_typed_in(void) {
     open_configured(&page, "letters");
     char *lower = folder_in(page.folder, "orchard");
     char *upper = below(page.folder, "ORCHARD");
+    spisor_memory_release(folder_in(lower, ".git"));
     write_project(&page, lower, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
     page.place.directory = lower;
     expect_servers(&page, "[{\"id\":\"twice\",\"name\":\"twice\",\"scope\":\"local\",\"kind\":\"stdio\",\"address\":\"here\","
@@ -659,6 +687,7 @@ static void a_folder_behind_a_link_is_the_one_it_leads_to(void) {
     char *deep = folder_in(project, "deep");
     char *link = below(page.folder, "link");
     char *behind = below(link, "deep");
+    spisor_memory_release(folder_in(deep, ".git"));
     write_project(&page, deep, "\"mcpServers\":{\"twice\":{\"command\":\"here\"}}");
     if (create_folder_link_or_skip(link, project)) {
         page.place.directory = behind;
