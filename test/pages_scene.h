@@ -230,7 +230,7 @@ static inline void answer_claude(const char *name, const char *text) {
 static inline void answer_as_claude(void) {
     static const char *const ENDINGS[] = {".hang", ".go", ".code", ".err"};
     static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update", "agents", "attach-7c5", "plugin-list", "plugin-enable", "plugin-disable",
-                                        "plugin-update", "plugin-install", "plugin-uninstall", "plugin-marketplace-add"};
+                                        "plugin-update", "plugin-install", "plugin-uninstall", "plugin-marketplace-add", "mcp-list", "mcp-login"};
     for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
         for (size_t ending = 0; ending < sizeof ENDINGS / sizeof *ENDINGS; ending++) {
             char file[64];
@@ -258,6 +258,26 @@ static inline void answer_as_claude(void) {
 #define RECORDED                                                                                                       \
     "[" SEEN("gate", ORCHARD, "\"Fix the gate\"") ", " SEEN("quince", ORCHARD, "\"Plant the quince\"") ", "            \
     SEEN("4f1c9a77", MEADOW, "null") "]"
+
+/* The servers of Claude Code. Every key in them has the word secret in it. */
+
+#define SERVERS_OF_USER                                                                                                \
+    "{\"mcpServers\": {\"weather\": {\"type\": \"http\", \"url\": \"https://mcp.weather.example/secret-path\", "           \
+    "\"headers\": {\"Authorization\": \"Bearer secret-header\"}}, "                                                    \
+    "\"barn\": {\"command\": \"npx\", \"args\": [\"barn\", \"--key=secret-argument\"], \"env\": {\"KEY\": \"secret-variable\"}}}}"
+#define SERVERS_OF_PROJECT "{\"mcpServers\": {\"seeds\": {\"type\": \"http\", \"url\": \"https://mcp.seeds.example/mcp\"}}}"
+#define CHECKED_SERVERS                                                                                                \
+    "Checking MCP server health\n\n"                                                                                   \
+    "weather: https://mcp.weather.example/secret-path (HTTP) - ! Needs authentication\n"                               \
+    "barn: npx barn --key=secret-argument - x Failed to connect: CONNECTION_CLOSED\n"                                  \
+    "seeds: https://mcp.seeds.example/mcp (HTTP) - o Pending approval\n"                                               \
+    "plugin:harvest:db: node secret-argument - v Connected\n"                                                          \
+    "claude.ai Calendar: https://calendar.example/mcp - ! Needs authentication\n\n"
+
+static inline void add_servers(void) {
+    write_scene_file(USER_FOLDER, ".claude.json", SERVERS_OF_USER);
+    write_scene_file(ORCHARD, ".mcp.json", SERVERS_OF_PROJECT);
+}
 
 /* The plugins Claude Code tells of. */
 
@@ -316,6 +336,8 @@ static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     write_scene_file(ORCHARD "/.git", "HEAD", "ref: refs/heads/main\n");
     remove_scene_file(USER_FOLDER "/.claude", "settings.json");
     remove_scene_file(RECORD, "sessions.json");
+    remove_scene_file(USER_FOLDER, ".claude.json");
+    remove_scene_file(ORCHARD, ".mcp.json");
     scene->session = (claude_session){.environment = scene->environment, .folder = ORCHARD, .loader_id = "claude-code-loader"};
 }
 

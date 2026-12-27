@@ -103,7 +103,8 @@ static int prepare(pages_run *run, cJSON **refusal) {
     run->environment = layers_users_environment(spisor_program_environment(run->program));
     run->record = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
     run->session_files = session_files_folder(spisor_program_state(run->program));
-    if (run->environment == NULL || run->record == NULL || run->session_files == NULL || !find_services(run, refusal) || !find_folder(run)) {
+    if (run->environment == NULL || run->record == NULL || run->session_files == NULL ||
+        !find_services(run, refusal) || !find_folder(run)) {
         return 0;
     }
     run->session = (claude_session){.environment = run->environment,

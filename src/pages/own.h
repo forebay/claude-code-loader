@@ -58,6 +58,8 @@ struct claude_pages {
     plugin_work work;
     /** The row of the plugin whose details are shown. */
     char *shown_plugin;
+    /** The same of a server. */
+    char *shown_server;
     /** What was typed for the address of a new marketplace. */
     char *marketplace;
     /** The row the cursor is to stand on once a page is told, a static text or one of the page's slots; empty for none. */
@@ -89,6 +91,9 @@ extern const own_page OWN_PLUGIN_PAGE;
 extern const own_page OWN_REMOVE_PLUGIN_PAGE;
 extern const own_page OWN_RUN_COMMAND_PAGE;
 extern const own_page OWN_MARKETPLACE_PAGE;
+extern const own_page OWN_SERVERS_PAGE;
+extern const own_page OWN_SERVER_PAGE;
+extern const own_page OWN_CHECK_SERVERS_PAGE;
 extern const own_page OWN_TAKE_OUT_PAGE;
 
 /** The question before Claude Code is installed or updated. */

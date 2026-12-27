@@ -210,6 +210,8 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"plugins", CLAUDE_PLUGINS_PAGE, NULL, NO_KEY, NULL, 0},
                                        {"details of a plugin", CLAUDE_PLUGINS_PAGE, "installed/user/grafting@orchard-tools", "enter", NULL, 0},
                                        {"ask before removing", CLAUDE_PLUGINS_PAGE, "installed/user/weather@meadow", "d", NULL, 0},
+                                       {"servers", SERVERS_PAGE, NULL, NO_KEY, NULL, 0},
+                                       {"details of a server", SERVERS_PAGE, "server/weather", "enter", NULL, 0},
                                        {"choose", MODELS_PAGE, "slot/opus", "enter", NULL, 0},
                                        {"give to the login", MODELS_PAGE, "slot/opus", "l", NULL, 0},
                                        {"take out", MODELS_PAGE, "place/opus/1", "d", "row Yes, take it out", 0},
@@ -247,6 +249,7 @@ int main(void) {
     lay_out_scene(&scene_now, STORED);
     sign_in(&scene_now);
     write_scene_file(RECORD, "sessions.json", RECORDED);
+    add_servers();
     answer_claude("agents.out", THREE_OPEN);
     answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);

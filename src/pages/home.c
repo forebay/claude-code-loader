@@ -11,6 +11,7 @@
 #include "pages/model_rows.h"
 #include "pages/paint.h"
 #include "pages/plugin_rows.h"
+#include "pages/server_rows.h"
 #include "pages/session_rows.h"
 #include "start_settings.h"
 #include "text.h"
@@ -31,6 +32,7 @@
 #define SIGN_IN_ROW "sign-in"
 #define SESSIONS_KEY "s"
 #define CLAUDE_PLUGINS_KEY "p"
+#define SERVERS_KEY "v"
 #define SIGN_IN_KEY "g"
 
 static const char *label_of(const start_choice *choices, size_t count, const char *value) {
@@ -303,6 +305,10 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
                                          .cells = {claude_plugins_said(pages, texts)},
                                          .about = failure_said(pages, texts, QUESTION_PLUGINS),
                                          .keys = {{PAGE_ENTER, "open"}}});
+    paint_row(pages->writer, &(page_row){.id = SERVERS_PAGE,
+                                         .label = "Servers",
+                                         .cells = {servers_said(pages, texts)},
+                                         .keys = {{PAGE_ENTER, "open"}}});
     paint_row(pages->writer, &(page_row){.id = PROVIDERS_ROW,
                                          .label = "Providers",
                                          .cells = {{providers_said(facts, texts), TERMINAL_ROLE_TEXT}},
@@ -324,6 +330,7 @@ static void tell_keys(const claude_pages *pages) {
                 {MODELS_KEY, "models", 1},
                 {SESSIONS_KEY, "sessions", 1},
                 {CLAUDE_PLUGINS_KEY, "plugins", 1},
+                {SERVERS_KEY, "servers", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
                 {SIGN_IN_KEY, is_claude_signed_out(pages) ? "sign in" : "sign in anew", can_sign_in_to_claude(pages)},
@@ -402,6 +409,7 @@ static const char *page_behind(const char *row, const char *key) {
     } WAYS[] = {{MODELS_PAGE, MODELS_KEY, MODELS_PAGE},
                 {SESSIONS_PAGE, SESSIONS_KEY, SESSIONS_PAGE},
                 {CLAUDE_PLUGINS_PAGE, CLAUDE_PLUGINS_KEY, CLAUDE_PLUGINS_PAGE},
+                {SERVERS_PAGE, SERVERS_KEY, SERVERS_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
                 {APPLICATION_ROW, NULL, APPLICATION_PAGE},
@@ -441,4 +449,5 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
 }
 
 const own_page OWN_HOME_PAGE = {HOME_PAGE,
-                               ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN) | ASKS(QUESTION_SESSIONS) | ASKS(QUESTION_PLUGINS), tell, chosen, NULL, NULL};
+                               ASKS(QUESTION_VERSION) | ASKS(QUESTION_LOGIN) | ASKS(QUESTION_SESSIONS) | ASKS(QUESTION_PLUGINS),
+                               tell, chosen, NULL, NULL};

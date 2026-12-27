@@ -92,6 +92,8 @@ add_library(claude_objects OBJECT
     src/pages/plugin_work.c
     src/pages/plugins_page.c
     src/pages/question.c
+    src/pages/server_rows.c
+    src/pages/servers_page.c
     src/pages/session_rows.c
     src/pages/sessions_page.c
     src/pages/table.c
