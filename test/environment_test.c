@@ -20,6 +20,11 @@
  * launches of the loader before it, each with what it was given, what its front door answered and what Claude Code was
  * started with. The front door's address, which is another at each run, stands as `<address>` there. Of a launch inside a
  * launch it holds the user's variables without what the outer one had set, which are taken out before.
+ *
+ * The file is a record of what was, so it is never edited: where this program departs on purpose, DEPARTURES says so. It came
+ * in with the commit f815f36, "33 launches recorded from the loader as it is installed", and its cases are named as those of
+ * test/end-to-end.test.ts, a number behind the later launches of one. What recorded it is not in this repository, and neither
+ * the version of that loader nor the system it ran on is known.
  */
 
 #define SECRET "/an-entry-nobody-is-told"
@@ -145,6 +150,7 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
           spisor_program_set_variable(expected, CLAUDE_HEADERS_VARIABLE, FRONT_DOOR_UPSTREAM_HEADER ": https://api.example"));
     cJSON_ArrayForEach(change, changes) {
         cJSON_DeleteItemFromObjectCaseSensitive(expected, change->string);
+        CHECK(cJSON_IsNull(change) || spisor_program_set_variable(expected, change->string, change->valuestring));
     }
     if (is_handed_placeholder(expected, &(front_door){door.asked_address, json_text(recorded, "authorization")})) {
         CHECK(spisor_program_set_variable(expected, CLAUDE_HOST_VARIABLE, "1"));
@@ -167,31 +173,64 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     cJSON_Delete(users);
 }
 
-static const cJSON *launch_of_an_account(const cJSON *launches) {
+static const cJSON *launch_with(const cJSON *launches, const char *file) {
     const cJSON *launch;
     cJSON_ArrayForEach(launch, launches) {
-        if (member(member(launch, "files"), CLAUDE_STATE_FILE) != NULL) {
+        if (member(member(launch, "files"), file) != NULL) {
             return launch;
         }
     }
     return NULL;
 }
 
-static void every_recorded_launch_starts_claude_code_as_it_did(const cJSON *launches) {
+/**
+ * The launches this program starts otherwise than the loader before it, each with `changes` of expect_as_recorded.
+ *
+ * @implNote That loader took an account alone for a login. Claude Code 2.1.358 says "Not logged in" with it, but on a Mac.
+ */
+static const struct {
+    const char *launch;
+    const char *changes;
+} DEPARTURES[] = {{"hands claude no placeholder when claude has a login of its own, keeping the proxy's base URL (2)",
+                   "{\"ANTHROPIC_AUTH_TOKEN\": \"sk-ant-loader-proxy\"}"}};
+
+#define DEPARTURE_COUNT (sizeof DEPARTURES / sizeof *DEPARTURES)
+
+/** The changes to the launch called name, freed by the caller, NULL for none; counts it in *departed. */
+static cJSON *departure_of(const char *name, size_t *departed) {
+    for (size_t index = 0; index < DEPARTURE_COUNT; index++) {
+        if (strcmp(DEPARTURES[index].launch, name) == 0) {
+            (*departed)++;
+            return cJSON_Parse(DEPARTURES[index].changes);
+        }
+    }
+    return NULL;
+}
+
+static void every_recorded_launch_starts_claude_code_as_it_did_but_for_the_departures(const cJSON *launches) {
     const cJSON *launch;
+    size_t departed = 0;
     CHECK(cJSON_GetArraySize(launches) > 0);
     cJSON_ArrayForEach(launch, launches) {
-        expect_as_recorded(launch, 0, NULL, json_text(launch, "case"));
+        const char *name = json_text(launch, "case");
+        cJSON *changes = departure_of(name, &departed);
+        expect_as_recorded(launch, 0, changes, name);
+        cJSON_Delete(changes);
     }
+    CHECK(departed == DEPARTURE_COUNT);
+}
+
+static void on_a_mac_an_account_alone_is_a_login_as_it_was(const cJSON *launches) {
+    expect_as_recorded(launch_with(launches, CLAUDE_STATE_FILE), 1, NULL, "an account alone, on a Mac");
 }
 
 /**
  * A Mac's keychain is asked before the file that says the account was signed out, so the account stays a login.
  *
- * @implNote No launch was recorded on a Mac: this is the one recorded with an account, without the front door's token.
+ * @implNote No launch was recorded on a Mac: this is the one recorded with that file, without the front door's token.
  */
 static void on_a_mac_an_account_stays_a_login_whatever_the_file_says(const cJSON *launches) {
-    const cJSON *signed_out = launch_of_an_account(launches);
+    const cJSON *signed_out = launch_with(launches, CLAUDE_TOKEN_FILE);
     cJSON *changes = cJSON_CreateObject();
     cJSON_AddNullToObject(changes, CLAUDE_TOKEN_VARIABLE);
     CHECK(signed_out != NULL);
@@ -375,7 +414,8 @@ int main(void) {
     spisor_json_file_state state = SPISOR_JSON_FILE_UNREADABLE;
     cJSON *launches = spisor_read_json_file(RECORDED_PATH, &state);
     CHECK(cJSON_IsArray(launches));
-    every_recorded_launch_starts_claude_code_as_it_did(launches);
+    every_recorded_launch_starts_claude_code_as_it_did_but_for_the_departures(launches);
+    on_a_mac_an_account_alone_is_a_login_as_it_was(launches);
     on_a_mac_an_account_stays_a_login_whatever_the_file_says(launches);
     nothing_is_started_without_the_front_doors_address(launches);
     what_a_late_provider_offers_is_learned_for_the_next_start();

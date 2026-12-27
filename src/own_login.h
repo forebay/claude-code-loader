@@ -18,12 +18,11 @@ int has_own_login(const cJSON *environment, const char *placeholder, int is_on_m
 int has_bare_login(const cJSON *environment, const char *placeholder);
 
 /**
- * Whether Claude Code keeps a Claude login: the file of its tokens holds one that has not ended or can be renewed. Sets
- * *is_out_of_memory to 1 when memory runs out.
+ * Whether Claude Code keeps a Claude login: the file of its tokens holds one that may ask a model and has not ended or can be
+ * renewed. Sets *is_out_of_memory to 1 when memory runs out.
  *
  * @implNote Measured with Claude Code 2.1.358: that file is a login without an account in the state file, and an account without
- * it is none. Not measured is one without a token to renew it with, or with that alone. On a Mac the tokens stand in the
- * keychain, which is not asked, so there an account is taken for a login too.
+ * it is none. On a Mac the tokens stand in the keychain, which is not asked, so there an account is taken for a login too.
  */
 int has_kept_login(const cJSON *environment, int is_on_mac, int *is_out_of_memory);
 

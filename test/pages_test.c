@@ -795,7 +795,8 @@ static void keep_login(const char *tokens) {
 
 /** Has the user signed in to Claude, by the file Claude Code keeps its tokens in. */
 static void keep_tokens(void) {
-    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\", \"expiresAt\": 1}}");
+    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"refreshToken\": \"invented\", \"expiresAt\": 1, "
+               "\"scopes\": [\"user:inference\"]}}");
 }
 
 static void end_login(void) {
@@ -2095,7 +2096,7 @@ static void tokens_without_an_account_are_a_login(void) {
 /** One that ended and cannot be renewed: Claude Code tells of it all the same, and a start is handed the front door's token. */
 static void a_login_a_start_does_not_go_by_is_told_as_that(void) {
     lay_out_login(NULL, NULL, SIGNED_IN);
-    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"expiresAt\": 1}}");
+    keep_login("{\"claudeAiOauth\": {\"accessToken\": \"invented\", \"expiresAt\": 1, \"scopes\": [\"user:inference\"]}}");
     open_home();
     book_expect(&opened.book, "Claude login: there, until Jan 14 at the latest, but cc starts without it.\n");
     book_expect(&opened.book, "row Opus | nobody |");

@@ -131,11 +131,23 @@ static int has_ended(const cJSON *login) {
     return cJSON_IsNumber(end) && end->valuedouble <= (double)now_milliseconds();
 }
 
+/** Whether login may ask a model; Claude Code says "Not logged in" with one that may not. */
+static int may_ask_a_model(const cJSON *login) {
+    const cJSON *scope;
+    cJSON_ArrayForEach(scope, member(login, "scopes")) {
+        if (cJSON_IsString(scope) && strcmp(scope->valuestring, CLAUDE_MODEL_SCOPE) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int has_usable_tokens(const cJSON *environment, int *is_out_of_memory) {
     cJSON *held = read_token_file(environment, is_out_of_memory);
     const cJSON *login = member(held, CLAUDE_TOKEN_FILE_LOGIN);
     int can_be_renewed = filled_text(json_text(login, "refreshToken")) != NULL;
-    int are_usable = filled_text(json_text(login, "accessToken")) != NULL && (can_be_renewed || !has_ended(login));
+    int are_usable = filled_text(json_text(login, "accessToken")) != NULL && may_ask_a_model(login) &&
+                     (can_be_renewed || !has_ended(login));
     cJSON_Delete(held);
     return are_usable;
 }
