@@ -14,6 +14,8 @@
 /** Claude Code counts characters of UTF-16, of which a text has no more than bytes of UTF-8. */
 #define MOST_SHOWN_BYTES 10000
 #define LONGEST_NOTE 64
+#define LONGEST_LINE 4000
+#define CUT_MARK "..."
 
 static cJSON *lines_left(const cJSON *environment) {
     const char *text = filled_text(spisor_program_variable(environment, TOLD_LINES_VARIABLE));
@@ -37,14 +39,17 @@ static cJSON *seen_lines(const cJSON *left) {
     return whole_or_nothing(seen, is_whole);
 }
 
-/** Appends line to message, which holds *length bytes, behind a line break when it is not the first. */
-static void append_line(char *message, size_t *length, const char *line) {
-    size_t added = strlen(line);
-    if (*length > 0) {
-        message[(*length)++] = '\n';
+/** How much of line is shown, which ends with a whole character. */
+static size_t shown_bytes(const char *line) {
+    size_t length = strlen(line);
+    if (length <= LONGEST_LINE) {
+        return length;
     }
-    memcpy(message + *length, line, added + 1);
-    *length += added;
+    length = LONGEST_LINE;
+    while (length > 0 && ((unsigned char)line[length] & 0xC0) == 0x80) {
+        length--;
+    }
+    return length;
 }
 
 /** Writes to message, of MOST_SHOWN_BYTES, the lines from the first on that fit, and how many do not. */
@@ -52,15 +57,19 @@ static void write_message(char *message, const cJSON *lines) {
     size_t length = 0;
     int left = cJSON_GetArraySize(lines);
     const cJSON *line = lines->child;
-    while (line != NULL && length + 1 + strlen(line->valuestring) + 1 + LONGEST_NOTE < MOST_SHOWN_BYTES) {
-        append_line(message, &length, line->valuestring);
+    while (line != NULL) {
+        size_t shown = shown_bytes(line->valuestring);
+        const char *mark = line->valuestring[shown] == '\0' ? "" : CUT_MARK;
+        if (length + shown + sizeof CUT_MARK + LONGEST_NOTE + 1 >= MOST_SHOWN_BYTES) {
+            break;
+        }
+        length += (size_t)snprintf(message + length, MOST_SHOWN_BYTES - length, "%s%.*s%s", length == 0 ? "" : "\n", (int)shown,
+                                   line->valuestring, mark);
         line = line->next;
         left--;
     }
     if (left > 0) {
-        char note[LONGEST_NOTE];
-        snprintf(note, sizeof note, "(%d more, shown again when Claude Code ends)", left);
-        append_line(message, &length, note);
+        snprintf(message + length, MOST_SHOWN_BYTES - length, "\n(%d more, which cc wrote before Claude Code started)", left);
     }
 }
 
