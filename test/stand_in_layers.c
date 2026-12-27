@@ -10,6 +10,7 @@
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "stand_in_signals.h"
+#include "system.h"
 #include "text.h"
 
 /**
@@ -19,6 +20,8 @@
  */
 
 #define LOG "layers.log"
+/** {<name>: {set, before}} of what the launch around this one set, `before` missing where the user had none. */
+#define NOTE "STAND_IN_NOTE"
 
 struct session_layers {
     const layers_voice *voice;
@@ -31,6 +34,14 @@ static void note(const char *line) {
     (void)spisor_append_file(path.text, (const uint8_t *)line, strlen(line));
 }
 
+static void remove_variable(cJSON *environment, const char *name) {
+    if (IS_WINDOWS) {
+        cJSON_DeleteItemFromObject(environment, name);
+    } else {
+        cJSON_DeleteItemFromObjectCaseSensitive(environment, name);
+    }
+}
+
 static int is_stopped_opening(void *context) {
     const layers_voice *voice = context;
     return voice->asks_to_stop(voice->context, LAYERS_OPENING);
@@ -41,19 +52,39 @@ static int is_stopped_leaving(void *context) {
     return voice->asks_to_stop(voice->context, LAYERS_LEAVING);
 }
 
+/** Has users hold what they had under the name of noted, unless it was changed since. */
+static void take_back(cJSON *users, const cJSON *noted) {
+    const char *value = spisor_program_variable(users, noted->string);
+    const char *before = json_text(noted, "before");
+    if (value == NULL || strcmp(value, json_text(noted, "set")) != 0) {
+        return;
+    }
+    remove_variable(users, noted->string);
+    if (before != NULL) {
+        cJSON_AddStringToObject(users, noted->string, before);
+    }
+}
+
 cJSON *layers_users_environment(const cJSON *environment) {
+    const char *text = spisor_program_variable(environment, NOTE);
+    cJSON *note_of_outer = text == NULL ? NULL : cJSON_Parse(text);
     cJSON *users = cJSON_Duplicate(environment, 1);
-    cJSON_DeleteItemFromObjectCaseSensitive(users, "OF_THE_OUTER_LAUNCH");
+    const cJSON *noted;
+    cJSON_ArrayForEach(noted, note_of_outer) {
+        take_back(users, noted);
+    }
+    remove_variable(users, NOTE);
+    cJSON_Delete(note_of_outer);
     return users;
 }
 
 layers_outcome layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
                            cJSON **refusal) {
     static const char *const FAILED = "the layers do not form";
-    (void)program;
+    (void)program, (void)environment;
     *layers = NULL;
     *refusal = NULL;
-    note(spisor_program_variable(environment, "OF_THE_OUTER_LAUNCH") == NULL ? "open\n" : "open for an outer launch\n");
+    note("open\n");
     if (!hold_while_signalled("layers.opening", is_stopped_opening, (void *)voice)) {
         note("stopped\n");
         return LAYERS_STOPPED;
@@ -112,18 +143,23 @@ void layers_free_offers(layers_offers *offers) {
 }
 
 int layers_add_note(cJSON *environment, const cJSON *before) {
-    cJSON *names = cJSON_CreateArray();
+    cJSON *added = cJSON_CreateObject();
     const cJSON *variable;
     (void)hold_while_signalled("layers.noting", NULL, NULL);
     cJSON_ArrayForEach(variable, environment) {
-        if (member(before, variable->string) == NULL) {
-            cJSON_AddItemToArray(names, cJSON_CreateString(variable->string));
+        const char *earlier = spisor_program_variable(before, variable->string);
+        if (earlier == NULL || strcmp(earlier, variable->valuestring) != 0) {
+            cJSON *noted = cJSON_AddObjectToObject(added, variable->string);
+            cJSON_AddStringToObject(noted, "set", variable->valuestring);
+            if (earlier != NULL) {
+                cJSON_AddStringToObject(noted, "before", earlier);
+            }
         }
     }
-    char *text = cJSON_PrintUnformatted(names);
-    int is_added = text != NULL && cJSON_AddStringToObject(environment, "STAND_IN_NOTE", text) != NULL;
+    char *text = cJSON_PrintUnformatted(added);
+    int is_added = text != NULL && cJSON_AddStringToObject(environment, NOTE, text) != NULL;
     cJSON_free(text);
-    cJSON_Delete(names);
+    cJSON_Delete(added);
     return is_added;
 }
 

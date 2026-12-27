@@ -47,7 +47,6 @@ add_library(claude_objects OBJECT
     src/environment/own_proxy.c
     src/environment/sandbox_paths.c
     src/environment/session_settings.c
-    src/environment/own_environment.c
     src/environment/settings_files.c
     src/environment/settings_rules.c
     src/environment/settled_start.c
