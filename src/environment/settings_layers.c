@@ -25,8 +25,9 @@
 /** What a layer comes from, and whether what it says is what Claude Code goes by. */
 typedef enum layer_kind {
     STATE_LAYER,
-    FILE_LAYER,
-    PROJECT_LAYER,
+    USERS_FILE_LAYER,
+    SHARED_FILE_LAYER,
+    LOCAL_FILE_LAYER,
     ARGUMENT_LAYER,
     UNSURE_LAYER,
     BEHIND_LAYER,
@@ -63,7 +64,7 @@ static cJSON *unreadable_refusal(const layer_origin *origin) {
     if (origin->kind >= USER_POLICY_LAYER) {
         return managed_source_refusal(origin->name, UNREAD);
     }
-    if (origin->kind != FILE_LAYER && origin->kind != PROJECT_LAYER) {
+    if (origin->kind == STATE_LAYER || origin->kind > LOCAL_FILE_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
     }
     char *way_out = joined_text(fix, 3);
@@ -135,7 +136,7 @@ static int add_key_helper(cJSON *layer, const cJSON *settings) {
 /** The setting of settings that has the user sign in to a gateway where Claude Code goes by it, in kind; NULL for none. */
 static const char *gateway_setting(layer_kind kind, const cJSON *settings) {
     const char *method = json_text(settings, CLAUDE_LOGIN_METHOD_SETTING);
-    int may_name = kind == FILE_LAYER || kind == MANAGED_FILE_LAYER || kind == MACHINE_POLICY_LAYER;
+    int may_name = kind == USERS_FILE_LAYER || kind == MANAGED_FILE_LAYER || kind == MACHINE_POLICY_LAYER;
     if (may_name && method != NULL && strcmp(method, CLAUDE_GATEWAY_METHOD) == 0) {
         return CLAUDE_LOGIN_METHOD_SETTING;
     }
@@ -165,6 +166,21 @@ static int keep_whole(cJSON *layer, const layer_origin *origin, const cJSON *set
     return 0;
 }
 
+/** Adds what settings answer for a project's servers, as it stands there; 0 when memory runs out. */
+static int add_server_answers(cJSON *layer, const cJSON *settings) {
+    static const char *const NAMES[] = {CLAUDE_ALL_SERVERS_SETTING, CLAUDE_APPROVED_SERVERS_SETTING,
+                                        CLAUDE_REJECTED_SERVERS_SETTING};
+    for (size_t index = 0; index < sizeof NAMES / sizeof *NAMES; index++) {
+        const cJSON *answer = member(settings, NAMES[index]);
+        cJSON *copy = answer == NULL ? NULL : cJSON_Duplicate(answer, 1);
+        if (answer != NULL && (copy == NULL || !cJSON_AddItemToObject(layer, NAMES[index], copy))) {
+            cJSON_Delete(copy);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /** A layer of what settings sets, freed; NULL when memory runs out. */
 static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
     cJSON *layer = cJSON_CreateObject();
@@ -179,7 +195,8 @@ static cJSON *layer_of(const layer_origin *origin, const cJSON *settings) {
         cJSON_AddBoolToObject(layer, "isPassedOver", is_doubtful(origin->kind)) != NULL && add_key_helper(layer, settings) &&
         cJSON_AddBoolToObject(layer, "startsClaude", starts_claude_in_hook(settings)) != NULL &&
         add_optional_text(layer, "gatewaySetting", gateway_setting(origin->kind, settings)) && add_model_settings(layer, settings) &&
-        keep_whole(layer, origin, settings)) {
+        keep_whole(layer, origin, settings) &&
+        add_server_answers(layer, settings)) {
         return layer;
     }
     cJSON_Delete(layer);
@@ -282,8 +299,9 @@ static char *path_from(const char *folder, const char *path) {
 static int add_users_files(cJSON *layers, const claude_session *session, const settings_arguments *read, cJSON **refusal) {
     char *root = path_from(session->folder, read->project_root == NULL ? "." : read->project_root);
     int are_added = root != NULL &&
-                    add_files_of(layers, session, session->folder, read->sources & USERS_SETTINGS, FILE_LAYER, refusal) &&
-                    add_files_of(layers, session, root, read->sources & ~USERS_SETTINGS, PROJECT_LAYER, refusal);
+                    add_files_of(layers, session, session->folder, read->sources & USERS_SETTINGS, USERS_FILE_LAYER, refusal) &&
+                    add_files_of(layers, session, root, read->sources & PROJECTS_SETTINGS, SHARED_FILE_LAYER, refusal) &&
+                    add_files_of(layers, session, root, read->sources & LOCAL_SETTINGS, LOCAL_FILE_LAYER, refusal);
     spisor_memory_release(root);
     return are_added;
 }
@@ -354,7 +372,7 @@ static int add_managed_files(cJSON *layers, const char *folder, cJSON **refusal)
 
 static layer_kind kind_of(const cJSON *layer) {
     const cJSON *kind = member(layer, "kind");
-    return cJSON_IsNumber(kind) ? (layer_kind)kind->valueint : FILE_LAYER;
+    return cJSON_IsNumber(kind) ? (layer_kind)kind->valueint : USERS_FILE_LAYER;
 }
 
 int is_managed_layer(const cJSON *layer) {
@@ -371,8 +389,16 @@ cJSON *take_given_settings(cJSON *layers) {
     return NULL;
 }
 
+int is_shared_layer(const cJSON *layer) {
+    return kind_of(layer) == SHARED_FILE_LAYER;
+}
+
+int is_local_layer(const cJSON *layer) {
+    return kind_of(layer) == LOCAL_FILE_LAYER;
+}
+
 int is_repositorys_layer(const cJSON *layer) {
-    return kind_of(layer) == PROJECT_LAYER;
+    return is_shared_layer(layer) || is_local_layer(layer);
 }
 
 int is_doubtful_layer(const cJSON *layer) {
@@ -396,6 +422,11 @@ static int is_policy_from(const cJSON *layers, layer_kind kind) {
         }
     }
     return 0;
+}
+
+int is_setting_layer(const cJSON *layers, const cJSON *layer) {
+    return !is_passed_over(layer) &&
+           !(kind_of(layer) == MANAGED_FILE_LAYER && is_policy_from(layers, MACHINE_POLICY_LAYER));
 }
 
 static void pass_over_users_policy(cJSON *layers) {
@@ -475,13 +506,11 @@ int is_bare_mode(const claude_session *session, const cJSON *settled) {
 }
 
 int has_key_helper(const cJSON *layers, int is_bare) {
-    int is_machine_deciding = is_policy_from(layers, MACHINE_POLICY_LAYER);
     int has_helper = 0;
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
         const cJSON *named = member(layer, "hasKeyHelper");
-        int is_read = !is_passed_over(layer) && !(is_machine_deciding && kind_of(layer) == MANAGED_FILE_LAYER) &&
-                      (!is_bare || kind_of(layer) == ARGUMENT_LAYER);
+        int is_read = is_setting_layer(layers, layer) && (!is_bare || kind_of(layer) == ARGUMENT_LAYER);
         if (is_read && cJSON_IsBool(named)) {
             has_helper = cJSON_IsTrue(named);
         }

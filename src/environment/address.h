@@ -18,6 +18,9 @@ typedef struct settled_logins {
     int is_bare;
 } settled_logins;
 
+/** Whether logins, or in bare mode what counts there, are a login of the user's own. Sets *is_out_of_memory as own_login.h. */
+int has_settled_login(const settled_logins *logins, const char *placeholder, int is_on_mac, int *is_out_of_memory);
+
 /** A copy of base with every variable of over set in place of one of the same name; NULL when memory runs out. */
 cJSON *environment_with(const cJSON *base, const cJSON *over);
 

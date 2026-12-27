@@ -50,9 +50,8 @@ loader's bundle by the library's `stage-bundle loader`.
 
 ## Why the entry is shaped as it is
 - The entry is a directory marketplace whose one plugin runs the boot stub on `SessionStart`.
-- `SessionStart` also comes after every compaction, a subagent's too, with the cause `compact`. The session is the same
-  one then, and the hook only applies updates and registers the loader, which the next start does as well, so no hook
-  names that cause.
+- Each hook names the starts it is for. The record of sessions needs `clear` and `fork`, which go on under a new id; none
+  runs on `compact`, which keeps the id and comes with every compaction, a subagent's too.
 - Only `extraKnownMarketplaces.spisor` and `enabledPlugins["spisor@spisor"]` are written into the settings, never
   `hooks`: a settings member is set wholesale, so setting `hooks.SessionStart` would replace the user's own hooks.
 - Every hook uses the exec form, with `args`, so no path is ever quoted for a shell.

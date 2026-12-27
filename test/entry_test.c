@@ -59,11 +59,21 @@ static cJSON *hook_of(const cJSON *hooks, int group) {
     return cJSON_GetArrayItem(member(cJSON_GetArrayItem(groups, group), "hooks"), 0);
 }
 
-/** The hooks file of 1.15.0 as this program writes it, freed: its hooks start the program of the loader itself. */
+/** Has group count at the starts matcher names, which stands in front of its hooks. */
+static void set_matcher(cJSON *group, const char *matcher) {
+    cJSON *hooks = cJSON_DetachItemFromObjectCaseSensitive(group, "hooks");
+    cJSON_DeleteItemFromObjectCaseSensitive(group, "matcher");
+    cJSON_AddStringToObject(group, "matcher", matcher);
+    cJSON_AddItemToObject(group, "hooks", hooks);
+}
+
+/** The hooks file of 1.15.0 as this program writes it, freed: its hooks start the program of the loader, when needed. */
 static char *hooks_from(const char *earlier) {
     static const char *const WORDS[2][3] = {{ID, "hook", "session-start"}, {ID, "hook", "told-at-launch"}};
+    static const char *const MATCHERS[2] = {"startup|resume|clear|fork", "startup|resume|fork"};
     cJSON *hooks = json_of(earlier, strlen(earlier));
     for (int group = 0; group < 2; group++) {
+        set_matcher(cJSON_GetArrayItem(member(member(hooks, "hooks"), "SessionStart"), group), MATCHERS[group]);
         cJSON_ReplaceItemInObjectCaseSensitive(hook_of(hooks, group), "args", cJSON_CreateStringArray(WORDS[group], 3));
     }
     char *text = spisor_json_stringify_pretty(hooks);
@@ -121,6 +131,50 @@ static void it_is_the_entry_of_1_15_0_but_for_the_hooks_words(void) {
     cJSON_Delete(written);
 }
 
+/** Whether matcher, names with a bar between, has source among them; Claude Code reads one without other signs so. */
+static int is_matched(const char *matcher, const char *source) {
+    size_t length = strlen(source);
+    for (const char *at = matcher; at != NULL; at = strchr(at, '|')) {
+        at += *at == '|';
+        if (strncmp(at, source, length) == 0 && (at[length] == '|' || at[length] == '\0')) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Writes to events those hooks start this program for at a start of source, with a space behind each. */
+static void events_at(const cJSON *hooks, const char *source, char *events, size_t size) {
+    const cJSON *group;
+    events[0] = '\0';
+    cJSON_ArrayForEach(group, member(member(hooks, "hooks"), "SessionStart")) {
+        const char *matcher = cJSON_GetStringValue(member(group, "matcher"));
+        const cJSON *hook = cJSON_GetArrayItem(member(group, "hooks"), 0);
+        if (matcher == NULL || is_matched(matcher, source)) {
+            size_t length = strlen(events);
+            snprintf(events + length, size - length, "%s ", cJSON_GetArrayItem(member(hook, "args"), 2)->valuestring);
+        }
+    }
+}
+
+static void each_hook_runs_only_at_the_starts_it_is_for(void) {
+    static const char *const EXPECTED[][2] = {{"startup", "session-start told-at-launch "},
+                                              {"resume", "session-start told-at-launch "},
+                                              {"fork", "session-start told-at-launch "},
+                                              {"clear", "session-start "},
+                                              {"compact", ""}};
+    cJSON *entry = claude_entry("<home>", ROOT, STARTER, ID);
+    const char *text = cJSON_GetStringValue(member(change_at(entry, "file", HOOKS_FILE), "content"));
+    cJSON *hooks = json_of(text, strlen(text));
+    char events[128];
+    for (size_t index = 0; index < sizeof EXPECTED / sizeof *EXPECTED; index++) {
+        events_at(hooks, EXPECTED[index][0], events, sizeof events);
+        check_text(events, EXPECTED[index][1], EXPECTED[index][0]);
+    }
+    cJSON_Delete(hooks);
+    cJSON_Delete(entry);
+}
+
 static void the_runtime_is_handed_what_it_says(void) {
     settled_changes changes;
     cJSON *entry = claude_entry("<home>", ROOT, STARTER, ID);
@@ -139,6 +193,7 @@ static void the_runtime_is_handed_what_it_says(void) {
 
 int main(void) {
     it_is_the_entry_of_1_15_0_but_for_the_hooks_words();
+    each_hook_runs_only_at_the_starts_it_is_for();
     the_runtime_is_handed_what_it_says();
     return check_summary("entry_test");
 }

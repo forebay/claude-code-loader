@@ -19,7 +19,7 @@ static const char *path_of(const char *address, size_t *length) {
     return path;
 }
 
-static int begins_with_scheme(const char *text, const char *scheme) {
+int begins_with_scheme(const char *text, const char *scheme) {
     while (*scheme != '\0' && tolower((unsigned char)*text) == *scheme) {
         text++;
         scheme++;
