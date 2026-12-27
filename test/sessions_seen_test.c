@@ -69,15 +69,25 @@ static void one_taken_up_again_keeps_its_model_and_never_gets_a_prompt(void) {
 }
 
 static void a_damaged_record_is_begun_anew(void) {
-    static const char *const DAMAGED[] = {"[{\"id\":\"a\"", "", "{\"id\":\"a\"}", "[1,\"a\",{},{\"id\":7},{\"id\":\"\"}]"};
+    static const char *const DAMAGED[] = {"[{\"id\":\"a\"", "", "{\"id\":\"a\"}", "null"};
     char *folder = new_folder("damaged");
     for (size_t index = 0; index < sizeof DAMAGED / sizeof *DAMAGED; index++) {
         write_text(folder, "sessions.json", DAMAGED[index]);
-        expect_seen(folder, "[]", DAMAGED[index]);
+        cJSON *refusal = NULL;
+        CHECK(sessions_seen(folder, &refusal) == NULL);
+        check_text(json_text(refusal, "message"), "the record of your earlier sessions is damaged", DAMAGED[index]);
+        cJSON_Delete(refusal);
         see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\"}", 5);
         expect_seen(folder, "[{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":5,\"model\":null,\"title\":null}]",
                     DAMAGED[index]);
     }
+    spisor_memory_release(folder);
+}
+
+static void what_is_no_session_in_a_record_is_left_out(void) {
+    char *folder = new_folder("odd");
+    write_text(folder, "sessions.json", "[1,\"a\",{},{\"id\":7},{\"id\":\"\"}]");
+    expect_seen(folder, "[]", "a list with no session in it");
     spisor_memory_release(folder);
 }
 
@@ -176,6 +186,7 @@ int main(void) {
     what_claude_code_tells_is_recorded_without_the_rest();
     one_taken_up_again_keeps_its_model_and_never_gets_a_prompt();
     a_damaged_record_is_begun_anew();
+    what_is_no_session_in_a_record_is_left_out();
     a_record_that_cannot_be_read_is_not_an_empty_one();
     the_newest_200_are_kept();
     two_hooks_at_once_lose_nothing();
