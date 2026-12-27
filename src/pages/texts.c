@@ -7,6 +7,7 @@
 #include "nothing_started.h"
 #include "spisor/allocation.h"
 #include "text.h"
+#include "visible_text.h"
 
 #define MOST_PARTS 12
 
@@ -58,6 +59,10 @@ const char *page_text_begun_large(page_texts *texts, const char *text) {
 
 const char *page_text_begun_small(page_texts *texts, const char *text) {
     return begun(texts, text, tolower);
+}
+
+const char *page_text_visible(page_texts *texts, const char *text) {
+    return text == NULL ? "" : page_text_taken(texts, visible_text(text));
 }
 
 const char *page_text_of_refusal(page_texts *texts, const cJSON *refusal) {

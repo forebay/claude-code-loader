@@ -8,6 +8,7 @@
 #include "model_words.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
+#include "pages/question.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 #include "text.h"
@@ -308,7 +309,7 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
     return slot == NULL || choose_for(pages, texts, slot, at, key);
 }
 
-const own_page OWN_MODELS_PAGE = {MODELS_PAGE, 0, tell, chosen};
+const own_page OWN_MODELS_PAGE = {MODELS_PAGE, 0, tell, chosen, NULL, NULL};
 
 /* The question before a model is taken out. */
 
@@ -321,8 +322,6 @@ static const cJSON *asked_entry(const claude_pages *pages) {
 static void tell_taking_out(claude_pages *pages, page_texts *texts) {
     int is_known = 0;
     const cJSON *entry = asked_entry(pages);
-    const runtime_pages_definition *questions = pages->place->plugin_pages;
-    spisor_refusal why = SPISOR_INIT(spisor_refusal);
     runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
     if (entry == NULL) {
         pages->writer->back(pages->writer->context);
@@ -331,23 +330,17 @@ static void tell_taking_out(claude_pages *pages, page_texts *texts) {
     const char *changes = change_of_taking_out(pages, texts, &is_known);
     question.title = page_text_joined(texts, "Take ", entry_name(entry, MODEL_LOGIN_NAME), " out?", NULL);
     question.question = changes != NULL ? changes : is_known ? "The same one answers then." : "Who answers then cannot be told.";
-    spisor_status status = questions->ask(questions->context, pages->writer, &question, &why);
-    if (status == SPISOR_OK) {
-        status = questions->offer_answers(questions->context, pages->writer, "leave it", "take it out", &why);
-    }
-    texts->has_failed |= status != SPISOR_OK;
-    questions->release_refusal(questions->context, &why);
+    page_ask(pages, texts, &question, "take it out");
 }
 
 static int answer_taking_out(claude_pages *pages, page_texts *texts, const char *row, const char *key) {
-    const runtime_pages_definition *questions = pages->place->plugin_pages;
-    uint32_t answer = RUNTIME_PAGES_ANSWER_NONE;
-    if (questions->read_answer(questions->context, row, key, &answer) != SPISOR_OK || answer == RUNTIME_PAGES_ANSWER_NONE) {
+    uint32_t reply = page_reply(pages, row, key);
+    if (reply == RUNTIME_PAGES_ANSWER_NONE) {
         return 1;
     }
-    int is_done = answer == RUNTIME_PAGES_ANSWER_NO || pages->asked.slot == NULL || change_place(pages, texts, NULL);
+    int is_done = reply == RUNTIME_PAGES_ANSWER_NO || pages->asked.slot == NULL || change_place(pages, texts, NULL);
     pages->writer->back(pages->writer->context);
     return is_done;
 }
 
-const own_page OWN_TAKE_OUT_PAGE = {TAKE_OUT_PAGE, 0, tell_taking_out, answer_taking_out};
+const own_page OWN_TAKE_OUT_PAGE = {TAKE_OUT_PAGE, 0, tell_taking_out, answer_taking_out, NULL, NULL};

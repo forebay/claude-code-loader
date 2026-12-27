@@ -3,13 +3,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pages/plugin_work.h"
 #include "program/environment.h"
 #include "service_refusal.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 
 static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAGE, &OWN_MODELS_PAGE,
-                                          &OWN_TAKE_OUT_PAGE, &OWN_SESSIONS_PAGE};
+                                          &OWN_TAKE_OUT_PAGE, &OWN_SESSIONS_PAGE, &OWN_PLUGINS_PAGE,
+                                          &OWN_PLUGIN_PAGE, &OWN_REMOVE_PLUGIN_PAGE, &OWN_RUN_COMMAND_PAGE,
+                                          &OWN_MARKETPLACE_PAGE};
 
 /** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
 static const own_page *page_named(const char *name) {
@@ -77,6 +80,16 @@ static void tell_news(const claude_pages *pages, const char *name) {
     }
 }
 
+/** Has what the page asks brought, and a change that ended told on it; 0 when memory runs out. */
+static int bring_answers(claude_pages *pages, page_texts *texts, const own_page *page) {
+    const char *binary = pages->facts.binary;
+    int is_brought = page_questions_bring(&pages->questions, binary, page->asks);
+    if (is_brought && plugin_work_settle(pages, texts, page->name)) {
+        is_brought = page_questions_bring(&pages->questions, binary, page->asks);
+    }
+    return is_brought && !texts->has_failed;
+}
+
 static spisor_status tell(void *context, const char *name) {
     claude_pages *pages = context;
     const own_page *page = page_named(name);
@@ -84,7 +97,8 @@ static spisor_status tell(void *context, const char *name) {
     if (page == NULL) {
         return SPISOR_MALFORMED;
     }
-    if (!bring_facts(pages) || !page_questions_bring(&pages->questions, pages->facts.binary, page->asks)) {
+    if (!bring_facts(pages) || !bring_answers(pages, &texts, page)) {
+        page_texts_end(&texts);
         return SPISOR_OUT_OF_MEMORY;
     }
     page->tell(pages, &texts);
@@ -113,20 +127,27 @@ static spisor_status chosen(void *context, const char *name, const char *row, co
     return is_done ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-/** @implNote None of our pages has a field or an area. */
 static spisor_status filled(void *context, const char *name, const char *field, const char *value) {
-    (void)context, (void)name, (void)field, (void)value;
-    return SPISOR_OK;
+    const own_page *page = page_named(name);
+    if (page == NULL || page->filled == NULL) {
+        return SPISOR_MALFORMED;
+    }
+    return page->filled(context, field, value) ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
 static spisor_status left(void *context, const char *name) {
     claude_pages *pages = context;
+    const own_page *page = page_named(name);
     if (has_news(pages, name)) {
         forget_news(pages);
+    }
+    if (page != NULL && page->left != NULL) {
+        page->left(pages);
     }
     return SPISOR_OK;
 }
 
+/** @implNote None of our pages has an area. */
 static spisor_status draw(void *context, const char *name, const char *area, uint32_t columns, uint32_t lines) {
     (void)context, (void)name, (void)area, (void)columns, (void)lines;
     return SPISOR_OK;
@@ -221,7 +242,7 @@ int claude_pages_open(claude_pages *pages, const terminal_writer *writer, cJSON 
     return is_open;
 }
 
-void claude_pages_close(claude_pages *pages) {
+void claude_pages_close(claude_pages *pages, unsigned patience_milliseconds) {
     if (pages == NULL) {
         return;
     }
@@ -230,6 +251,10 @@ void claude_pages_close(claude_pages *pages) {
     if (pages->plugin_pages != NULL) {
         place->plugin_pages->close(place->plugin_pages->context, pages->plugin_pages);
     }
+    plugin_work_finish(pages, patience_milliseconds);
+    plugin_work_forget(pages);
+    spisor_memory_release(pages->shown_plugin);
+    spisor_memory_release(pages->marketplace);
     page_questions_end(&pages->questions);
     page_facts_end(&pages->facts, place);
     models_forget_place(pages);

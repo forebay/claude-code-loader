@@ -4,13 +4,14 @@
 
 #include "application.h"
 #include "login.h"
+#include "plugins.h"
 #include "sessions.h"
 #include "spisor/allocation.h"
 #include "text.h"
 #include "version.h"
 
 static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
-                                                                    &CLAUDE_SESSIONS_QUESTION};
+                                                                    &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION, &CLAUDE_PLUGIN_CHANGE};
 
 static void have_all_due(page_questions *questions) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
@@ -44,8 +45,12 @@ static int is_same_text(const char *one, const char *other) {
     return one == NULL || other == NULL ? one == other : strcmp(one, other) == 0;
 }
 
+int is_plugin_changing(const page_questions *questions) {
+    return questions->known[QUESTION_PLUGIN_CHANGE].state == CLAUDE_ASKING;
+}
+
 static int take_binary(page_questions *questions, const char *binary) {
-    if (is_same_text(questions->binary, binary)) {
+    if (is_same_text(questions->binary, binary) || is_plugin_changing(questions)) {
         return 1;
     }
     char *copy = binary == NULL ? NULL : spisor_memory_duplicate_text(binary);
@@ -83,19 +88,36 @@ static int is_askable(const page_questions *questions, int index) {
     return questions->binary != NULL && (index == QUESTION_VERSION || strcmp(state, "usable") == 0);
 }
 
+/** Asks with `more` as claude_ask; 0 when memory runs out. */
+static int ask(page_questions *questions, int index, const cJSON *more) {
+    if (questions->askers[index] == NULL) {
+        questions->askers[index] = claude_open_asker(&questions->at, QUESTIONS[index]);
+    }
+    if (questions->askers[index] == NULL) {
+        return 0;
+    }
+    (void)claude_ask(questions->askers[index], more);
+    return 1;
+}
+
+int page_questions_change(page_questions *questions, const cJSON *words) {
+    return ask(questions, QUESTION_PLUGIN_CHANGE, words) && look_at(questions, QUESTION_PLUGIN_CHANGE);
+}
+
+int page_questions_wait_for_change(page_questions *questions, unsigned milliseconds) {
+    claude_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
+    return asker == NULL || (claude_wait(asker, milliseconds) && look_at(questions, QUESTION_PLUGIN_CHANGE));
+}
+
 /** Asks what is due of `asks`; 0 when memory runs out. *is_any_asked is set where something was. */
 static int ask_due(page_questions *questions, unsigned asks, int *is_any_asked) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
         if (!questions->is_due[index] || (asks & ASKS(index)) == 0 || !is_askable(questions, index)) {
             continue;
         }
-        if (questions->askers[index] == NULL) {
-            questions->askers[index] = claude_open_asker(&questions->at, QUESTIONS[index]);
-        }
-        if (questions->askers[index] == NULL) {
+        if (!ask(questions, index, NULL)) {
             return 0;
         }
-        (void)claude_ask(questions->askers[index], NULL);
         questions->is_due[index] = 0;
         *is_any_asked = 1;
     }
