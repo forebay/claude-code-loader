@@ -44,6 +44,11 @@ typedef struct claude_pages_place {
     /** claude_find (find_claude.h), asked again whenever the files are read. */
     int (*find)(void *context, char **binary, cJSON **refusal);
     /**
+     * Registers this loader in a Claude Code that the vendor's command has just brought (register.h), which may say something
+     * in the terminal it is handed: 1, or 0 with *refusal set, or with it NULL when memory runs out.
+     */
+    int (*registers)(void *context, cJSON **refusal);
+    /**
      * The user wants Claude Code started with words, an array of texts, in folder, NULL for theirs: the pages are to end, and
      * it starts after them.
      */

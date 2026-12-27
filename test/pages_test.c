@@ -466,11 +466,29 @@ static void claude_is_installed_after_a_yes_alone(void) {
     book_choose(&opened.book, "yes");
     expect_calls(INSTALL_CALL, 1);
     CHECK(opened.hand_over_count == 1 && opened.await_count == 1);
+    CHECK(stand_in.registered_count == 0);
     check_text(opened.stand, "no", "where the cursor stands");
     book_expect(&opened.book, "text The command ended, and Claude Code is still not on this computer.");
     remove_scene_file(CLAUDE_ANSWERS, "calls");
     opened.meanwhile = install_meanwhile;
     book_choose(&opened.book, "yes");
+    wait_for_claude();
+    book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
+    CHECK(stand_in.registered_count == 1);
+    end_book();
+}
+
+static void an_installed_claude_the_loader_cannot_be_entered_in_is_said(void) {
+    lay_out(NULL);
+    lay_out_vendors_command();
+    stand_in.claude = NULL;
+    stand_in.unregistered = "the disk is full";
+    open_at(HOME_PAGE);
+    opened.meanwhile = install_meanwhile;
+    book_choose(&opened.book, "yes");
+    book_expect(&opened.book, "status Claude Code is there, but cc is not entered in it yet: The disk is full. Free some of it. "
+                              "The next start tries it again.\n");
+    CHECK(stand_in.registered_count == 1 && opened.book.status_role == TERMINAL_ROLE_DANGER_TEXT);
     wait_for_claude();
     book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
     end_book();
@@ -486,6 +504,7 @@ static void a_command_that_cannot_be_started_is_said(void) {
     book_expect(&opened.book, "title Install Claude Code?\ntext Claude Code is not on this computer.");
     book_expect(&opened.book, "status ");
     CHECK(opened.book.status_role == TERMINAL_ROLE_DANGER_TEXT && opened.await_count == 0);
+    CHECK(stand_in.registered_count == 0);
     end_book();
 #endif
 }
@@ -514,6 +533,7 @@ static void a_claude_that_is_too_old_is_updated_after_a_yes(void) {
     wait_for_claude();
     book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
     book_expect_not(&opened.book, "Update Claude Code");
+    CHECK(stand_in.registered_count == 1);
     end_book();
 }
 
@@ -1426,6 +1446,7 @@ int main(void) {
     a_question_that_fails_is_said_and_asked_again();
     a_missing_claude_is_offered_once_and_noticed_when_it_comes();
     claude_is_installed_after_a_yes_alone();
+    an_installed_claude_the_loader_cannot_be_entered_in_is_said();
     a_command_that_cannot_be_started_is_said();
     a_claude_that_is_too_old_is_updated_after_a_yes();
     sessions_are_told_by_where_they_are();

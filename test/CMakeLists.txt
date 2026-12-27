@@ -116,6 +116,7 @@ weivel_carry_contracts(stand-in-terminal FUNCTION terminal_pages_contracts
 add_executable(stand-in-claude stand_in_claude.c)
 target_link_libraries(stand-in-claude PRIVATE spisor_program spisor_allocator)
 target_include_directories(stand-in-claude PRIVATE ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/src)
+target_compile_definitions(stand-in-claude PRIVATE STAND_IN_CLAUDE_PATH="$<TARGET_FILE:stand-in-claude>")
 set_target_properties(stand-in-claude PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(stand-in-claude)
 
