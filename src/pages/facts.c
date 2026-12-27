@@ -404,6 +404,10 @@ int is_login_answering(const page_facts *facts) {
     return facts->has_own_login && kind != LOGIN_NONE && kind != LOGIN_OTHER_SERVICE;
 }
 
+int is_claude_login_paying(const page_facts *facts) {
+    return is_login_answering(facts) && page_login(facts).kind == LOGIN_CLAUDE;
+}
+
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place) {
     return (model_place){place->flow, place->config, facts->front_door, facts->offered, is_login_answering(facts)};
 }

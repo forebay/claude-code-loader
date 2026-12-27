@@ -70,6 +70,17 @@ static const char *instead_said(login_kind kind) {
     return kind == LOGIN_TOKEN ? "a token" : kind == LOGIN_KEY ? "an API key" : "a key from a helper";
 }
 
+/** @implNote What cannot be read may hold the login a start then finds, so nothing is said against it. */
+static const char *claude_sentence(const claude_pages *pages, page_texts *texts, const login_method *login, const char *until) {
+    int is_unfound = !pages->facts.has_own_login && !is_login_unknown(&pages->facts);
+    const char *left = is_unfound ? ", but cc starts without it" : "";
+    if (cJSON_IsTrue(member(login->setter, "isProjects"))) {
+        return page_text_joined(texts, "Claude login: there", set_by(pages, texts, login->setter), left, NULL);
+    }
+    return page_text_joined(texts, "Claude login: there", until == NULL ? "" : ", until ", until == NULL ? "" : until,
+                            until == NULL ? "" : " at the latest", left, NULL);
+}
+
 const char *login_sentence(const claude_pages *pages, page_texts *texts, const char *until) {
     login_method login = page_login(&pages->facts);
     const char *service = login_service(&pages->facts, texts);
@@ -77,8 +88,7 @@ const char *login_sentence(const claude_pages *pages, page_texts *texts, const c
     case LOGIN_NONE:
         return "Claude login: none";
     case LOGIN_CLAUDE:
-        return until == NULL ? "Claude login: there"
-                             : page_text_joined(texts, "Claude login: there, until ", until, " at the latest", NULL);
+        return claude_sentence(pages, texts, &login, until);
     case LOGIN_UNKNOWN_METHOD:
         return login.name == NULL
                    ? "Signed in, but " CLAUDE_LABEL " does not say how"

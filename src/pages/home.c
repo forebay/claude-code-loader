@@ -380,7 +380,9 @@ static void tell_silence(const claude_pages *pages, page_texts *texts) {
 static void tell(claude_pages *pages, page_texts *texts) {
     pages->writer->title(pages->writer->context, "", claude_version_said(pages, texts));
     tell_place(pages, texts);
-    tell_week(pages->writer, texts, &pages->facts.limits);
+    if (is_claude_login_paying(&pages->facts)) {
+        tell_week(pages->writer, texts, &pages->facts.limits);
+    }
     tell_starts(pages, texts);
     tell_waiting(pages, texts);
     tell_models(pages, texts);

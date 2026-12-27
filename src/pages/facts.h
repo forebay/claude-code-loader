@@ -71,6 +71,9 @@ login_method page_login(const page_facts *facts);
 /** Whether that, passed on by the front door, answers for the models given to the user's own login. */
 int is_login_answering(const page_facts *facts);
 
+/** Whether that is a Claude login, whose limits the user then uses. */
+int is_claude_login_paying(const page_facts *facts);
+
 /** What the models are read from and written through, while facts holds. */
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);
 

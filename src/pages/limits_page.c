@@ -26,6 +26,13 @@ static int tell_bars(const claude_pages *pages, page_texts *texts) {
     return has_model;
 }
 
+static const char *fault_said(limits_state state) {
+    return state == LIMITS_DAMAGED ? "The kept numbers are damaged. The next answer writes them anew."
+           : state == LIMITS_OF_ANOTHER_VERSION
+               ? "Another version of forebay wrote the kept numbers, so they cannot be read here."
+               : "The kept numbers cannot be read.";
+}
+
 static void tell_login(const claude_pages *pages, page_texts *texts) {
     limits_state state = pages->facts.limits.state;
     say(pages, "Your Claude login, the one that answered last:", TERMINAL_ROLE_TEXT);
@@ -33,13 +40,16 @@ static void tell_login(const claude_pages *pages, page_texts *texts) {
         say(pages, "No number yet. It comes with the first answer of a session.", TERMINAL_ROLE_TEXT_MUTED);
         return;
     }
-    if (state == LIMITS_UNREADABLE) {
-        say(pages, "The kept numbers cannot be read. The next answer writes them anew.", TERMINAL_ROLE_WARNING_TEXT);
+    if (state != LIMITS_TOLD) {
+        say(pages, fault_said(state), TERMINAL_ROLE_WARNING_TEXT);
         return;
     }
     int has_model = tell_bars(pages, texts);
     say(pages, "The numbers of `/usage`, as Anthropic told them with that answer. cc counts nothing itself and asks nobody "
                "for them: the next answer brings new ones.", TERMINAL_ROLE_TEXT_MUTED);
+    if (pages->facts.limits.is_cut) {
+        say(pages, "More limits were told than are read here, so the rest is left out.", TERMINAL_ROLE_WARNING_TEXT);
+    }
     if (has_model) {
         say(pages, "Claude does not tell which model has a week of its own.", TERMINAL_ROLE_TEXT_MUTED);
     }
