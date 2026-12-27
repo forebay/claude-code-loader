@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,7 @@
 
 #define LONGEST_STAY_SECONDS 60
 #define LONGEST_PATH 4096
+#define UNREADABLE_EXIT_CODE 97
 
 static void path_of(char *path, const char *name, const char *ending) {
     const char *folder = getenv("FAKE_CLAUDE_FOLDER");
@@ -35,10 +37,21 @@ static FILE *open_answer(const char *name, const char *ending, const char *mode)
     return fopen(path, mode);
 }
 
+/** Ends the call where a part of its answer is there but cannot be opened, which would pass for an answer without it. */
+static FILE *open_part(const char *name, const char *ending) {
+    errno = 0;
+    FILE *file = open_answer(name, ending, "rb");
+    if (file == NULL && errno != ENOENT) {
+        fprintf(stderr, "the stand-in cannot open %s%s: %s\n", name, ending, strerror(errno));
+        exit(UNREADABLE_EXIT_CODE);
+    }
+    return file;
+}
+
 static void copy_to(const char *name, const char *ending, FILE *to) {
     char bytes[4096];
     size_t read;
-    FILE *from = open_answer(name, ending, "rb");
+    FILE *from = open_part(name, ending);
     while (from != NULL && (read = fread(bytes, 1, sizeof bytes, from)) > 0) {
         fwrite(bytes, 1, read, to);
     }
@@ -47,8 +60,7 @@ static void copy_to(const char *name, const char *ending, FILE *to) {
     }
 }
 
-static int is_there(const char *name, const char *ending) {
-    FILE *file = open_answer(name, ending, "rb");
+static int was_open(FILE *file) {
     if (file != NULL) {
         fclose(file);
     }
@@ -64,21 +76,21 @@ static void wait_a_little(void) {
 }
 
 static void stay_when_told(const char *name) {
-    if (!is_there(name, ".hang")) {
+    if (!was_open(open_part(name, ".hang"))) {
         return;
     }
     FILE *started = open_answer(name, ".started", "wb");
     if (started != NULL) {
         fclose(started);
     }
-    for (int waited = 0; waited < LONGEST_STAY_SECONDS * 100 && !is_there(name, ".go"); waited++) {
+    for (int waited = 0; waited < LONGEST_STAY_SECONDS * 100 && !was_open(open_answer(name, ".go", "rb")); waited++) {
         wait_a_little();
     }
 }
 
 static int exit_code_of(const char *name) {
     int code = 0;
-    FILE *file = open_answer(name, ".code", "rb");
+    FILE *file = open_part(name, ".code");
     if (file != NULL) {
         code = fscanf(file, "%d", &code) == 1 ? code : 0;
         fclose(file);
