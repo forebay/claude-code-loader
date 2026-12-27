@@ -29,6 +29,7 @@ static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said
                                             add_text_or_null(login, "provider", status, "apiProvider") &&
                                             add_text_or_null(login, "endsAt", status, "loginExpiresAt") &&
                                             add_text_or_null(login, "folder", status, "configDirectory") &&
+                                            add_text_or_null(login, "keySource", status, "apiKeySource") &&
                                             add_new_item(login, "signIn", cJSON_CreateStringArray(SIGN_IN, 2)));
     }
     cJSON_Delete(status);

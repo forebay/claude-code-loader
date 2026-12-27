@@ -34,11 +34,13 @@ typedef struct login_method {
 cJSON *login_methods_set(const claude_session *session, const cJSON *layers, int has_own_login);
 
 /**
- * What Claude Code signs in with, borrowed from both: by answer, of CLAUDE_LOGIN_QUESTION, and while that is NULL by set, of
- * login_methods_set.
+ * What a start of `cc` in this folder has Claude Code sign in with, borrowed from both: by answer, of CLAUDE_LOGIN_QUESTION,
+ * and by set, of login_methods_set, while that is NULL and where the folder's settings set what it leaves out.
  *
- * @implNote Which goes first in set is by the documentation of Claude Code, read on 2026-12-27. That `oauth_token` is
- * told for ANTHROPIC_AUTH_TOKEN too is taken for granted and not measured, so that variable is looked for then.
+ * @implNote Measured with Claude Code 2.1.358: ANTHROPIC_AUTH_TOKEN goes first, then a helper, a key or login token in a
+ * variable, a login, a kept key. Its answer counts no variable of the folder's settings, though a session there goes by them,
+ * and is `oauth_token` for ANTHROPIC_AUTH_TOKEN and for a login token alike. That a key goes before a login token is by its
+ * documentation.
  */
 login_method login_method_of(const cJSON *set, const cJSON *answer);
 
