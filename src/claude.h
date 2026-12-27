@@ -73,6 +73,19 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
     {"DISABLE_FEEDBACK_COMMAND", 0}, {"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", 0}, {"DISABLE_ERROR_REPORTING", 0},      \
         {"DISABLE_TELEMETRY", 1}
 
+/** Where Claude Code keeps what goes on without a window, a folder for each. */
+#define CLAUDE_JOBS_FOLDER "jobs"
+#define CLAUDE_JOB_FILE "state.json"
+/** The folder for its own files, in place of the system's for such. */
+#define CLAUDE_TEMPORARY_VARIABLE "CLAUDE_CODE_TMPDIR"
+#define CLAUDE_TEMPORARY_FOLDER "claude"
+
+/** Each has a session go on without the program that started it. */
+#define CLAUDE_BACKGROUND_ARGUMENTS {"--bg", "--background"}
+
+/** Logins by a profile of Anthropic's own tool and by an identity token, each named by the variable that chooses it. */
+#define CLAUDE_OTHER_LOGINS {"ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID"}
+
 #define CLAUDE_SETTINGS_FILE "settings.json"
 #define CLAUDE_LOCAL_SETTINGS_FILE "settings.local.json"
 #define CLAUDE_SETTINGS_ARGUMENT "--settings"
@@ -119,12 +132,47 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 extern const char *const CLAUDE_VALUED_OPTIONS[];
 extern const char *const CLAUDE_OTHER_OPTIONS[];
 
+/** How settings of this program's own reach what a first word of Claude Code's starts. */
+typedef enum claude_word_kind {
+    /** In front of it, as of every word that is none of these. */
+    CLAUDE_WORD_BEHIND_SETTINGS,
+    /** It starts no session, or takes none and has a session go by the file it was started with. */
+    CLAUDE_WORD_WITHOUT_SETTINGS,
+    CLAUDE_WORD_BEFORE_SETTINGS,
+    /** It starts sessions that cannot be handed any. */
+    CLAUDE_WORD_OF_SESSIONS_ELSEWHERE
+} claude_word_kind;
+
+typedef struct claude_word {
+    const char *name;
+    claude_word_kind kind;
+} claude_word;
+
+/**
+ * The words of Claude Code 2.1.358 that are no prompt when they stand first, ending with one of no name. They count there
+ * alone, spelled so.
+ *
+ * @implNote Measured on Windows and Linux: with `--settings` in front of one CLAUDE_WORD_WITHOUT_SETTINGS that is its own
+ * reader of arguments, as `logs`, the word is a prompt, and `remote-control` starts nothing. Record a later version as with
+ * CLAUDE_VALUED_OPTIONS below, in words.txt what `claude --help` prints from "Commands:" on and in documented-words.txt the
+ * first cells of https://code.claude.com/docs/en/cli-reference.md that begin with "| `claude ".
+ */
+extern const claude_word CLAUDE_WORDS[];
+
 #define CLAUDE_ENVIRONMENT_SETTING "env"
 /** The rules of an organization, the user and a repository for what a tool may do, each "Tool(pattern)". */
 #define CLAUDE_PERMISSIONS_SETTING "permissions"
 #define CLAUDE_PERMISSION_LISTS {"allow", "ask", "deny"}
+#define CLAUDE_SANDBOX_SETTING "sandbox"
+#define CLAUDE_SANDBOX_PATH_LISTS {"allowWrite", "denyWrite", "denyRead", "allowRead", "ask"}
 /** A command Claude Code runs for a key to sign in with. */
 #define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"
+/** What an organization sets of these Claude Code does not go by while CLAUDE_HOST_VARIABLE is set. */
+#define CLAUDE_MODEL_SETTINGS {"model", "fallbackModel", "modelPicker", "modelOverrides"}
+/** Either has the user sign in to a gateway of an organization, whose token goes before every other login. */
+#define CLAUDE_LOGIN_METHOD_SETTING "forceLoginMethod"
+#define CLAUDE_GATEWAY_METHOD "gateway"
+#define CLAUDE_GATEWAY_SETTING "forceLoginGatewayUrl"
 /** What an organization sets of these says how its settings are read, and is none of them. */
 #define CLAUDE_MANAGING_SETTINGS {"managedSourcesBehavior", "wslInheritsWindowsSettings"}
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"

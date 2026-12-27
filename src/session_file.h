@@ -8,16 +8,20 @@ typedef struct session_file session_file;
 
 /**
  * Writes text to a file of a name that says nothing in folder, which is made if need be, and removes what processes that
- * live no more left there. NULL with *refusal set when it cannot be written, and with it NULL when memory runs out.
+ * live no more left there, but for what a background session in the folder its writer gave for jobs still names, NULL for
+ * no such folder (background_jobs.h). NULL with *refusal set when it cannot be written, and with it NULL when memory runs out.
  *
  * @implNote A lock beside the file says that its process lives, since the system lets go of one however a process ends.
  */
-session_file *session_file_write(const char *folder, const char *text, cJSON **refusal);
+session_file *session_file_write(const char *folder, const char *jobs, const char *text, cJSON **refusal);
 
 /** Its path, the file's own. */
 const char *session_file_path(const session_file *file);
 
-/** Removes the file and frees it; nothing for NULL. */
-void session_file_end(session_file *file);
+/**
+ * Frees file, nothing for NULL, and removes it from the disk unless a background session still names it, which is answered:
+ * the start after that session is gone removes it then.
+ */
+int session_file_end(session_file *file);
 
 #endif

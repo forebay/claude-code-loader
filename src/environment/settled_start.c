@@ -1,6 +1,7 @@
 #include "environment/settled_start.h"
 
 #include "environment/emptied_token.h"
+#include "environment/gateway_sign_in.h"
 #include "environment/other_service.h"
 #include "environment/own_header.h"
 #include "environment/own_proxy.h"
@@ -24,7 +25,7 @@ int settled_start_init(settled_start *start, const claude_session *session, cons
     *refusal = NULL;
     *start = (settled_start){NULL, 0, NULL, 0};
     if (!is_address_left_to_us(session, layers, refusal) || !is_service_left_to_us(session, layers, refusal) ||
-        !is_proxy_passed_by(session, layers, refusal)) {
+        !is_gateway_unasked(layers, refusal) || !is_proxy_passed_by(session, layers, refusal)) {
         return 0;
     }
     start->variables = environment_with_logins_of(session->environment, layers);

@@ -166,6 +166,10 @@ static void expect_managed_invalid(const launch *given, const char *name) {
     snprintf(message, sizeof message, "Your organization manages Claude Code here, and %s is not valid JSON" PAST,
              name);
     expect(given, message, ASK, name);
+    cJSON *refusal = NULL;
+    cJSON_Delete(start(given, &refusal));
+    CHECK(cJSON_IsTrue(member(refusal, "isManaged")));
+    cJSON_Delete(refusal);
 }
 
 /** path as the user is told it. */

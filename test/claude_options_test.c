@@ -6,7 +6,7 @@
 
 /**
  * @file
- * The options `claude --help` told of when it was recorded stand in the lists of claude.h, each in the one for whether it
+ * The options and words `claude --help` told of when it was recorded, and the words its documentation tells of, stand in the lists of claude.h, each in the one for whether it
  * takes the next word. Those the help leaves out cannot be told here.
  */
 
@@ -95,6 +95,71 @@ static void the_recorded_options_are_the_listed_ones(void) {
     spisor_memory_release(help);
 }
 
+static int is_listed_word(const char *name) {
+    const claude_word *word = CLAUDE_WORDS;
+    while (word->name != NULL && strcmp(word->name, name) != 0) {
+        word++;
+    }
+    return word->name != NULL;
+}
+
+/** Compares the words at the begin of text, spelled "one|other"; how many there are. */
+static size_t compare_words(const char *text, cJSON *problems) {
+    static const char LETTERS[] = "abcdefghijklmnopqrstuvwxyz-";
+    size_t count = 0;
+    size_t length = text[0] == '-' ? 0 : strspn(text, LETTERS);
+    for (const char *name = text; length > 0; count++) {
+        char word[NAME_LENGTH];
+        snprintf(word, sizeof word, "%.*s", (int)length, name);
+        if (!is_listed_word(word)) {
+            add_problem(problems, word, "is not listed");
+        }
+        name += length;
+        length = *name == '|' ? strspn(name + 1, LETTERS) : 0;
+        name++;
+    }
+    return count;
+}
+
+/** Compares the word behind each begin of a line of text; how many there are. */
+static size_t compare_lines(const char *text, const char *begin, cJSON *problems) {
+    size_t count = 0;
+    for (const char *line = text; line != NULL && *line != '\0'; line = strchr(line, '\n')) {
+        line += *line == '\n';
+        count += strncmp(line, begin, strlen(begin)) == 0 ? compare_words(line + strlen(begin), problems) : 0;
+    }
+    return count;
+}
+
+static void expect_words(const char *text, const char *begin, size_t count, const char *expected) {
+    cJSON *problems = cJSON_CreateArray();
+    CHECK(compare_lines(text, begin, problems) == count);
+    char *told = cJSON_PrintUnformatted(problems);
+    check_text(told, expected, text);
+    cJSON_free(told);
+    cJSON_Delete(problems);
+}
+
+static void a_new_word_is_told(void) {
+    expect_words("Commands:\n  agents [options]   Manage\n                     them\n  stop|kill <id>  Stop\n", "  ", 3, "[]");
+    expect_words("  stop|end <id>  Stop\n  of-tomorrow  New\n", "  ", 3, "[\"end is not listed\",\"of-tomorrow is not listed\"]");
+    expect_words("| `claude` | a |\n| `claude -p \"x\"` | b |\n| `claude \"x\"` | c |\n| `claude logs <id>` | d |\n", "| `claude ", 1, "[]");
+}
+
+static void expect_recorded_words(const char *path, const char *begin) {
+    size_t length = 0;
+    char *text = (char *)spisor_read_file_reporting(path, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
+    cJSON *problems = cJSON_CreateArray();
+    CHECK(text != NULL && compare_lines(text, begin, problems) > 0);
+    const cJSON *problem;
+    cJSON_ArrayForEach(problem, problems) {
+        fprintf(stderr, "Claude Code's %s in CLAUDE_WORDS of src/claude.c\n", problem->valuestring);
+        check_failures++;
+    }
+    cJSON_Delete(problems);
+    spisor_memory_release(text);
+}
+
 /** Whether page, lines of the documentation, has a row for the variable called name. */
 static int is_documented(const char *page, const char *name) {
     char row[NAME_LENGTH];
@@ -123,6 +188,9 @@ static void no_option_is_listed_twice(void) {
 int main(void) {
     a_changed_option_is_told();
     the_recorded_options_are_the_listed_ones();
+    a_new_word_is_told();
+    expect_recorded_words(RECORDED_WORDS_PATH, "  ");
+    expect_recorded_words(RECORDED_DOCUMENTED_WORDS_PATH, "| `claude ");
     the_variable_for_programs_that_start_it_is_documented();
     no_option_is_listed_twice();
     return check_summary("claude_options_test");

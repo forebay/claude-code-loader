@@ -7,6 +7,7 @@
 #include "environment/inner_claude.h"
 #include "environment/lines.h"
 #include "environment/listing.h"
+#include "environment/layer_refusal.h"
 #include "environment/no_front_door.h"
 #include "environment/own_header.h"
 #include "environment/own_proxy.h"
@@ -166,7 +167,9 @@ static cJSON *layers_to_start_with(const claude_session *session, cJSON **refusa
     cJSON *layers = claude_settings_layers(session, refusal);
     if (layers == NULL && *refusal != NULL) {
         const char *message[] = {json_text(*refusal, "message"), UNREAD_CONSEQUENCE};
-        cJSON *whole = cli_refusal(message, sizeof message / sizeof *message, json_text(*refusal, "fix"));
+        size_t count = sizeof message / sizeof *message;
+        const char *fix = json_text(*refusal, "fix");
+        cJSON *whole = cJSON_IsTrue(member(*refusal, "isManaged")) ? managed_refusal(message, count, fix) : cli_refusal(message, count, fix);
         cJSON_Delete(*refusal);
         *refusal = whole;
     }
