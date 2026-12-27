@@ -1,0 +1,1 @@
+{"command":"install","outcome":"ok","plugin":"broken@orchard","pluginId":"broken@orchard","scope":"user","message":"Successfully installed plugin: broken@orchard (scope: user)"}

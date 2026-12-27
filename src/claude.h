@@ -5,6 +5,8 @@
 
 #define CLAUDE_LABEL "Claude Code"
 #define CLAUDE_BINARY "claude"
+/** Below it `claude auth status`, which a page asks by itself, could sign the user out or hold the next session up. */
+#define CLAUDE_LOWEST_VERSION "2.1.325"
 
 #define CLAUDE_HOME_OVERRIDE_VARIABLE "HUB_CLAUDE_DIR"
 #define CLAUDE_HOME_VARIABLE "CLAUDE_CONFIG_DIR"
@@ -39,6 +41,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_MODEL_VARIABLE "ANTHROPIC_MODEL"
 #define CLAUDE_START_TIER_VARIABLE "ANTHROPIC_DEFAULT_MODEL"
 #define CLAUDE_START_TIER "opus"
+/** The tier auto mode asks for its check of what Claude Code is about to do. */
+#define CLAUDE_CHECK_TIER "sonnet"
 /** What the ids of Claude Code's own models begin with. */
 #define CLAUDE_OWN_MODELS "claude-"
 
@@ -187,6 +191,10 @@ extern const claude_elsewhere CLAUDE_ELSEWHERE[];
 #define CLAUDE_GATEWAY_SETTING "forceLoginGatewayUrl"
 /** What an organization sets of these says how its settings are read, and is none of them. */
 #define CLAUDE_MANAGING_SETTINGS {"managedSourcesBehavior", "wslInheritsWindowsSettings"}
+/** What settings answer for the servers a project brings: all of them, and those of these names, approved and rejected. */
+#define CLAUDE_ALL_SERVERS_SETTING "enableAllProjectMcpServers"
+#define CLAUDE_APPROVED_SERVERS_SETTING "enabledMcpjsonServers"
+#define CLAUDE_REJECTED_SERVERS_SETTING "disabledMcpjsonServers"
 #define CLAUDE_ENABLED_PLUGINS_SETTING "enabledPlugins"
 #define CLAUDE_MARKETPLACES_SETTING "extraKnownMarketplaces"
 
@@ -198,6 +206,13 @@ extern const claude_elsewhere CLAUDE_ELSEWHERE[];
 #define CLAUDE_HOOKS_FOLDER "hooks"
 #define CLAUDE_HOOKS_FILE "hooks.json"
 #define CLAUDE_START_EVENT "SessionStart"
-#define CLAUDE_START_ANEW "startup|resume"
+/**
+ * The starts at which there may be a session nobody knows of, and those a launch makes.
+ *
+ * @implNote Seen with Claude Code 2.1.358: `/clear` and a fork go on under a new id, and `--fork-session` is a launch. Its
+ * fifth, `compact`, keeps the id and comes in the middle of the work, a subagent's too, so nothing of ours is to run there.
+ */
+#define CLAUDE_SESSION_STARTS "startup|resume|clear|fork"
+#define CLAUDE_LAUNCH_STARTS "startup|resume|fork"
 
 #endif
