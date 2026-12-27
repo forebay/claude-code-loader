@@ -80,36 +80,10 @@
       "at": [
         "github:1434954468"
       ],
-      "commit": "cb68ba70fb2aeae81e42b778c09504bbdd46958f",
+      "commit": "34b07cf628e135ad8f9a389de30b8e97a6c31116",
       "path": "siblings/forebay-library",
       "nested": [
         "library",
-        "core",
-        "standard",
-        "libffi",
-        "c",
-        "naula",
-        "download"
-      ]
-    },
-    {
-      "id": "git:81ff7580179e2baad48d9effb5b2516615cdf2b9",
-      "at": [
-        "github:1298569559"
-      ],
-      "commit": "cb018587415d0e6b782c4d566d6e2ceb1d2703d7",
-      "path": "siblings/claude-code-proxy"
-    },
-    {
-      "id": "git:b279f7d0560a03a7a2cdc924367c9e4e6e6d1c91",
-      "at": [
-        "github:1273458748"
-      ],
-      "commit": "ed2aabedf7a9d60f46d784fd9e26f30828a5211e",
-      "path": "siblings/provider-stub",
-      "nested": [
-        "forebay-library",
-        "forebay-library/library",
         "core",
         "standard",
         "libffi",
