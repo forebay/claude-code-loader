@@ -37,10 +37,9 @@ cJSON *login_methods_set(const claude_session *session, const cJSON *layers, int
  * What a start of `cc` in this folder has Claude Code sign in with, borrowed from both: by answer, of CLAUDE_LOGIN_QUESTION,
  * and by set, of login_methods_set, while that is NULL and where the folder's settings set what it leaves out.
  *
- * @implNote Measured with Claude Code 2.1.358: ANTHROPIC_AUTH_TOKEN goes first, then a helper, a key or login token in a
- * variable, a login, a kept key. Its answer counts no variable of the folder's settings, though a session there goes by them,
- * and is `oauth_token` for ANTHROPIC_AUTH_TOKEN and for a login token alike. That a key goes before a login token is by its
- * documentation.
+ * @implNote Measured with Claude Code 2.1.358: ANTHROPIC_AUTH_TOKEN goes first, then a helper, a key in a variable, a login token
+ * in one, a login, a kept key. Its answer counts no variable of the folder's settings, though a session there goes by the token
+ * and the key of them, and is `oauth_token` for ANTHROPIC_AUTH_TOKEN and for a login token alike.
  */
 login_method login_method_of(const cJSON *set, const cJSON *answer);
 

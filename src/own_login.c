@@ -4,6 +4,7 @@
 
 #include "claude.h"
 #include "folder_names.h"
+#include "now.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -125,24 +126,29 @@ static cJSON *read_token_file(const cJSON *environment, int *is_out_of_memory) {
     return segments[0] == NULL ? NULL : read_joined(segments, 3, is_out_of_memory);
 }
 
-static int is_emptied(const cJSON *login, const char *token) {
-    const char *value = json_text(login, token);
-    return value != NULL && value[0] == '\0';
+static int has_ended(const cJSON *login) {
+    const cJSON *end = member(login, "expiresAt");
+    return cJSON_IsNumber(end) && end->valuedouble <= (double)now_milliseconds();
 }
 
-static int has_emptied_tokens(const cJSON *environment, int *is_out_of_memory) {
+static int has_usable_tokens(const cJSON *environment, int *is_out_of_memory) {
     cJSON *held = read_token_file(environment, is_out_of_memory);
     const cJSON *login = member(held, CLAUDE_TOKEN_FILE_LOGIN);
-    int are_emptied = is_emptied(login, "accessToken") && is_emptied(login, "refreshToken");
+    int can_be_renewed = filled_text(json_text(login, "refreshToken")) != NULL;
+    int are_usable = filled_text(json_text(login, "accessToken")) != NULL && (can_be_renewed || !has_ended(login));
     cJSON_Delete(held);
-    return are_emptied;
+    return are_usable;
 }
 
-int has_kept_account(const cJSON *environment, int is_on_mac, int *is_out_of_memory) {
+static int has_account(const cJSON *environment, int *is_out_of_memory) {
     cJSON *state = read_state_file(environment, is_out_of_memory);
-    int has_account = is_truthy(member(state, CLAUDE_STATE_FILE_ACCOUNT));
+    int is_there = is_truthy(member(state, CLAUDE_STATE_FILE_ACCOUNT));
     cJSON_Delete(state);
-    return has_account && (is_on_mac || !has_emptied_tokens(environment, is_out_of_memory));
+    return is_there;
+}
+
+int has_kept_login(const cJSON *environment, int is_on_mac, int *is_out_of_memory) {
+    return has_usable_tokens(environment, is_out_of_memory) || (is_on_mac && has_account(environment, is_out_of_memory));
 }
 
 int has_kept_key(const cJSON *environment, int *is_out_of_memory) {
@@ -160,5 +166,5 @@ int has_bare_login(const cJSON *environment, const char *placeholder) {
 int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory) {
     return has_bare_login(environment, placeholder) ||
            !is_blank(spisor_program_variable(environment, CLAUDE_LOGIN_TOKEN_VARIABLE)) ||
-           has_kept_key(environment, is_out_of_memory) || has_kept_account(environment, is_on_mac, is_out_of_memory);
+           has_kept_key(environment, is_out_of_memory) || has_kept_login(environment, is_on_mac, is_out_of_memory);
 }

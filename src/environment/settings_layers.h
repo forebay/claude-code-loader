@@ -73,6 +73,9 @@ int is_passed_over(const cJSON *layer);
 /**
  * A copy of environment with the logins, and the variable that switches bare mode on, as Claude Code has them once layers
  * are set over it; NULL when memory runs out.
+ *
+ * @implNote Measured with Claude Code 2.1.358: it uses no CLAUDE_CODE_OAUTH_TOKEN of the project's `settings.json`, so none
+ * counts here and in variable_in_force. That of its `settings.local.json` was not measured and is taken alike.
  */
 cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers);
 

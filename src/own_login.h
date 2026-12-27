@@ -5,12 +5,8 @@
 
 /**
  * Whether Claude Code, started in environment, has a login of its own: a variable that holds one, a token in
- * ANTHROPIC_AUTH_TOKEN that is not placeholder, or what it keeps on disk, a key or an account in its state file. An account
- * is none once Claude Code emptied its tokens, as it does when a renewal is refused, which takes a file that says so: a
- * file that is missing, cannot be read or says anything else leaves the account a login. No token is kept or shown. Sets
- * *is_out_of_memory to 1 when memory runs out.
- *
- * @implNote On a Mac Claude Code asks the keychain first, so the file of the tokens says nothing there.
+ * ANTHROPIC_AUTH_TOKEN that is not placeholder, or what it keeps on disk, a key or has_kept_login. No token is kept or shown.
+ * Sets *is_out_of_memory to 1 when memory runs out.
  */
 int has_own_login(const cJSON *environment, const char *placeholder, int is_on_mac, int *is_out_of_memory);
 
@@ -21,8 +17,15 @@ int has_own_login(const cJSON *environment, const char *placeholder, int is_on_m
  */
 int has_bare_login(const cJSON *environment, const char *placeholder);
 
-/** Whether what Claude Code keeps on disk is an account, by the rules of has_own_login. */
-int has_kept_account(const cJSON *environment, int is_on_mac, int *is_out_of_memory);
+/**
+ * Whether Claude Code keeps a Claude login: the file of its tokens holds one that has not ended or can be renewed. Sets
+ * *is_out_of_memory to 1 when memory runs out.
+ *
+ * @implNote Measured with Claude Code 2.1.358: that file is a login without an account in the state file, and an account without
+ * it is none. Not measured is one without a token to renew it with, or with that alone. On a Mac the tokens stand in the
+ * keychain, which is not asked, so there an account is taken for a login too.
+ */
+int has_kept_login(const cJSON *environment, int is_on_mac, int *is_out_of_memory);
 
 /** Whether Claude Code keeps an API key in its state file. Sets *is_out_of_memory to 1 when memory runs out. */
 int has_kept_key(const cJSON *environment, int *is_out_of_memory);
