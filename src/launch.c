@@ -33,6 +33,7 @@
 #include "system.h"
 #include "text.h"
 #include "told_lines.h"
+#include "users_environment.h"
 #include "woken_session.h"
 
 /** Whoever hears what the launch says: the terminal, and in `told` the hook Claude Code asks once it has drawn over that. */
@@ -192,7 +193,7 @@ static cJSON *added_variables(const cJSON *before, const cJSON *after) {
  */
 static cJSON *add_ours(claude_start *start, cJSON *environment) {
     cJSON *before = settle_environment(environment) ? cJSON_Duplicate(environment, 1) : NULL;
-    int is_added = before != NULL && add_told_lines(&start->voice, environment) && layers_add_note(environment, start->users);
+    int is_added = before != NULL && add_told_lines(&start->voice, environment) && add_note_without_secrets(environment, start->users);
     cJSON *ours = is_added ? added_variables(before, environment) : NULL;
     cJSON_Delete(before);
     return ours;
@@ -290,7 +291,7 @@ static int run_stoppable(claude_start *start) {
 }
 
 static int start_claude(spisor_program *program, const char *binary, int count, char **arguments) {
-    cJSON *users = layers_users_environment(spisor_program_environment(program));
+    cJSON *users = users_environment(spisor_program_environment(program));
     claude_start start = {.binary = binary,
                           .arguments = (const char *const *)arguments,
                           .count = (size_t)count,
@@ -318,7 +319,7 @@ static void say_of_left(spisor_program *program, const cJSON *environment, const
 
 /** Runs Claude Code as typed, with what the user has. */
 static int leave_to_claude(spisor_program *program, const char *binary, int count, char **arguments) {
-    cJSON *environment = layers_users_environment(spisor_program_environment(program));
+    cJSON *environment = users_environment(spisor_program_environment(program));
     cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
     cJSON *refusal = NULL;
     int code = 0;
