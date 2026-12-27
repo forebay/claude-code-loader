@@ -295,6 +295,23 @@ static void a_projects_own_approval_counts_once_it_is_trusted(void) {
     close_page(&page);
 }
 
+static void servers_and_trust_are_those_of_the_older_state_file(void) {
+    asking_page page;
+    char *project = open_project(&page, "older");
+    write_text(project, ".claude/settings.json", "{" APPROVED "}");
+    write_project(&page, project, TRUSTED);
+    write_text(page.folder, ".config.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
+    expect_servers(&page, "[" SERVER("twice", "project", "stdio", "here", "waits-for-approval", "false") "," SERVER("a", "user", "stdio", "c", "on", "false") "]",
+                   NULL, "servers of the older, trust of the other alone");
+    char *trusting = read_text(page.folder, ".claude.json");
+    write_text(page.folder, ".config.json", trusting);
+    write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
+    expect_servers(&page, ONE_OF_THE_PROJECT("on"), NULL, "trust of the older, servers of the other alone");
+    spisor_memory_release(trusting);
+    spisor_memory_release(project);
+    close_page(&page);
+}
+
 /** Expects the state of the project's server where one of its own settings files approves it, by the folder that is trusted. */
 static void expect_trusted(const asking_page *page, const char *own, const char *state, const char *local_state, const char *label) {
     write_text(own, "settings.json", "{" APPROVED "}");
@@ -814,6 +831,7 @@ int main(void) {
     an_address_shows_no_key();
     a_command_shows_its_program_alone();
     a_projects_own_approval_counts_once_it_is_trusted();
+    servers_and_trust_are_those_of_the_older_state_file();
     the_projects_shared_settings_count_where_its_own_folder_is_trusted();
     a_worktree_is_trusted_by_its_main_checkout();
     without_git_the_folder_itself_is_trusted();
