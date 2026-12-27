@@ -553,17 +553,21 @@ int is_bare_mode(const claude_session *session, const cJSON *settled) {
            is_switched_on(spisor_program_variable(settled, CLAUDE_BARE_VARIABLE));
 }
 
-int has_key_helper(const cJSON *layers, int is_bare) {
-    int has_helper = 0;
+const cJSON *key_helper_layer(const cJSON *layers, int is_bare) {
+    const cJSON *naming = NULL;
     const cJSON *layer;
     cJSON_ArrayForEach(layer, layers) {
         const cJSON *named = member(layer, "hasKeyHelper");
         int is_read = is_setting_layer(layers, layer) && (!is_bare || kind_of(layer) == ARGUMENT_LAYER);
         if (is_read && cJSON_IsBool(named)) {
-            has_helper = cJSON_IsTrue(named);
+            naming = cJSON_IsTrue(named) ? layer : NULL;
         }
     }
-    return has_helper;
+    return naming;
+}
+
+int has_key_helper(const cJSON *layers, int is_bare) {
+    return key_helper_layer(layers, is_bare) != NULL;
 }
 
 const cJSON *token_emptying_layer(const cJSON *layers) {

@@ -27,6 +27,9 @@
 #define USERS_SETTINGS "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}"
 #define PROJECTS_SETTINGS "{\"model\": \"haiku\", \"env\": {\"CLAUDE_CODE_LOADER_TOLD\": \"1\"}}"
 #define NAMING_SETTINGS "{\"env\": {\"CLAUDE_CODE_AUTO_MODE_MODEL\": \"pear-9\"}}"
+#define HELPER_SETTINGS "{\"apiKeyHelper\": \"no-such-helper\"}"
+/** What a project sets that Claude Code, asked in it, says to have another provider. */
+#define ELSEWHERE_SETTINGS "{\"theirs\": true}"
 #define NO_MEMORY_SAID "status Memory ran out. Close something else, then try again.\n"
 
 /** A page, and a key pressed on one of its rows, NULL for the page to be told alone. */
@@ -212,6 +215,12 @@ static void look_before(const subject *asked, outcome *before) {
     snprintf(before->sheet, sizeof before->sheet, "%s", book.sheet);
 }
 
+static const char *login_said_in(const char *projects) {
+    return strcmp(projects, HELPER_SETTINGS) == 0      ? "{\"loggedIn\": true, \"authMethod\": \"api_key_helper\"}"
+           : strcmp(projects, ELSEWHERE_SETTINGS) == 0 ? "{\"loggedIn\": true, \"authMethod\": \"third_party\", \"apiProvider\": \"pear\"}"
+                                                       : SIGNED_IN;
+}
+
 static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode) {
     static const subject SUBJECTS[] = {{"the files", HOME_PAGE, NULL, NO_KEY, NULL, 1, PROJECTS_SETTINGS},
                                        {"home", HOME_PAGE, NULL, NO_KEY, NULL, 0, PROJECTS_SETTINGS},
@@ -238,7 +247,9 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
                                        {"files with one that is broken", HOME_PAGE, NULL, NO_KEY, NULL, 1, "{ no json"},
                                        {"home with a broken file", HOME_PAGE, NULL, NO_KEY, NULL, 0, "{ no json"},
                                        {"settings with a broken file", SETTINGS_PAGE, NULL, NO_KEY, NULL, 0, "{ no json"},
-                                       {"auto mode with a variable", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 1, NAMING_SETTINGS}};
+                                       {"auto mode with a variable", AUTO_MODE_PAGE, NULL, NO_KEY, NULL, 1, NAMING_SETTINGS},
+                                       {"home with the key of a helper", HOME_PAGE, NULL, NO_KEY, NULL, 1, HELPER_SETTINGS},
+                                       {"home with another provider", HOME_PAGE, NULL, NO_KEY, NULL, 1, ELSEWHERE_SETTINGS}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         static outcome before;
         static outcome whole;
@@ -247,6 +258,7 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
         int64_t blocks = spisor_memory_live_blocks();
         stand_in.claude = strcmp(SUBJECTS[index].page, APPLICATION_PAGE) == 0 ? NULL : FAKE_CLAUDE_PATH;
         write_scene_file(ORCHARD "/.claude", "settings.json", SUBJECTS[index].projects);
+        answer_claude("auth-status.out", login_said_in(SUBJECTS[index].projects));
         open_pages(SUBJECTS[index].page);
         look_before(&SUBJECTS[index], &before);
         run_with(&SUBJECTS[index], mode, 0, &whole);

@@ -1,6 +1,7 @@
 #ifndef PAGES_FACTS_H
 #define PAGES_FACTS_H
 
+#include "login_method.h"
 #include "model_choices.h"
 #include "pages/claude_pages.h"
 
@@ -13,6 +14,9 @@ typedef struct page_facts {
     char *folder;
     /** What the files and the environment tell of one; where some settings cannot be read, 0 is not none (is_login_unknown). */
     int has_own_login;
+    /** What login_methods_set answers, and what Claude Code said of its login, NULL while it did not. */
+    cJSON *login_methods;
+    cJSON *login_answer;
     /** Why a start would be refused, NULL when nothing speaks against one. */
     cJSON *start_refusal;
     /** What start_settings answers. */
@@ -51,6 +55,18 @@ typedef struct page_facts {
 
 /** Reads them anew, with what providers say is on offer; 0 when memory runs out. For page_facts_end whatever comes back. */
 int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers);
+
+/**
+ * Goes by what Claude Code says of its login, answer, NULL for nothing yet, and reads the models anew where that has others
+ * answer them; 0 when memory runs out, and then the facts are to be read again.
+ */
+int page_facts_take_login(page_facts *facts, const claude_pages_place *place, const cJSON *answer);
+
+/** What Claude Code signs in with, borrowed from facts. */
+login_method page_login(const page_facts *facts);
+
+/** Whether that, passed on by the front door, answers for the models given to the user's own login. */
+int is_login_answering(const page_facts *facts);
 
 /** What the models are read from and written through, while facts holds. */
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);

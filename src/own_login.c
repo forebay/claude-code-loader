@@ -146,6 +146,13 @@ static int has_login_on_disk(const cJSON *environment, int is_on_mac, int *is_ou
     return has_key || (has_account && (is_on_mac || !has_emptied_tokens(environment, is_out_of_memory)));
 }
 
+int has_kept_key(const cJSON *environment, int *is_out_of_memory) {
+    cJSON *state = read_state_file(environment, is_out_of_memory);
+    int has_key = is_truthy(member(state, CLAUDE_STATE_FILE_KEY));
+    cJSON_Delete(state);
+    return has_key;
+}
+
 int has_bare_login(const cJSON *environment, const char *placeholder) {
     return !is_blank(spisor_program_variable(environment, CLAUDE_KEY_VARIABLE)) ||
            is_other_token(spisor_program_variable(environment, CLAUDE_TOKEN_VARIABLE), placeholder);

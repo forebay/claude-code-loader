@@ -2,6 +2,7 @@
 #define AUTO_MODE_H
 
 #include "ask.h"
+#include "model_words.h"
 
 /**
  * Asks for the rules auto mode goes by, the user's among them: {allow, softDeny, hardDeny, environment}, each an array of
@@ -13,12 +14,12 @@ extern const claude_question CLAUDE_AUTO_MODE_QUESTION;
 /**
  * Who answers the check of auto mode, from what model_choices answers: {answeredBy, model, name, offer}. The first three are
  * those of Sonnet's slot, whose `answer` is `name`, which may be the model whose actions are checked. `offer` is what the page
- * says to offer Sonnet to the user's login (model_words.h), null where it offers nothing. has_own_login is what
- * is_own_login_settled says (settled_login.h). NULL when memory runs out.
+ * says to offer Sonnet to login, the user's own and NULL for none (model_words.h), null where it offers nothing. NULL when
+ * memory runs out.
  *
  * It says who is asked and never that the check works, which no one here can know.
  */
-cJSON *auto_mode_check(const cJSON *choices, int has_own_login);
+cJSON *auto_mode_check(const cJSON *choices, const model_login *login);
 
 /**
  * The variable that has another model than Claude Code's own Sonnet asked, by environment with layers (settings_layers.h),

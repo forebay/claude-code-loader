@@ -82,6 +82,7 @@ add_library(claude_objects OBJECT
     src/pages/claude_state.c
     src/pages/facts.c
     src/pages/home.c
+    src/pages/login_words.c
     src/pages/model_rows.c
     src/pages/models.c
     src/pages/paint.c
@@ -118,6 +119,7 @@ add_library(claude_objects OBJECT
     src/settings_edit.c
     src/settings_file.c
     src/settled_changes.c
+    src/login_method.c
     src/settled_login.c
     src/start_overruled.c
     src/start_settings.c
