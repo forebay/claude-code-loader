@@ -10,8 +10,8 @@
 /**
  * The sessions recorded in folder, an array of {id, folder, seenAt, model, title}, the last started first. `seenAt` is
  * in milliseconds since 1970, `model` and `title` are null when Claude Code never told them, and it tells a title only
- * when the user gave one. Empty for no record and for a damaged one; NULL with *refusal set when it cannot be read, and
- * with it NULL when memory runs out.
+ * when the user gave one. Empty for no record; NULL with *refusal set when it cannot be read or is damaged,
+ * which is one that is no JSON or no list, and with it NULL when memory runs out.
  */
 cJSON *sessions_seen(const char *folder, cJSON **refusal);
 
