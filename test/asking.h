@@ -28,17 +28,21 @@ static inline char *below(const char *folder, const char *rest) {
     return spisor_path_join(IS_WINDOWS, segments, 2);
 }
 
-/** A folder below the scratch path that was not there, freed. */
-static inline char *new_folder(const char *label) {
+/** A folder in parent that was not there, freed. */
+static inline char *new_folder_in(const char *parent, const char *label) {
     char name[128];
     char *folder = NULL;
     for (int run = 0; folder == NULL || spisor_probe_file(folder) == SPISOR_FILE_PRESENT; run++) {
         spisor_memory_release(folder);
         snprintf(name, sizeof name, "%s-%d", label, run);
-        folder = below(SCRATCH_PATH, name);
+        folder = below(parent, name);
     }
     CHECK(spisor_make_directories(folder) == SPISOR_OK);
     return folder;
+}
+
+static inline char *new_folder(const char *label) {
+    return new_folder_in(SCRATCH_PATH, label);
 }
 
 static inline void write_text(const char *folder, const char *name, const char *text) {
