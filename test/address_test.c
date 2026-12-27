@@ -111,6 +111,30 @@ static void the_configured_directory_replaces_the_home(void) {
     expect_token(variables, "signed-in", TOKEN, "a configured directory hiding the home's account");
 }
 
+/** @implNote Seen with Claude Code 2.1.358: a file of one blank is gone by as one that holds nothing, and only one of no byte is not. */
+static void the_older_state_file_goes_before_the_other(void) {
+    char variables[1400];
+    make_folder("older/.claude");
+    write_state("older", "{\"oauthAccount\": {\"accountUuid\": \"a\"}}");
+    expect_token("{}", "older", NULL, "no older state file");
+    write_file("older/.claude", ".config.json", "");
+    expect_token("{}", "older", NULL, "an older state file without a byte");
+    write_file("older/.claude", ".config.json", " ");
+    expect_token("{}", "older", TOKEN, "an older state file of one blank");
+    write_file("older/.claude", ".config.json", "{}");
+    expect_token("{}", "older", TOKEN, "an older state file without a login");
+    write_state("older", "{}");
+    write_file("older/.claude", ".config.json", "{\"primaryApiKey\": \"sk-own\"}");
+    expect_token("{}", "older", NULL, "a login in the older state file");
+    snprintf(variables, sizeof variables, "{\"CLAUDE_CONFIG_DIR\": \"%s/older/.claude\"}", scratch);
+    forward_slashes(variables);
+    expect_token(variables, "empty", NULL, "a login in the older state file of the configured directory");
+    expect_token("{\"CLAUDE_CONFIG_DIR\": \"  \"}", "older", TOKEN, "a configured directory hiding the home's older state file");
+    make_folder("folder/.claude/.config.json");
+    write_state("folder", "{\"primaryApiKey\": \"sk-own\"}");
+    expect_token("{}", "folder", NULL, "a folder in place of the older state file");
+}
+
 /** Claude Code takes blanks for the name of a folder, and only an empty value for none. */
 static void a_configured_directory_of_blanks_is_no_home(void) {
     expect_token("{\"CLAUDE_CONFIG_DIR\": \"  \"}", "signed-in", TOKEN, "blanks hiding the home's account");
@@ -216,6 +240,7 @@ int main(void) {
     an_account_the_state_file_records_keeps_the_placeholder_out();
     the_configured_directory_replaces_the_home();
     a_configured_directory_of_blanks_is_no_home();
+    the_older_state_file_goes_before_the_other();
     an_account_whose_tokens_were_emptied_is_no_login();
     an_account_is_a_login_unless_its_tokens_are_known_to_be_gone();
     on_a_mac_the_file_of_the_tokens_says_nothing();
