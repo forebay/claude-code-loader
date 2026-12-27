@@ -17,11 +17,8 @@ typedef struct overruler {
 
 static cJSON *said_of(const overruler *by) {
     cJSON *said = cJSON_CreateObject();
-    int is_managed = by->layer != NULL && is_managed_layer(by->layer);
     return whole_or_nothing(said, said != NULL && cJSON_AddStringToObject(said, "value", by->value) != NULL &&
-                                      add_optional_text(said, "variable", by->variable) &&
-                                      add_optional_text(said, "file", by->layer == NULL ? NULL : json_text(by->layer, "name")) &&
-                                      cJSON_AddBoolToObject(said, "isManaged", is_managed) != NULL &&
+                                      add_setter(said, by->variable, by->layer) &&
                                       cJSON_AddBoolToObject(said, "isOff", by->is_off) != NULL);
 }
 
@@ -31,20 +28,6 @@ static int asks_nobody(const char *mode) {
 
 static int may_set_mode(const cJSON *layer, const char *mode) {
     return !is_repositorys_layer(layer) || !asks_nobody(mode);
-}
-
-/** The variable that names the model, of the file that wins or else of environment. */
-static overruler model_variable(const cJSON *environment, const cJSON *layers) {
-    overruler by = {filled_text(json_text(environment, CLAUDE_MODEL_VARIABLE)), NULL, CLAUDE_MODEL_VARIABLE, 0};
-    const cJSON *layer;
-    cJSON_ArrayForEach(layer, layers) {
-        const char *value = is_passed_over(layer) ? NULL : json_text(member(layer, "env"), CLAUDE_MODEL_VARIABLE);
-        if (value != NULL) {
-            by.value = filled_text(value);
-            by.layer = layer;
-        }
-    }
-    return by;
 }
 
 static overruler model_setting(const cJSON *layers, int has_own_login) {
@@ -98,7 +81,8 @@ static int add_overruler(cJSON *overruled, const char *name, const overruler *by
 }
 
 cJSON *start_overruled(const cJSON *environment, const cJSON *layers, int has_own_login) {
-    overruler model = model_variable(environment, layers);
+    overruler model = {NULL, NULL, CLAUDE_MODEL_VARIABLE, 0};
+    model.value = variable_in_force(environment, layers, CLAUDE_MODEL_VARIABLE, &model.layer);
     overruler mode = mode_setting(layers);
     const cJSON *off = mode.value == NULL ? NULL : switching_off(layers, mode.value);
     cJSON *overruled = cJSON_CreateObject();

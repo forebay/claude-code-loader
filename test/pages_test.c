@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "cli/refusal.h"
+#include "held_file.h"
 #include "page_book.h"
 #include "pages/ago.h"
 #include "pages/server_rows.h"
@@ -15,8 +16,10 @@
 #if defined(_WIN32)
 #include <direct.h>
 #define REMOVE_FOLDER _rmdir
+#define SLASH "\\"
 #else
 #define REMOVE_FOLDER rmdir
+#define SLASH "/"
 #endif
 
 #define ON_OPEN_WINDOWS                                                                                               \
@@ -1001,6 +1004,69 @@ static void a_file_of_servers_that_cannot_be_read_is_named(void) {
     end_book();
 }
 
+/** Expects what the pages would read of the state file called name to be told as unread, and nothing of it as none. */
+static void expect_state_unread(const char *name) {
+    static const char *const NONE[] = {"none added", "You added no server", "Claude login: none", "nobody"};
+    static const char *const PAGES[] = {HOME_PAGE, SERVERS_PAGE, "auto-mode", MODELS_PAGE};
+    stand_in.claude = NULL;
+    open_at(HOME_PAGE);
+    for (size_t page = 0; page < sizeof PAGES / sizeof *PAGES; page++) {
+        book_open(&opened.book, PAGES[page]);
+        for (size_t index = 0; index < sizeof NONE / sizeof *NONE; index++) {
+            book_expect_not(&opened.book, NONE[index]);
+        }
+    }
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "Claude login: cannot be read.\n");
+    book_expect(&opened.book, "row Servers | cannot be read\n");
+    book_expect(&opened.book, "row Auto mode | not known\n");
+    book_expect(&opened.book, "row Opus | not known | ");
+    book_expect(&opened.book, "\nrow Settings | cannot be read | ");
+    book_expect(&opened.book, name);
+    book_open(&opened.book, SERVERS_PAGE);
+    book_expect(&opened.book, " cannot be read, so its servers are missing here.\n");
+    book_expect(&opened.book, name);
+    book_open(&opened.book, "auto-mode");
+    book_expect(&opened.book, "told Asked | not known\n");
+    book_open(&opened.book, "settings");
+    book_expect(&opened.book, name);
+    book_expect(&opened.book, "row Model | ");
+    end_book();
+}
+
+static void a_state_file_nobody_can_read_is_told_and_not_taken_for_none(void) {
+    static const char *const FOLDERS[] = {USER_FOLDER, USER_FOLDER "/.claude"};
+    static const char *const FILES[] = {".claude.json", ".config.json"};
+    for (size_t index = 0; index < sizeof FILES / sizeof *FILES; index++) {
+        held_file held;
+        char path[2048];
+        snprintf(path, sizeof path, "%s/%s", FOLDERS[index], FILES[index]);
+        lay_out(NULL);
+        write_scene_file(FOLDERS[index], FILES[index], SERVERS_OF_USER);
+        if (hold_file(&held, path)) {
+            expect_state_unread(FILES[index]);
+        } else {
+            open_at(HOME_PAGE);
+            end_book();
+        }
+        let_go(&held);
+        remove_scene_file(FOLDERS[index], FILES[index]);
+    }
+    lay_out(NULL);
+    write_scene_file(FOLDERS[1], FILES[1], "{\"mcpServers\"");
+    expect_state_unread(FILES[1]);
+    remove_scene_file(FOLDERS[1], FILES[1]);
+}
+
+static void servers_that_are_known_stand_beside_those_that_are_not(void) {
+    lay_out(NULL);
+    add_servers();
+    write_scene_file(USER_FOLDER, ".claude.json", "{\"mcpServers\": ");
+    open_home();
+    book_expect(&opened.book, "row Servers | 1 added, some cannot be read\n");
+    end_book();
+}
+
 static void without_a_claude_code_nothing_is_checked(void) {
     lay_out(NULL);
     add_servers();
@@ -1086,6 +1152,56 @@ static void a_sonnet_changed_meanwhile_is_not_given_away(void) {
     end_book();
 }
 
+#define NOT_KNOWN_ASKED "told Asked | not known\n"
+#define NAMES_WHOM(where, model)                                                                                       \
+    "text CLAUDE_CODE_AUTO_MODE_MODEL in " where " names " model ". Claude Code asks that model, unless Anthropic or " \
+    "your organization has it ask another. Who answers for it is not known here.\n"
+#define NAMES_SONNET(where, model)                                                                                     \
+    "text ANTHROPIC_DEFAULT_SONNET_MODEL in " where " names " model ". Claude Code asks that model where it can check, " \
+    "and else its own Sonnet. Which of them answers is not known here.\n"
+
+/** Expects the page of auto mode to say told where the environment sets variable to value. */
+static void expect_asked_with(const char *variable, const char *value, const char *told) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    set_scene_variable(&opened.scene, variable, value);
+    open_at(AUTO_PAGE);
+    book_expect(&opened.book, told);
+    end_book();
+}
+
+static void a_variable_that_names_the_model_of_the_check_is_told(void) {
+    static const char LOGIN_ASKED[] = "told Asked | your Claude login | answers for Sonnet\n";
+    expect_asked_with("CLAUDE_CODE_AUTO_MODE_MODEL", "pear-9", NOT_KNOWN_ASKED NAMES_WHOM("your environment", "pear-9"));
+    expect_asked_with("ANTHROPIC_DEFAULT_SONNET_MODEL", "pear-9", NOT_KNOWN_ASKED NAMES_SONNET("your environment", "pear-9"));
+    expect_asked_with("CLAUDE_CODE_AUTO_MODE_MODEL", "", LOGIN_ASKED);
+    expect_asked_with("CLAUDE_CODE_AUTO_MODE_MODEL", "claude-sonnet-4-6", LOGIN_ASKED);
+    expect_asked_with("ANTHROPIC_DEFAULT_SONNET_MODEL", "sonnet", LOGIN_ASKED);
+    expect_asked_with("CLAUDE_CODE_AUTO_MODE_MODEL", "claude-opus-4-6", NOT_KNOWN_ASKED);
+}
+
+static void the_variable_that_wins_is_told_with_its_file(void) {
+    lay_out(MAP("\"opus\": [" ONE "]"));
+    sign_in(&opened.scene);
+    set_scene_variable(&opened.scene, "ANTHROPIC_DEFAULT_SONNET_MODEL", "quince-2");
+    set_scene_variable(&opened.scene, "CLAUDE_CODE_AUTO_MODE_MODEL", "plum-1");
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", "{\"env\": {\"CLAUDE_CODE_AUTO_MODE_MODEL\": \"pear-9\"}}");
+    open_at(AUTO_PAGE);
+    book_expect(&opened.book, NOT_KNOWN_ASKED NAMES_WHOM("~" SLASH ".claude" SLASH "settings.json", "pear-9"));
+    book_expect_not(&opened.book, "Give Sonnet");
+    book_expect_not(&opened.book, "quince-2");
+    book_expect_not(&opened.book, "plum-1");
+    book_open(&opened.book, HOME_PAGE);
+    book_expect(&opened.book, "row Auto mode | a variable names whom\n");
+    end_book();
+    lay_out(MAP("\"sonnet\": [" ONE "]"));
+    set_scene_variable(&opened.scene, "ANTHROPIC_DEFAULT_SONNET_MODEL", "quince-2");
+    set_scene_variable(&opened.scene, "CLAUDE_CODE_AUTO_MODE_MODEL", "claude-sonnet-4-6");
+    open_at(AUTO_PAGE);
+    book_expect(&opened.book, "told Asked | Stone One | answers for Sonnet\n");
+    end_book();
+}
+
 static void where_nobody_can_be_asked_the_models_are_offered(void) {
     lay_out(NULL);
     open_at(AUTO_PAGE);
@@ -1136,11 +1252,6 @@ static void what_was_chosen_and_cannot_be_read_is_nobody_s_answer(void) {
 
 /* Settings. */
 
-#if defined(_WIN32)
-#define SLASH "\\"
-#else
-#define SLASH "/"
-#endif
 #define USERS_FILE "~" SLASH ".claude" SLASH "settings.json"
 #define PROJECTS_FILE "~" SLASH "orchard" SLASH ".claude" SLASH "settings.json"
 #define SETTINGS_FOLDER_OF(place) place "/.claude"
@@ -1264,7 +1375,8 @@ static void settings_that_cannot_be_read_are_not_written(void) {
     book_expect(&opened.book, "row Read it again | Nothing is changed while it is so.\n");
     book_expect_not(&opened.book, "row Model");
     book_open(&opened.book, HOME_PAGE);
-    book_expect(&opened.book, "row Settings | cannot be read\n");
+    book_expect(&opened.book, "\nrow Settings | cannot be read | ");
+    book_expect_not(&opened.book, "row Auto mode | asks your Claude login\nrow Settings");
     book_choose(&opened.book, "settings");
     set_users_settings(FOREIGN);
     book_choose(&opened.book, "again");
@@ -1279,6 +1391,36 @@ static void settings_that_cannot_be_read_are_not_written(void) {
     book_expect(&opened.book, "title Settings\n");
     book_expect(&opened.book, "row Read it again");
     end_book();
+}
+
+/** Expects the row right below Start and Continue to be expected: settings, or nothing before the gap. */
+static void expect_beneath_start(const char *expected, const char *label) {
+    const char *start = strstr(opened.book.sheet, "row Start | ");
+    const char *gap = start == NULL ? NULL : strstr(start, "\nheading ");
+    const char *row = start == NULL ? NULL : strstr(start, "\nrow Settings | ");
+    const char *proceed = start == NULL ? NULL : strstr(start, "\nrow Continue | ");
+    int is_beneath = row != NULL && gap != NULL && row < gap && proceed != NULL && strchr(proceed + 1, '\n') == row;
+    CHECK(gap != NULL);
+    check_text(is_beneath ? "settings" : "nothing", expected, label);
+}
+
+static void settings_stand_beneath_the_starts_only_while_a_file_cannot_be_read(void) {
+    static const char *const PLACES[] = {USER_FOLDER "/.claude", ORCHARD "/.claude"};
+    for (size_t index = 0; index < sizeof PLACES / sizeof *PLACES; index++) {
+        lay_out(NULL);
+        sign_in(&opened.scene);
+        write_scene_file(PLACES[index], "settings.json", "{ no json");
+        open_home();
+        expect_beneath_start("settings", PLACES[index]);
+        book_expect(&opened.book, "row Auto mode | asks your Claude login\nrow Providers | ");
+        check_text(opened.keys, "mspvatiogr", "the keys of a page that starts nothing");
+        write_scene_file(PLACES[index], "settings.json", "{}");
+        book_press(&opened.book, "start", "r");
+        expect_beneath_start("nothing", "once it can be read");
+        book_expect(&opened.book, "row Auto mode | asks your Claude login\nrow Settings | ");
+        end_book();
+        remove_scene_file(PLACES[index], "settings.json");
+    }
 }
 
 static void what_overrules_the_file_is_named(void) {
@@ -1481,11 +1623,15 @@ int main(void) {
     a_sign_in_takes_the_terminal_and_comes_back();
     where_no_server_is_added_those_of_plugins_can_be_checked();
     a_file_of_servers_that_cannot_be_read_is_named();
+    a_state_file_nobody_can_read_is_told_and_not_taken_for_none();
+    servers_that_are_known_stand_beside_those_that_are_not();
     without_a_claude_code_nothing_is_checked();
     home_tells_how_many_servers_wait();
     auto_mode_tells_whom_it_asks_and_its_rules();
     sonnet_goes_to_the_login_after_a_yes_alone();
     a_sonnet_changed_meanwhile_is_not_given_away();
+    a_variable_that_names_the_model_of_the_check_is_told();
+    the_variable_that_wins_is_told_with_its_file();
     where_nobody_can_be_asked_the_models_are_offered();
     whom_it_asks_stands_while_the_rules_are_asked_or_fail();
     what_was_chosen_and_cannot_be_read_is_nobody_s_answer();
@@ -1495,6 +1641,7 @@ int main(void) {
     a_mode_that_asks_for_nothing_is_asked_about_first();
     a_file_changed_meanwhile_is_read_again();
     settings_that_cannot_be_read_are_not_written();
+    settings_stand_beneath_the_starts_only_while_a_file_cannot_be_read();
     what_overrules_the_file_is_named();
     what_does_not_count_in_cc_is_told_with_where_it_stands();
     models_tells_every_place_and_how_it_stands();

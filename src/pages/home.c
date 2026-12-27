@@ -69,7 +69,7 @@ static int is_unanswered(const page_facts *facts) {
         return 0;
     }
     cJSON_ArrayForEach(slot, member(facts->choices, "slots")) {
-        if (strcmp(json_text(slot, "answeredBy"), "nobody") != 0) {
+        if (is_model_row_unknown(facts, slot) || strcmp(json_text(slot, "answeredBy"), "nobody") != 0) {
             return 0;
         }
     }
@@ -131,6 +131,16 @@ static void tell_first_steps(const claude_pages *pages) {
     paint_row(pages->writer, &row);
 }
 
+/** @implNote Settings that cannot be read may be why nothing starts, so they stand beneath the starts then. */
+static void tell_settings(const claude_pages *pages, page_texts *texts) {
+    const cJSON *unread = unread_settings(&pages->facts);
+    paint_row(pages->writer, &(page_row){.id = SETTINGS_PAGE,
+                                         .label = "Settings",
+                                         .cells = {settings_said(pages, texts)},
+                                         .about = unread == NULL ? NULL : page_text_of_refusal(texts, unread),
+                                         .keys = {{PAGE_ENTER, "open"}}});
+}
+
 static void tell_starts(const claude_pages *pages, page_texts *texts) {
     const page_facts *facts = &pages->facts;
     paint_plain_columns(pages->writer);
@@ -140,6 +150,9 @@ static void tell_starts(const claude_pages *pages, page_texts *texts) {
     }
     tell_start(pages, texts, START_ROW, "Start", start_said(facts, texts), "start");
     tell_start(pages, texts, CONTINUE_ROW, "Continue", continue_said(facts, texts), "continue");
+    if (unread_settings(facts) != NULL) {
+        tell_settings(pages, texts);
+    }
 }
 
 /** Which sessions want something of the user, nothing for none. */
@@ -222,7 +235,7 @@ static void tell_slot(const claude_pages *pages, page_texts *texts, const cJSON 
     int is_gone = model_row_gone(slot) != NULL;
     int is_answered = strcmp(json_text(slot, "answeredBy"), "nobody") != 0;
     int is_replaced = is_model_row_replaced(slot);
-    const char *answerer = model_row_answerer(slot, MODEL_LOGIN_LABEL);
+    const char *answerer = model_row_answerer(&pages->facts, slot, MODEL_LOGIN_LABEL);
     uint32_t role = is_answered && !is_replaced ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_WARNING_TEXT;
     uint32_t beside_role = is_gone ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT_MUTED;
     paint_row(pages->writer, &(page_row){.id = model_row_id(texts, slot),
@@ -305,10 +318,9 @@ static void tell_others(const claude_pages *pages, page_texts *texts) {
                                          .label = "Auto mode",
                                          .cells = {auto_mode_said(pages, texts)},
                                          .keys = {{PAGE_ENTER, "open"}}});
-    paint_row(pages->writer, &(page_row){.id = SETTINGS_PAGE,
-                                         .label = "Settings",
-                                         .cells = {settings_said(pages, texts)},
-                                         .keys = {{PAGE_ENTER, "open"}}});
+    if (unread_settings(facts) == NULL) {
+        tell_settings(pages, texts);
+    }
     paint_row(pages->writer, &(page_row){.id = PROVIDERS_ROW,
                                          .label = "Providers",
                                          .cells = {{providers_said(facts, texts), TERMINAL_ROLE_TEXT}},

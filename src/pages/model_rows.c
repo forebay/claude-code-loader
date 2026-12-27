@@ -14,8 +14,15 @@ int is_model_row(const char *id) {
     return strncmp(id, MODEL_SLOT_ROW, strlen(MODEL_SLOT_ROW)) == 0;
 }
 
-const char *model_row_answerer(const cJSON *slot, const char *login) {
+int is_model_row_unknown(const page_facts *facts, const cJSON *slot) {
+    return is_login_unknown(facts) && strcmp(json_text(slot, "answeredBy"), "nobody") == 0;
+}
+
+const char *model_row_answerer(const page_facts *facts, const cJSON *slot, const char *login) {
     const char *by = json_text(slot, "answeredBy");
+    if (is_model_row_unknown(facts, slot)) {
+        return MODEL_ROW_UNKNOWN;
+    }
     return strcmp(by, "model") == 0 ? json_text(slot, "answer") : strcmp(by, "login") == 0 ? login : "nobody";
 }
 
@@ -46,10 +53,14 @@ static const char *unchosen_about(const page_facts *facts, page_texts *texts, co
     if (doubt != NULL) {
         return doubt;
     }
+    if (is_model_row_unknown(facts, slot)) {
+        return "Nothing is chosen, and whether you have a Claude login cannot be read.";
+    }
     if (strcmp(json_text(slot, "answeredBy"), "nobody") == 0) {
         return "Nothing is chosen, so nobody answers. Choose a model, or sign in to Claude.";
     }
-    return page_text_joined(texts, "Nothing is chosen, so ", model_row_answerer(slot, MODEL_LOGIN_NAME), " answers each of them.", NULL);
+    const char *answerer = model_row_answerer(facts, slot, MODEL_LOGIN_NAME);
+    return page_text_joined(texts, "Nothing is chosen, so ", answerer, " answers each of them.", NULL);
 }
 
 const char *model_row_about(const page_facts *facts, page_texts *texts, const cJSON *slot) {

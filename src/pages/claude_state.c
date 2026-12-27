@@ -27,7 +27,10 @@ const char *claude_login_said(const claude_pages *pages, page_texts *texts) {
     case CLAUDE_ASKING:
         return known->earlier == NULL ? PAGE_ASKING : page_text_joined(texts, there_until(texts, known->earlier), ", asked again", NULL);
     default:
-        return pages->questions.known[QUESTION_VERSION].state == CLAUDE_ASKING ? PAGE_ASKING : pages->facts.has_own_login ? "there" : "none";
+        return pages->questions.known[QUESTION_VERSION].state == CLAUDE_ASKING ? PAGE_ASKING
+               : is_login_unknown(&pages->facts)                               ? "cannot be read"
+               : pages->facts.has_own_login                                    ? "there"
+                                                                               : "none";
     }
 }
 
@@ -80,7 +83,8 @@ static const cJSON *words_to_sign_in(const claude_pages *pages) {
 int is_claude_signed_out(const claude_pages *pages) {
     const cJSON *login = page_answer(&pages->questions, QUESTION_LOGIN);
     int may_be_asked = pages->facts.binary != NULL && !is_application_offered(pages);
-    return login != NULL ? !cJSON_IsTrue(member(login, "isThere")) : may_be_asked && !pages->facts.has_own_login;
+    int is_known_as_none = !pages->facts.has_own_login && !is_login_unknown(&pages->facts);
+    return login != NULL ? !cJSON_IsTrue(member(login, "isThere")) : may_be_asked && is_known_as_none;
 }
 
 int can_sign_in_to_claude(const claude_pages *pages) {

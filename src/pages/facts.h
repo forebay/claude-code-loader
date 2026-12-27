@@ -10,15 +10,20 @@ typedef struct page_facts {
     char *binary;
     /** The user's folder with its branch, as they are told it. */
     char *folder;
+    /** What the files and the environment tell of one; where some settings cannot be read, 0 is not none (is_login_unknown). */
     int has_own_login;
     /** Why a start would be refused, NULL when nothing speaks against one. */
     cJSON *start_refusal;
     /** What start_settings answers. */
     cJSON *start;
     cJSON *settings_refusal;
+    /** Why not all that counts as settings here can be read, the state file among it; NULL when it can. */
+    cJSON *unread_refusal;
     /** What start_overruled and uncounted_settings answer, both NULL where the settings speak against a start. */
     cJSON *overruled;
     cJSON *uncounted;
+    /** What auto_mode_named answers. */
+    cJSON *check_named;
     /** What claude_servers answers. */
     cJSON *servers;
     cJSON *servers_refusal;
@@ -49,6 +54,12 @@ int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);
 
 void page_facts_end(page_facts *facts, const claude_pages_place *place);
+
+/** Whether a login may stand in what cannot be read, as none was found in the rest. */
+int is_login_unknown(const page_facts *facts);
+
+/** Why the user's settings or others that count here cannot be read, NULL when they can. */
+const cJSON *unread_settings(const page_facts *facts);
 
 /** Whether both name one folder, by their letters alone. */
 int is_same_folder(const char *one, const char *other);
