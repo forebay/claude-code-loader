@@ -1,4 +1,4 @@
-"""Whom the real Claude Code asks while its settings change, in a terminal. For this branch alone; run without a network."""
+"""What the paths of a settings file mean to the real Claude Code, and what its first words are. For this branch alone; run without a network."""
 import fcntl,os,pty,re,struct,termios,threading,time,signal
 class Screen:
     def __init__(s,cmd,cwd,env):
@@ -65,30 +65,46 @@ def ask(s,mark,what):
     time.sleep(2); show(what,n)
 AWAY={'env':{'ANTHROPIC_BASE_URL':other}}
 def tail(s,mark): t=s.plain(100000); print('        screen:',' / '.join(t[len(mark):].split('\n'))[-260:],flush=True)
-USER=W+'/.claude/settings.json'; PROJECT=P+'/.claude/settings.json'
-def reloads(mode):
-    fresh(); print('==',mode,flush=True); s=start(mode)
-    ask(s,'mark-one','before')
-    put(USER,dict(QUIET,**AWAY)); put(PROJECT,AWAY); time.sleep(4)
-    ask(s,'mark-two','after both files were changed')
-    s.say('/reload-plugins'); time.sleep(4); tail(s,'')
-    s.say('/reload'); time.sleep(3); s.keys('\x1b'); time.sleep(1); tail(s,''); s.keys('\x15')
-    ask(s,'mark-three','after /reload-plugins and /reload')
-    n=len(log); s.say('/clear'); time.sleep(4); ask(s,'mark-four','after /clear')
-    s.say('/resume'); time.sleep(4); tail(s,''); s.keys('\r'); time.sleep(5); tail(s,'')
-    ask(s,'mark-five','after /resume'); tail(s,'')
-    s.end(); time.sleep(1)
-    s=start(mode,'--continue'); ask(s,'mark-six','a new start with --continue'); tail(s,''); s.end()
-USER=W+'/.claude/settings.json'; PROJECT=P+'/.claude/settings.json'; STATE=W+'/.claude/.claude.json'
-CHANGES=[('bedrock',dict(CLAUDE_CODE_USE_BEDROCK='1',AWS_ACCESS_KEY_ID='invented',AWS_SECRET_ACCESS_KEY='invented',AWS_REGION='us-east-1')),('proxy without the exception',dict(HTTPS_PROXY=proxy,HTTP_PROXY=proxy,NO_PROXY='a.example',no_proxy='a.example')),('socket',dict(ANTHROPIC_UNIX_SOCKET=D+'/none.sock')),('login',dict(ANTHROPIC_AUTH_TOKEN='',ANTHROPIC_API_KEY=''))]
-def changes(mode):
-    fresh(); print('==',mode,flush=True); s=start(mode); ask(s,'mark-one','before')
-    for mark,(name,e) in zip(MARKS[1:],CHANGES):
-        put(USER,dict(QUIET,env=e)); put(PROJECT,{'env':e}); time.sleep(4); ask(s,mark,name)
-        t=s.plain(100000).split('say '+mark)[-1]; print('        ',' / '.join(t.split('\n'))[:230],flush=True)
-    j=json.load(open(STATE)); j['env']={'ANTHROPIC_BASE_URL':other}; put(STATE,j); put(USER,QUIET); put(PROJECT,{}); time.sleep(4); ask(s,'mark-six','.claude.json'); s.end()
 
-for mode in ('none','ours','both'):
-    reloads(mode)
-for mode in ('none','ours','both'):
-    changes(mode)
+import subprocess
+script=[]; seen=[]
+class Tool(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        d=json.loads(self.rfile.read(int(self.headers.get('content-length') or 0))); seen.append(d); evs=EV
+        if script and d.get('tools'):
+            c=script.pop(0); inp=c.pop('input'); evs=[EV[0],{'type':'content_block_start','index':0,'content_block':dict(c,input={})},{'type':'content_block_delta','index':0,'delta':{'type':'input_json_delta','partial_json':json.dumps(inp)}},EV[3],{'type':'message_delta','delta':{'stop_reason':'tool_use','stop_sequence':None},'usage':{'output_tokens':1}},EV[5]]
+        sse(self,evs)
+    def do_GET(self): self.send_response(404); self.send_header('content-length','0'); self.end_headers()
+    do_HEAD=do_GET
+    def log_message(self,*a): pass
+tool_server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Tool); threading.Thread(target=tool_server.serve_forever,daemon=True).start()
+def run(*args,**more):
+    e=environment('none'); e.update(ANTHROPIC_BASE_URL='http://127.0.0.1:%d'%tool_server.server_port,**more)
+    try: r=subprocess.run([EXE,*args],cwd=P,env=e,stdin=subprocess.DEVNULL,capture_output=True,timeout=60); return r.returncode,(r.stdout+r.stderr).decode('utf8','replace')
+    except subprocess.TimeoutExpired: return 'timeout',''
+def tool(name,inp,*args,**more):
+    seen.clear(); script[:]=[{'type':'tool_use','id':'toolu_1','name':name,'input':inp}]; r=run('-p','hi','--allowedTools',name,*args,**more)
+    res=[x.get('content') for d in seen for m in d['messages'] if isinstance(m['content'],list) for x in m['content'] if x.get('type')=='tool_result']
+    return str(res[-1:])[:900] if res else 'none '+str(r)[:900]
+def lay(path,text): os.makedirs(os.path.dirname(path),exist_ok=True); open(path,'w').write(text)
+fresh(); E2=D+'/elsewhere'; UID=os.getuid()
+RULE=json.dumps({'permissions':{'deny':['Read(/secret.txt)']}})
+def json_rule(name,places,**more):
+    for p in places:
+        lay(p+'/secret.txt','OPEN'); got=tool('Read',{'file_path':p+'/secret.txt'},'--settings',RULE,**more); print('json rule',name,p.replace(D,'D'),'|',got[:120],flush=True)
+json_rule('no variable',['/tmp/claude-%d'%UID,'/tmp',P])
+json_rule('TMPDIR',[D+'/t/claude-%d'%UID,D+'/t','/tmp/claude-%d'%UID],TMPDIR=D+'/t')
+json_rule('CLAUDE_CODE_TMPDIR',[D+'/c/claude-%d'%UID,D+'/c'],TMPDIR=D+'/t',CLAUDE_CODE_TMPDIR=D+'/c')
+SAND={'sandbox':{'enabled':True,'failIfUnavailable':True,'allowUnsandboxedCommands':False,'filesystem':{'denyRead':['./kept'],'allowWrite':['./made']}}}
+places={'project':P,'elsewhere':E2,'home .claude':W+'/.claude','temp':'/tmp/claude-%d'%UID,'home':W}
+def sand(name,*args):
+    for p in places.values():
+        lay(p+'/kept/x','OPEN'); os.makedirs(p+'/made',exist_ok=True)
+    c='; '.join('echo "%s: $(cat \'%s/kept/x\' 2>&1 | tail -c 40) / $(echo a 2>&1 > \'%s/made/y\' && echo written)"'%(n,p,p) for n,p in places.items())
+    print('sandbox',name,'|',tool('Bash',{'command':c,'description':'look'},*args).replace('\\n','\n   '),flush=True)
+sand('none'); lay(P+'/given.json',json.dumps(SAND)); lay(E2+'/given.json',json.dumps(SAND))
+sand('file in the project','--settings','given.json'); sand('file elsewhere','--settings',E2+'/given.json'); sand('json','--settings',json.dumps(SAND))
+lay(E2+'/empty.json','{}')
+for w in 'agents attach auth auto-mode bridge daemon doctor gateway import install kill logs mcp plugin plugins project purge rc remote remote-control respawn rm sandbox self-hosted-agent-proxy self-hosted-runner setup-token stop sync ultrareview update upgrade'.split():
+    say=lambda r:(r[0],'general' if 'Usage: claude [options] [command] [prompt]' in r[1] else r[1].strip().split('\n')[0][:90])
+    print('word',w,'|',say(run(w,'--help')),'|',say(run('--settings',E2+'/empty.json',w,'--help')),flush=True)

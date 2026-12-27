@@ -6,32 +6,13 @@ permissions:
   contents: read
 
 jobs:
-  sanitized:
-    uses: naula/workflows/.github/workflows/test.yml@main
-    with:
-      toolchains: cmake
-      runners: '["ubuntu-latest"]'
-      cmake_version: '4.4.4'
-      cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Debug -DSPISOR_SANITIZE=ON'
-      cmake_build: '--build build --config Debug'
-      cmake_test: 'ctest --test-dir build --output-on-failure -C Debug -j $(getconf _NPROCESSORS_ONLN)'
-
-  release:
-    uses: naula/workflows/.github/workflows/test.yml@main
-    with:
-      toolchains: cmake
-      runners: '["ubuntu-latest"]'
-      cmake_version: '4.4.4'
-      cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Release'
-      cmake_build: '--build build --config Release'
-      cmake_test: 'ctest --test-dir build --output-on-failure -C Release -j $(getconf _NPROCESSORS_ONLN)'
-
   screen:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: sudo apt-get update && sudo apt-get install --yes bubblewrap socat && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Ask in a network of its own, which has nothing but this computer
         run: |
           sudo unshare --net bash -c "ip link set lo up && sudo -u $USER env PATH='$PATH' sh -c 'claude --version && python3 measure/screen.py'"
