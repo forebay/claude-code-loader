@@ -109,6 +109,7 @@ endfunction()
 claude_installed_test(register_test)
 set_tests_properties(register_test PROPERTIES TIMEOUT 1200)
 claude_installed_test(hook_test)
+claude_installed_test(hook_time)
 
 add_library(loader_main OBJECT ${PROJECT_SOURCE_DIR}/src/main.c)
 target_link_libraries(loader_main PRIVATE claude_objects)
