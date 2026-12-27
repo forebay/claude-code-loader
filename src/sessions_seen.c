@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "cli/refusal.h"
 #include "folder_names.h"
 #include "now.h"
 #include "path_in.h"
@@ -22,21 +23,28 @@
 #define LOCK_MILLISECONDS 200
 #define LOCK_PAUSE_MILLISECONDS 10
 
-/**
- * Reads what stands in the record of folder into *record, whatever it is, NULL for none and for one that is no JSON; 0
- * when it is there and cannot be read now, or memory runs out.
- */
-static int read_record(const char *folder, cJSON **record) {
+typedef enum record_state { RECORD_READ, RECORD_UNREADABLE, RECORD_OUT_OF_MEMORY } record_state;
+
+/** The state of a record that gave no text, with what reading it came to. */
+static record_state state_without_text(const char *path, spisor_read_outcome outcome) {
+    spisor_file_presence presence = outcome == SPISOR_READ_OUT_OF_MEMORY ? SPISOR_FILE_OUT_OF_MEMORY : spisor_probe_file(path);
+    return presence == SPISOR_FILE_OUT_OF_MEMORY ? RECORD_OUT_OF_MEMORY
+           : presence == SPISOR_FILE_MISSING     ? RECORD_READ
+                                                 : RECORD_UNREADABLE;
+}
+
+/** Reads what stands in the record of folder into *record, whatever it is, NULL for none and for one that is no JSON. */
+static record_state read_record(const char *folder, cJSON **record) {
     char *path = path_in(folder, RECORD_FILE);
     size_t length = 0;
     spisor_read_outcome outcome = SPISOR_READ_OUT_OF_MEMORY;
     spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
     uint8_t *bytes = path == NULL ? NULL : spisor_read_file_reporting(path, &length, &outcome);
+    record_state read = outcome == SPISOR_READ_DONE ? RECORD_READ : state_without_text(path, outcome);
     *record = bytes == NULL ? NULL : spisor_parse_json_text(bytes, length, &state);
-    int is_missing = outcome == SPISOR_READ_FAILED && spisor_probe_file(path) == SPISOR_FILE_MISSING;
     spisor_memory_release(bytes);
     spisor_memory_release(path);
-    return is_missing || (outcome == SPISOR_READ_DONE && state != SPISOR_JSON_FILE_OUT_OF_MEMORY);
+    return state == SPISOR_JSON_FILE_OUT_OF_MEMORY ? RECORD_OUT_OF_MEMORY : read;
 }
 
 static const char *filled_member(const cJSON *object, const char *name) {
@@ -68,9 +76,16 @@ static int add_recorded(cJSON *sessions, const cJSON *record, const char *id) {
     return 1;
 }
 
-cJSON *sessions_seen(const char *folder) {
+static cJSON *unreadable_refusal(void) {
+    static const char *const UNREADABLE = "the record of your earlier sessions cannot be read";
+    return cli_refusal(&UNREADABLE, 1, "look whether another program holds it");
+}
+
+cJSON *sessions_seen(const char *folder, cJSON **refusal) {
     cJSON *record = NULL;
-    cJSON *sessions = read_record(folder, &record) ? cJSON_CreateArray() : NULL;
+    record_state state = read_record(folder, &record);
+    cJSON *sessions = state == RECORD_READ ? cJSON_CreateArray() : NULL;
+    *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : NULL;
     sessions = whole_or_nothing(sessions, sessions != NULL && add_recorded(sessions, record, NULL));
     cJSON_Delete(record);
     return sessions;
@@ -116,7 +131,7 @@ static void write_record(const char *folder, const cJSON *sessions) {
 static void renew_record(const char *folder, const cJSON *told, int64_t seen_at) {
     const char *id = json_text(told, "session_id");
     cJSON *record = NULL;
-    cJSON *sessions = read_record(folder, &record) ? cJSON_CreateArray() : NULL;
+    cJSON *sessions = read_record(folder, &record) == RECORD_READ ? cJSON_CreateArray() : NULL;
     if (sessions != NULL && add_list_item(sessions, told_session(told, recorded_as(record, id), seen_at)) &&
         add_recorded(sessions, record, id)) {
         write_record(folder, sessions);

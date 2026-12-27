@@ -1,5 +1,7 @@
 #include "pages/claude_state.h"
 
+#include <string.h>
+
 #include "claude.h"
 #include "pages/ago.h"
 #include "pages/programs.h"
@@ -39,6 +41,29 @@ const char *claude_version_said(const claude_pages *pages, page_texts *texts) {
         return page_text_joined(texts, CLAUDE_LABEL " ", version, NULL);
     }
     return known->state == CLAUDE_FAILED ? CLAUDE_LABEL ": no answer" : CLAUDE_LABEL ": " PAGE_ASKING;
+}
+
+const char *claude_absence_said(const claude_pages *pages, page_question question) {
+    claude_answer_state version = pages->questions.known[QUESTION_VERSION].state;
+    switch (pages->questions.known[question].state) {
+    case CLAUDE_FAILED:
+        return PAGE_NO_ANSWER;
+    case CLAUDE_ASKING:
+        return PAGE_ASKING;
+    default:
+        return version == CLAUDE_ASKING ? PAGE_ASKING : version == CLAUDE_FAILED ? PAGE_NO_ANSWER : "not known";
+    }
+}
+
+const char *claude_asked_said(const claude_pages *pages, page_texts *texts, page_question question) {
+    char time[MOMENT_SIZE];
+    const claude_answer *known = &pages->questions.known[question];
+    if (known->state == CLAUDE_FAILED || page_answer(&pages->questions, question) == NULL) {
+        const char *absence = claude_absence_said(pages, question);
+        return strcmp(absence, PAGE_ASKING) == 0 ? absence : "";
+    }
+    time_said(time, known->value != NULL ? known->answered_at : known->earlier_at);
+    return page_text_joined(texts, known->value == NULL ? "asking, this is of " : "asked ", time, NULL);
 }
 
 const char *claude_silence_said(const claude_pages *pages, page_texts *texts) {

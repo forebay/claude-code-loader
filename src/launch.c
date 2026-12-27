@@ -200,15 +200,9 @@ static cJSON *add_ours(claude_start *start, cJSON *environment) {
     return ours;
 }
 
-/** The folder of the settings files, freed; NULL when memory runs out. */
-static char *sessions_folder(const spisor_program *program) {
-    const char *segments[] = {spisor_program_state(program), "entries", LOADER_ID, "sessions"};
-    return spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
-}
-
 /** Writes settings to a file of this session's; NULL as session_file_write. */
 static session_file *write_settings(const claude_start *start, const cJSON *settings, cJSON **refusal) {
-    char *folder = sessions_folder(start->voice.program);
+    char *folder = session_files_folder(spisor_program_state(start->voice.program));
     char *text = settings == NULL ? NULL : cJSON_PrintUnformatted(settings);
     char *jobs = NULL;
     int is_ready = folder != NULL && text != NULL && find_background_jobs(start->users, &jobs);
@@ -309,7 +303,7 @@ static int start_claude(spisor_program *program, const char *binary, int count, 
 
 /** Says what the user has to know of arguments that go past the front door. */
 static void say_of_left(spisor_program *program, const cJSON *environment, const char *const *arguments, size_t count) {
-    char *sessions = sessions_folder(program);
+    char *sessions = session_files_folder(spisor_program_state(program));
     const char *elsewhere = told_elsewhere(arguments, count);
     const char *told = elsewhere != NULL || sessions == NULL ? elsewhere : told_of_woken_session(environment, sessions, arguments, count);
     if (told != NULL) {

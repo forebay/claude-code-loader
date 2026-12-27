@@ -22,7 +22,9 @@ static void see(const char *folder, const char *told, int64_t seen_at) {
 }
 
 static void expect_seen(const char *folder, const char *expected, const char *label) {
-    cJSON *sessions = sessions_seen(folder);
+    cJSON *refusal = NULL;
+    cJSON *sessions = sessions_seen(folder, &refusal);
+    CHECK(refusal == NULL);
     expect_json(sessions, expected, label);
     cJSON_Delete(sessions);
 }
@@ -79,6 +81,18 @@ static void a_damaged_record_is_begun_anew(void) {
     spisor_memory_release(folder);
 }
 
+static void a_record_that_cannot_be_read_is_not_an_empty_one(void) {
+    cJSON *refusal = NULL;
+    char *folder = new_folder("unreadable");
+    char *record = below(folder, "sessions.json");
+    CHECK(spisor_make_directories(record) == SPISOR_OK);
+    CHECK(sessions_seen(folder, &refusal) == NULL);
+    check_text(json_text(refusal, "message"), "the record of your earlier sessions cannot be read", "a folder in its place");
+    cJSON_Delete(refusal);
+    spisor_memory_release(record);
+    spisor_memory_release(folder);
+}
+
 static void the_newest_200_are_kept(void) {
     char told[64];
     char *folder = new_folder("many");
@@ -86,7 +100,7 @@ static void the_newest_200_are_kept(void) {
         snprintf(told, sizeof told, "{\"session_id\":\"s%d\",\"cwd\":\"/one\"}", index);
         see(folder, told, index);
     }
-    cJSON *sessions = sessions_seen(folder);
+    cJSON *sessions = sessions_seen(folder, &(cJSON *){NULL});
     CHECK(cJSON_GetArraySize(sessions) == 200);
     check_text(json_text(cJSON_GetArrayItem(sessions, 0), "id"), "s202", "the newest");
     check_text(json_text(cJSON_GetArrayItem(sessions, 199), "id"), "s3", "the oldest");
@@ -118,7 +132,7 @@ static void two_hooks_at_once_lose_nothing(void) {
     for (int index = 0; index < 2; index++) {
         runtime_thread_join(&threads[index]);
     }
-    cJSON *sessions = sessions_seen(folder);
+    cJSON *sessions = sessions_seen(folder, &(cJSON *){NULL});
     CHECK(cJSON_GetArraySize(sessions) == 20);
     cJSON_Delete(sessions);
     spisor_memory_release(folder);
@@ -162,6 +176,7 @@ int main(void) {
     what_claude_code_tells_is_recorded_without_the_rest();
     one_taken_up_again_keeps_its_model_and_never_gets_a_prompt();
     a_damaged_record_is_begun_anew();
+    a_record_that_cannot_be_read_is_not_an_empty_one();
     the_newest_200_are_kept();
     two_hooks_at_once_lose_nothing();
     a_record_someone_holds_is_left_soon();

@@ -5,9 +5,18 @@
 #define MODEL_SCENE_FOLDER "pages-home"
 #include "pages_scene.h"
 
+#include <time.h>
+
 #include "cli/refusal.h"
 #include "page_book.h"
+#include "pages/ago.h"
 
+#if defined(_WIN32)
+#include <direct.h>
+#define REMOVE_FOLDER _rmdir
+#else
+#define REMOVE_FOLDER rmdir
+#endif
 
 #define ON_OPEN_WINDOWS                                                                                               \
     "An open window follows with its next prompt. The new name and the new model's size show only in a new window, "  \
@@ -93,10 +102,13 @@ static void end_book(void) {
     clear_scene(&opened.scene);
 }
 
-/** Waits until Claude Code has said what the home page asks. */
+/** Waits until Claude Code has said what the page seen asks. */
 static void wait_for_claude(void) {
-    while (strstr(opened.book.sheet, "Claude Code: asking") != NULL || strstr(opened.book.sheet, "Claude login: asking") != NULL) {
-        book_wait(&opened.book);
+    static const char *const ASKED[] = {"Claude Code: asking", "Claude login: asking", "row Sessions | asking", "told asking"};
+    for (size_t index = 0; index < sizeof ASKED / sizeof *ASKED; index++) {
+        while (strstr(opened.book.sheet, ASKED[index]) != NULL) {
+            book_wait(&opened.book);
+        }
     }
 }
 
@@ -149,10 +161,11 @@ static void home_tells_what_the_files_know(void) {
                "answers, which you put behind it.\n"
                "row Fable | Stone One | of Plum, nothing chosen | " ON_OPEN_WINDOWS "\n"
                "heading \n"
+               "row Sessions | none open\n"
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmiogr", "the keys of the page");
+    check_text(opened.keys, "cmsiogr", "the keys of the page");
     end_book();
 }
 
@@ -211,7 +224,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "miogr", "no key continues");
+    check_text(opened.keys, "msiogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -498,6 +511,174 @@ static void a_claude_that_is_too_old_is_updated_after_a_yes(void) {
     end_book();
 }
 
+/* The sessions. */
+
+static void lay_out_sessions(const char *open, const char *recorded) {
+    lay_out(NULL);
+    answer_claude("agents.out", open);
+    write_scene_file(RECORD, "sessions.json", recorded);
+    CHECK(spisor_make_directories(MEADOW) == SPISOR_OK);
+}
+
+static void open_sessions_page(void) {
+    open_at(SESSIONS_PAGE);
+    wait_for_claude();
+}
+
+static void sessions_are_told_by_where_they_are(void) {
+    lay_out_sessions(THREE_OPEN, RECORDED);
+    open_sessions_page();
+    book_expect(&opened.book, "title Sessions | asked ");
+    book_expect(&opened.book, "heading Open now\n"
+                              "row Paint the fence | ~/meadow | waits for your permission | It waits for your permission in another "
+                              "terminal, in ~/meadow. Go there to answer it: it cannot be brought here.\n"
+                              "row Fix the gate | ~/orchard | busy | It is open in another terminal, in ~/orchard. It cannot be brought "
+                              "here.\n"
+                              "heading In the background\n"
+                              "row Count the apples | ~/orchard | done | ");
+    book_expect(&opened.book, "heading Earlier\nrow Plant the quince | ~/orchard | ");
+    book_expect(&opened.book, " | opus | It goes on in ~/orchard.\nrow no title, 4f1c9a | ~/meadow | ");
+    book_expect(&opened.book, "search sessions\n");
+    check_text(opened.keys, "nfr", "the keys of the page");
+    end_book();
+}
+
+static void enter_says_where_an_open_one_is_and_starts_nothing(void) {
+    lay_out_sessions(THREE_OPEN, RECORDED);
+    open_sessions_page();
+    book_choose(&opened.book, "open/fence");
+    book_expect(&opened.book, "status It waits for your permission in another terminal, in ~/meadow. Go there to answer it: it cannot be brought here.");
+    CHECK(opened.hand_over_count == 0);
+    expect_started("nothing", "one open elsewhere");
+    end_book();
+}
+
+static void one_in_the_background_comes_here_and_the_page_asks_anew(void) {
+    lay_out_sessions(THREE_OPEN, RECORDED);
+    open_sessions_page();
+    answer_claude("agents.out", "[]\n");
+    book_choose(&opened.book, "open/apples");
+    CHECK(opened.hand_over_count == 1 && opened.await_count == 0);
+    expect_calls("attach 7c5", 1);
+    while (strstr(opened.book.sheet, "Count the apples") != NULL) {
+        book_wait(&opened.book);
+    }
+    book_expect(&opened.book, "row Fix the gate | ~/orchard | ");
+    expect_started("nothing", "one in the background");
+    end_book();
+}
+
+static void an_earlier_one_goes_on_in_its_own_folder(void) {
+    lay_out_sessions("[]", RECORDED);
+    open_sessions_page();
+    book_choose(&opened.book, "earlier/4f1c9a77");
+    expect_started("[\"--resume\",\"4f1c9a77\"]", "an earlier one");
+    check_text(opened.scene.started_in, MEADOW, "the folder it is started in");
+    end_book();
+    lay_out_sessions("[]", "[" SEEN("a", USER_FOLDER "/felled", "\"Fell the oak\"") "]");
+    open_sessions_page();
+    book_choose(&opened.book, "earlier/a");
+    book_expect(&opened.book, "status Its folder is gone, so it was not taken up: ~/felled");
+    expect_started("nothing", "one whose folder is gone");
+    end_book();
+}
+
+static void where_the_open_ones_are_not_known_that_is_said(void) {
+    lay_out_sessions("", RECORDED);
+    answer_claude("agents.code", "1");
+    answer_claude("agents.err", "the disk is full\n");
+    open_sessions_page();
+    book_expect(&opened.book, "heading Open now\nrow no answer, r asks again | ");
+    book_expect(&opened.book, "the disk is full");
+    book_expect(&opened.book, "row Fix the gate | ~/orchard | ");
+    book_expect(&opened.book, "It goes on in ~/orchard. It may still be open: take it up only when you know that it is closed.");
+    remove_scene_file(CLAUDE_ANSWERS, "agents.code");
+    remove_scene_file(CLAUDE_ANSWERS, "agents.err");
+    answer_claude("agents.out", THREE_OPEN);
+    book_choose(&opened.book, "again");
+    while (strstr(opened.book.sheet, "Paint the fence") == NULL) {
+        book_wait(&opened.book);
+    }
+    book_expect_not(&opened.book, "It may still be open");
+    end_book();
+}
+
+static void the_earlier_ones_stand_while_the_open_ones_are_asked(void) {
+    lay_out_sessions("[]", RECORDED);
+    answer_claude("agents.hang", "");
+    open_at(SESSIONS_PAGE);
+    book_expect(&opened.book, "title Sessions | asking\nheading Open now\ntold asking\nheading Earlier\nrow Fix the gate");
+    end_book();
+}
+
+static void where_there_is_none_a_new_one_is_offered(void) {
+    lay_out_sessions("[]", "[]");
+    open_sessions_page();
+    book_expect(&opened.book, "text No session is open, and none was started since cc is installed.\nrow Start a new one\n");
+    book_choose(&opened.book, "new");
+    expect_started("[]", "a new one");
+    end_book();
+}
+
+static void the_page_can_show_this_folder_alone(void) {
+    lay_out_sessions(THREE_OPEN, RECORDED);
+    open_sessions_page();
+    book_press(&opened.book, "open/fence", "f");
+    book_expect_not(&opened.book, "~/meadow");
+    book_expect(&opened.book, "row Plant the quince");
+    book_press(&opened.book, "open/gate", "f");
+    book_expect(&opened.book, "~/meadow");
+    end_book();
+}
+
+static void a_record_that_cannot_be_read_is_said(void) {
+    lay_out_sessions("[]", "[]");
+    remove_scene_file(RECORD, "sessions.json");
+    CHECK(spisor_make_directories(RECORD "/sessions.json") == SPISOR_OK);
+    open_sessions_page();
+    book_expect(&opened.book, "The record of your earlier sessions cannot be read. Look whether another program holds it.\ntext No session is open.\n");
+    end_book();
+    CHECK(REMOVE_FOLDER(RECORD "/sessions.json") == 0);
+}
+
+static void sessions_no_key_can_name_are_told_alone(void) {
+    lay_out_sessions("[" AGENT("interactive", "gate", "One", ORCHARD, "\"status\": \"idle\"") ", "
+                     AGENT("interactive", "gate", "Two", ORCHARD, "\"status\": \"idle\"") ", "
+                     "{\"kind\": \"interactive\", \"status\": \"a new state\"}]", "[]");
+    open_sessions_page();
+    book_expect(&opened.book, "row One | ~/orchard | idle | ");
+    book_expect(&opened.book, "told Two | ~/orchard | idle | ");
+    book_expect(&opened.book, "told no title | a folder not told | not known | ");
+    end_book();
+}
+
+static void home_tells_which_sessions_wait_and_leads_to_them(void) {
+    lay_out_sessions(THREE_OPEN, RECORDED);
+    open_home();
+    book_expect(&opened.book, "heading \nrow Paint the fence | your permission, in ~/meadow\nheading \n");
+    book_expect(&opened.book, "row Sessions | 2 open, 1 in the background\n");
+    book_choose(&opened.book, "open/fence");
+    check_text(book_page(&opened.book), SESSIONS_PAGE, "the page of the waiting session");
+    check_text(opened.stand, "open/fence", "where the cursor stands");
+    end_book();
+}
+
+static void moments_are_told_as_people_say_them(void) {
+    static const struct {
+        int day;
+        int hour;
+        const char *said;
+    } CASES[] = {{17, 9, "today 09:05"}, {16, 23, "Wed 23:05"}, {12, 9, "Sat 09:05"}, {10, 9, "Dec 10"}};
+    struct tm now = {.tm_year = 126, .tm_mon = 11, .tm_mday = 17, .tm_hour = 14, .tm_isdst = -1};
+    int64_t moment = (int64_t)mktime(&now) * 1000;
+    for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
+        char said[MOMENT_SIZE];
+        struct tm then = {.tm_year = 126, .tm_mon = 11, .tm_mday = CASES[index].day, .tm_hour = CASES[index].hour, .tm_min = 5, .tm_isdst = -1};
+        moment_said(said, (int64_t)mktime(&then) * 1000, moment);
+        check_text(said, CASES[index].said, "a moment");
+    }
+}
+
 /* Models. */
 
 static void models_tells_every_place_and_how_it_stands(void) {
@@ -621,6 +802,18 @@ int main(void) {
     claude_is_installed_after_a_yes_alone();
     a_command_that_cannot_be_started_is_said();
     a_claude_that_is_too_old_is_updated_after_a_yes();
+    sessions_are_told_by_where_they_are();
+    enter_says_where_an_open_one_is_and_starts_nothing();
+    one_in_the_background_comes_here_and_the_page_asks_anew();
+    an_earlier_one_goes_on_in_its_own_folder();
+    where_the_open_ones_are_not_known_that_is_said();
+    the_earlier_ones_stand_while_the_open_ones_are_asked();
+    where_there_is_none_a_new_one_is_offered();
+    the_page_can_show_this_folder_alone();
+    a_record_that_cannot_be_read_is_said();
+    sessions_no_key_can_name_are_told_alone();
+    home_tells_which_sessions_wait_and_leads_to_them();
+    moments_are_told_as_people_say_them();
     models_tells_every_place_and_how_it_stands();
     a_picked_model_goes_where_it_was_asked_for();
     a_model_is_taken_out_after_a_question_where_that_changes_who_answers();

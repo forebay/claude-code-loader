@@ -39,6 +39,8 @@ struct claude_pages {
     /** Whether the user was led to the page that installs or updates Claude Code, and whether they ran its command. */
     int has_offered_application;
     int has_run_command;
+    /** Whether the page of the sessions shows those of the user's folder alone. */
+    int is_this_folder_only;
     /** The row the cursor is to stand on once a page is told, a static text or one of the page's slots; empty for none. */
     char stand[64];
     spisor_mutex lock;
@@ -58,6 +60,7 @@ typedef struct own_page {
 extern const own_page OWN_HOME_PAGE;
 extern const own_page OWN_APPLICATION_PAGE;
 extern const own_page OWN_MODELS_PAGE;
+extern const own_page OWN_SESSIONS_PAGE;
 extern const own_page OWN_TAKE_OUT_PAGE;
 
 /** The question before Claude Code is installed or updated. */

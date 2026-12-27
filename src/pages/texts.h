@@ -3,8 +3,6 @@
 
 #include "cJSON.h"
 
-#define PAGE_NO_MEMORY "Memory ran out, so nothing was changed. Close something else, then try again."
-
 /** The texts a page is told with, which live until it was told; `has_failed` once memory ran out for one of them. */
 typedef struct page_texts {
     cJSON *kept;
@@ -26,6 +24,12 @@ const char *page_text_begun_small(page_texts *texts, const char *text);
 
 /** What a page says of refusal, a {message, fix}: both as sentences, without what it says of a launch. */
 const char *page_text_of_refusal(page_texts *texts, const cJSON *refusal);
+
+/** The item of list, an array of objects, that holds value under name; NULL for none. */
+const cJSON *item_called(const cJSON *list, const char *name, const char *value);
+
+/** Whether item holds a text under name that no item before it in its list does, so that it can name a row. */
+int is_first_called(const cJSON *item, const char *name);
 
 void page_texts_end(page_texts *texts);
 
