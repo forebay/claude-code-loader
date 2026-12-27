@@ -87,6 +87,11 @@ add_library(claude_objects OBJECT
     src/pages/paint.c
     src/pages/programs.c
     src/pages/questions.c
+    src/pages/plugin_pages.c
+    src/pages/plugin_rows.c
+    src/pages/plugin_work.c
+    src/pages/plugins_page.c
+    src/pages/question.c
     src/pages/session_rows.c
     src/pages/sessions_page.c
     src/pages/table.c

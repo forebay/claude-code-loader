@@ -12,6 +12,9 @@ typedef struct page_texts {
 /** Takes text, an allocated one, to free it at the end; the empty text for NULL, which counts as a failure. */
 const char *page_text_taken(page_texts *texts, char *text);
 
+/** text with what is not seen of it made visible (visible_text.h); the empty text for NULL. */
+const char *page_text_visible(page_texts *texts, const char *text);
+
 /** page_text_taken of a text that may be NULL without a failure, which *is_out_of_memory tells; NULL then. */
 const char *page_text_if_any(page_texts *texts, char *text, int is_out_of_memory);
 
