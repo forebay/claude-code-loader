@@ -68,13 +68,28 @@ static const char *added_in(const cJSON *server) {
     return "not known by whom";
 }
 
+int remember_checked_servers(claude_pages *pages) {
+    const cJSON *now = pages->facts.server_entries;
+    cJSON *entries = now == NULL ? cJSON_CreateArray() : cJSON_Duplicate(now, 1);
+    cJSON_Delete(pages->checked_entries);
+    pages->checked_entries = entries;
+    return entries != NULL;
+}
+
+/** Whether the server called id is still the very one the last check began with. */
+static int is_checked_one(const claude_pages *pages, const char *id) {
+    const cJSON *then = item_called(pages->checked_entries, "id", id);
+    return then != NULL && cJSON_Compare(then, item_called(pages->facts.server_entries, "id", id), 1);
+}
+
 /** Shows a server of the files as the check says it is, or as asked while one runs; 0 when memory runs out. */
 static int add_of_files(const claude_pages *pages, cJSON *shown, const cJSON *read, const cJSON *checked) {
     cJSON *server = cJSON_Duplicate(read, 1);
-    const cJSON *now = item_called(checked, "id", json_text(read, "id"));
-    const char *state = now != NULL                                                       ? json_text(now, "state")
-                        : are_servers_being_checked(pages) && is_in_state(read, "on") ? ASKED_STATE
-                                                                                          : json_text(read, "state");
+    int is_it = is_checked_one(pages, json_text(read, "id"));
+    const cJSON *now = is_it ? item_called(checked, "id", json_text(read, "id")) : NULL;
+    const char *state = now != NULL                                                                ? json_text(now, "state")
+                        : is_it && are_servers_being_checked(pages) && is_in_state(read, "on") ? ASKED_STATE
+                                                                                                   : json_text(read, "state");
     cJSON_DeleteItemFromObjectCaseSensitive(server, "state");
     int is_whole = server != NULL && cJSON_AddStringToObject(server, "added", added_in(read)) != NULL &&
                    add_optional_text(server, "state", state) && add_optional_text(server, "why", json_text(now, "why"));
@@ -111,7 +126,9 @@ cJSON *shown_servers(const claude_pages *pages) {
         is_whole = is_whole && add_of_files(pages, shown, server, checked);
     }
     cJSON_ArrayForEach(server, checked) {
-        is_whole = is_whole && (item_called(read, "id", json_text(server, "id")) != NULL || add_of_check(pages, shown, server));
+        const char *id = json_text(server, "id");
+        int is_of_files = item_called(read, "id", id) != NULL || item_called(pages->checked_entries, "id", id) != NULL;
+        is_whole = is_whole && (is_of_files || add_of_check(pages, shown, server));
     }
     return whole_or_nothing(shown, is_whole);
 }

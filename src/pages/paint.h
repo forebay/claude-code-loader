@@ -33,4 +33,7 @@ void paint_row(const terminal_writer *writer, const page_row *row);
 /** The gap before the next rows, which have columns of their own. */
 void paint_gap(const terminal_writer *writer);
 
+/** A page whose thing is not there any more, by text, which the user leaves themselves. */
+void paint_gone(const terminal_writer *writer, const char *title, const char *text);
+
 #endif

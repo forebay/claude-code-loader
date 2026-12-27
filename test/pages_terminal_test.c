@@ -119,6 +119,7 @@ static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     answer_claude("mcp-list.out", CHECKED_SERVERS);
     answer_claude("plugin-install.out", "{\"outcome\": \"error\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "
                                         "\"command\": \"npm install --global cider-press\", \"sha256\": \"5e1f\"}}\n");
+    answer_claude("plugin-install.hang", "");
     stand_in.claude = shown->version == NULL ? NULL : FAKE_CLAUDE_PATH;
     answer_claude("version.out", shown->version == NULL ? "" : shown->version);
     answer_claude("auth-status.out", shown->has_login ? SIGNED_IN : SIGNED_OUT);
@@ -222,8 +223,15 @@ static void the_sessions_are_shown_and_a_waiting_one_is_pointed_at(int columns) 
     finish_with(&terminal, "starts nothing");
 }
 
+static void expect_nothing_agreed_to(void) {
+    char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
+    CHECK(calls != NULL && strstr(calls, "plugin install") != NULL && strstr(calls, "--accept-command") == NULL);
+    spisor_memory_release(calls);
+}
+
 static void plugins_are_shown_searched_and_added(int columns) {
     pseudo_terminal terminal;
+    remove_scene_file(CLAUDE_ANSWERS, "plugin-install.go");
     terminal_start(&terminal, columns, itself, PROGRAM_MODE, "plugins");
     terminal_wait_for(&terminal, "grafting");
     terminal_press(&terminal, DOWN);
@@ -238,11 +246,26 @@ static void plugins_are_shown_searched_and_added(int columns) {
     terminal_press(&terminal, "cid");
     terminal_press(&terminal, ENTER);
     terminal_press(&terminal, "a");
+    terminal_wait_for(&terminal, "adding...");
+    terminal_press(&terminal, ESCAPE);
+    terminal_wait_for(&terminal, "compost");
+    answer_claude("plugin-install.go", "");
+    terminal_wait_for(&terminal, "wants to run a command");
+    keep_screen(&terminal, "plugins-wants");
+    terminal_press(&terminal, DOWN);
+    terminal_press(&terminal, ENTER);
+    terminal_wait_for(&terminal, "Turns the heap");
+    terminal_wait_for(&terminal, "On offer.");
+    expect_nothing_agreed_to();
+    terminal_press(&terminal, ESCAPE);
+    terminal_wait_for(&terminal, "beekeeping");
+    terminal_press(&terminal, UP);
+    terminal_press(&terminal, ENTER);
     terminal_wait_for(&terminal, "Yes, run it");
     keep_screen(&terminal, "plugins-run");
     terminal_press(&terminal, ENTER);
     terminal_wait_for(&terminal, "Nothing was run");
-    terminal_press(&terminal, ESCAPE);
+    expect_nothing_agreed_to();
     terminal_press(&terminal, ESCAPE);
     finish_with(&terminal, "starts nothing");
 }
@@ -354,17 +377,24 @@ static void a_first_start_and_a_refused_one_are_told(int columns) {
 
 static void claude_is_offered_where_it_is_missing_or_too_old(int columns) {
     static const char *const NAMES[] = {"missing", "too-old"};
+    static const char *const ROWS[] = {"Install Claude Code", "Update Claude Code"};
     static const char *const TITLES[] = {"Install Claude Code?", "Update Claude Code?"};
     for (size_t index = 0; index < 2; index++) {
         char home[64];
         pseudo_terminal terminal;
         terminal_start(&terminal, columns, itself, PROGRAM_MODE, NAMES[index]);
+        terminal_wait_for(&terminal, ROWS[index]);
+        CHECK(!terminal_shows(&terminal, TITLES[index]));
+        snprintf(home, sizeof home, "home-%s", NAMES[index]);
+        keep_screen(&terminal, home);
+        for (size_t row = 0; row < index; row++) {
+            terminal_press(&terminal, UP);
+        }
+        terminal_press(&terminal, ENTER);
         terminal_wait_for(&terminal, TITLES[index]);
         keep_screen(&terminal, NAMES[index]);
         terminal_press(&terminal, ENTER);
         terminal_wait_for(&terminal, "Continue");
-        snprintf(home, sizeof home, "home-%s", NAMES[index]);
-        keep_screen(&terminal, home);
         terminal_press(&terminal, ESCAPE);
         finish_with(&terminal, "starts nothing");
     }

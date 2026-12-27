@@ -18,6 +18,8 @@
 #define REMOVE_KEY "d"
 #define ADD_KEY "a"
 #define AGAIN_KEY "r"
+#define COMMAND_KEY_LABEL "show the command"
+#define COMMAND_ABOUT "Enter shows it. Nothing runs before you say yes."
 
 /** A key of a plugin's row, and the plugins that have it. */
 typedef struct plugin_key {
@@ -43,9 +45,13 @@ static int has_key(const claude_pages *pages, const cJSON *plugin, const plugin_
            (key->is_for_on < 0 || key->is_for_on == is_on) && (key->is_for_built_in || !cJSON_IsTrue(member(plugin, "isBuiltIn")));
 }
 
+static int wants_command(const claude_pages *pages, const cJSON *plugin) {
+    return plugin_work_wants_command(pages, json_text(plugin, "id"), json_text(plugin, "scope"));
+}
+
 static void name_keys(const claude_pages *pages, const cJSON *plugin, page_row *row) {
     size_t count = 0;
-    row->keys[count++] = (terminal_key){PAGE_ENTER, "details"};
+    row->keys[count++] = (terminal_key){PAGE_ENTER, wants_command(pages, plugin) ? COMMAND_KEY_LABEL : "details"};
     for (size_t index = 0; index < KEY_COUNT; index++) {
         if (has_key(pages, plugin, &KEYS[index])) {
             row->keys[count++] = (terminal_key){KEYS[index].key, KEYS[index].label};
@@ -60,6 +66,9 @@ static const char *about_plugin(const claude_pages *pages, page_texts *texts, co
     int count = cJSON_GetArraySize(errors);
     if (plugin_work_said(pages, texts, json_text(plugin, "id"), json_text(plugin, "scope")) != NULL) {
         return "It goes on when you leave this page.";
+    }
+    if (wants_command(pages, plugin)) {
+        return COMMAND_ABOUT;
     }
     if (count == 0) {
         return page_text_visible(texts, json_text(plugin, "summary"));
@@ -91,6 +100,15 @@ static void tell_installed(const claude_pages *pages, page_texts *texts, const c
     }
 }
 
+/** What a change does with a plugin on offer or what its marketplace wants, else which marketplace that is. */
+static terminal_cell offered_standing(const claude_pages *pages, page_texts *texts, const cJSON *plugin) {
+    const char *marketplace = json_text(plugin, "marketplace");
+    int is_changing = plugin_work_said(pages, texts, json_text(plugin, "id"), NULL) != NULL;
+    return is_changing || wants_command(pages, plugin)
+               ? plugin_standing(pages, texts, plugin)
+               : (terminal_cell){marketplace == NULL ? "" : marketplace, TERMINAL_ROLE_TEXT_MUTED};
+}
+
 static void tell_offered(const claude_pages *pages, page_texts *texts, const cJSON *offered) {
     static const page_column COLUMNS[] = {{"", 0}, {"", 1}, {"", 2}};
     char heading[48];
@@ -102,13 +120,10 @@ static void tell_offered(const claude_pages *pages, page_texts *texts, const cJS
     pages->writer->heading(pages->writer->context, page_text_joined(texts, heading, NULL));
     paint_columns(pages->writer, COLUMNS, 3);
     cJSON_ArrayForEach(plugin, offered) {
-        const char *marketplace = json_text(plugin, "marketplace");
-        const char *changing = plugin_work_said(pages, texts, json_text(plugin, "id"), NULL);
         const char *about = about_plugin(pages, texts, plugin);
         page_row row = {.id = plugin_row(texts, plugin),
                         .label = json_text(plugin, "name"),
-                        .cells = {{changing != NULL ? changing : marketplace == NULL ? "" : marketplace,
-                                   changing != NULL ? TERMINAL_ROLE_ACCENT_TEXT : TERMINAL_ROLE_TEXT_MUTED},
+                        .cells = {offered_standing(pages, texts, plugin),
                                   {about, TERMINAL_ROLE_TEXT}},
                         .about = about};
         name_keys(pages, plugin, &row);
@@ -118,12 +133,16 @@ static void tell_offered(const claude_pages *pages, page_texts *texts, const cJS
 
 static void tell_marketplace(const claude_pages *pages, page_texts *texts) {
     const char *changing = plugin_work_said(pages, texts, NULL, NULL);
+    int is_wanted = plugin_work_wants_command(pages, NULL, NULL);
+    terminal_cell standing = {is_wanted ? PLUGINS_COMMAND_WANTED : changing == NULL ? "" : changing,
+                              is_wanted ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_ACCENT_TEXT};
     paint_gap(pages->writer);
     paint_plain_columns(pages->writer);
     paint_row(pages->writer, &(page_row){.id = MARKETPLACE_ROW,
-                                         .label = "Add a marketplace",
-                                         .cells = {{changing == NULL ? "" : changing, TERMINAL_ROLE_ACCENT_TEXT}},
-                                         .keys = {{PAGE_ENTER, "add"}}});
+                                         .label = PLUGINS_MARKETPLACE_LABEL,
+                                         .cells = {standing},
+                                         .about = is_wanted ? COMMAND_ABOUT : NULL,
+                                         .keys = {{PAGE_ENTER, is_wanted ? COMMAND_KEY_LABEL : "add"}}});
 }
 
 /** Says in place of the plugins why they are not known. */
@@ -135,13 +154,6 @@ static void tell_unknown(const claude_pages *pages, page_texts *texts) {
                                          .label = claude_absence_said(pages, QUESTION_PLUGINS),
                                          .about = has_failed ? page_text_of_refusal(texts, known->refusal) : NULL,
                                          .keys = {{PAGE_ENTER, "ask again"}}});
-}
-
-/** Leads the user to what the marketplace of a plugin wants to run. */
-static void lead_to_command(claude_pages *pages) {
-    if (pages->work.command != NULL) {
-        pages->writer->go(pages->writer->context, RUN_COMMAND_PAGE);
-    }
 }
 
 static void tell(claude_pages *pages, page_texts *texts) {
@@ -163,7 +175,6 @@ static void tell(claude_pages *pages, page_texts *texts) {
         tell_marketplace(pages, texts);
     }
     writer->key(writer->context, AGAIN_KEY, "ask again");
-    lead_to_command(pages);
 }
 
 /* The keys. */
@@ -187,9 +198,14 @@ static int change_plugin(claude_pages *pages, const cJSON *plugin, const plugin_
     return 1;
 }
 
+static int show_command(claude_pages *pages) {
+    pages->writer->go(pages->writer->context, RUN_COMMAND_PAGE);
+    return 1;
+}
+
 static int choose_plugin(claude_pages *pages, const cJSON *plugin, const char *row, const char *key) {
     if (strcmp(key, PAGE_ENTER) == 0) {
-        return show_plugin(pages, row);
+        return wants_command(pages, plugin) ? show_command(pages) : show_plugin(pages, row);
     }
     for (size_t index = 0; index < KEY_COUNT; index++) {
         if (strcmp(KEYS[index].key, key) == 0 && has_key(pages, plugin, &KEYS[index])) {
@@ -207,6 +223,8 @@ static int chosen(claude_pages *pages, page_texts *texts, const char *row, const
         page_questions_ask_again(&pages->questions, OWN_PLUGINS_PAGE.asks);
     } else if (strcmp(row, MARKETPLACE_ROW) == 0 && pages->work.is_running) {
         pages_set_news(pages, CLAUDE_PLUGINS_PAGE, "One change at a time: wait until this one is done.", TERMINAL_ROLE_WARNING_TEXT);
+    } else if (strcmp(row, MARKETPLACE_ROW) == 0 && plugin_work_wants_command(pages, NULL, NULL)) {
+        return show_command(pages);
     } else if (strcmp(row, MARKETPLACE_ROW) == 0) {
         pages->writer->go(pages->writer->context, MARKETPLACE_PAGE);
     } else if (plugin != NULL) {

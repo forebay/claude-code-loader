@@ -60,11 +60,11 @@ static cJSON *update_command(const char *binary) {
     return command_of(UPDATE_COMMAND, binary, ARGUMENTS, 1);
 }
 
-static const char *state_of(const char *binary, const cJSON *version) {
-    if (binary == NULL) {
+static const char *state_of(const char *binary, int is_refused, const cJSON *version) {
+    if (binary == NULL && !is_refused) {
         return "missing";
     }
-    if (json_text(version, "version") == NULL) {
+    if (binary == NULL || json_text(version, "version") == NULL) {
         return "unknown";
     }
     return cJSON_IsTrue(member(version, "isSupported")) ? "usable" : "too-old";
@@ -77,8 +77,8 @@ static cJSON *command_for(const char *state, const char *binary, const cJSON *en
                                            : cJSON_CreateNull();
 }
 
-cJSON *application_state(const char *binary, const cJSON *version, const cJSON *environment) {
-    const char *state = state_of(binary, version);
+cJSON *application_state(const char *binary, int is_refused, const cJSON *version, const cJSON *environment) {
+    const char *state = state_of(binary, is_refused, version);
     cJSON *answer = cJSON_CreateObject();
     int is_added = add_new_item(answer, "command", command_for(state, binary, environment));
     return whole_or_nothing(answer, is_added && cJSON_AddStringToObject(answer, "state", state) != NULL &&

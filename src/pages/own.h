@@ -28,7 +28,7 @@ typedef struct plugin_work {
     char *id;
     char *scope;
     char *name;
-    /** What its marketplace wants to run first, as CLAUDE_PLUGIN_CHANGE has it; NULL for nothing. */
+    /** What its marketplace wants to run first, as CLAUDE_PLUGIN_CHANGE has it, until the user was shown it; NULL for nothing. */
     cJSON *command;
     /** Whether it was started and its end was not told yet. */
     int is_running;
@@ -50,9 +50,9 @@ struct claude_pages {
     const char *news_page;
     char *news;
     uint32_t news_role;
-    /** Whether the user was led to the page that installs or updates Claude Code, and whether they ran its command. */
-    int has_offered_application;
+    /** Whether the user ran the command that installs or updates Claude Code, and whether it is looked for again since a key. */
     int has_run_command;
+    int is_looking_for_application;
     /** Whether the page of the sessions shows those of the user's folder alone. */
     int is_this_folder_only;
     plugin_work work;
@@ -60,6 +60,8 @@ struct claude_pages {
     char *shown_plugin;
     /** The same of a server. */
     char *shown_server;
+    /** The entries of claude_servers as they stood when the last check began, NULL before one. */
+    cJSON *checked_entries;
     /** The rule of auto mode that is shown, and what becomes of what it is about. */
     cJSON *shown_rule;
     const char *shown_rule_kind;
@@ -71,7 +73,10 @@ struct claude_pages {
     int is_offer_new;
 };
 
-/** One of cc's own pages. */
+/**
+ * One of cc's own pages. A page that is told again, because an answer came, stays the page it was, since the keys of the user
+ * are meant for that: only `chosen` opens or leaves one.
+ */
 typedef struct own_page {
     const char *name;
     /** What of Claude Code's own it shows, ASKS of each question. */

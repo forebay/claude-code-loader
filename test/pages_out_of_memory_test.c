@@ -8,6 +8,7 @@
 #include "allocation_failure.h"
 #include "page_book.h"
 #include "pages/own.h"
+#include "pages/plugin_work.h"
 #include "spisor/json_allocation.h"
 
 /**
@@ -265,6 +266,47 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
     }
 }
 
+/** Whether the change of the plugins that was asked for runs, or ran. */
+static int was_change_started(void) {
+    const claude_asker *asker = scene_now.pages->questions.askers[QUESTION_PLUGIN_CHANGE];
+    char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
+    int was_started = asker != NULL && calls != NULL && strstr(calls, "plugin update") != NULL;
+    spisor_memory_release(calls);
+    return was_started;
+}
+
+/** Starts a change with an allocation failing, and answers whether one did. */
+static int start_failing(allocation_failure_mode mode, uint64_t attempt) {
+    claude_pages *pages = scene_now.pages;
+    remove_scene_file(CLAUDE_ANSWERS, "calls");
+    CHECK(plugin_work_plan(pages, PLUGIN_UPDATE, "weather@meadow", "user", "weather"));
+    fail_allocation(mode, attempt);
+    int is_started = plugin_work_start(pages, NULL);
+    CHECK(is_started == pages->work.is_running);
+    CHECK(page_questions_wait_for_change(&pages->questions, BOOK_PATIENCE_STEPS * 20));
+    int has_failed = spisor_memory_failed();
+    spisor_memory_fail_at(0);
+    CHECK(is_started || !was_change_started());
+    pages->work.is_running = 0;
+    return has_failed;
+}
+
+static void a_change_that_was_started_counts_as_running_whatever_fails(allocation_failure_mode mode) {
+    stand_in.claude = FAKE_CLAUDE_PATH;
+    answer_claude("plugin-update.out", "{\"outcome\": \"ok\"}\n");
+    open_pages(CLAUDE_PLUGINS_PAGE);
+    uint64_t attempt = 1;
+    while (start_failing(mode, attempt)) {
+        attempt++;
+    }
+    CHECK(attempt > 1);
+    fail_allocation(mode, 1);
+    CHECK(page_questions_wait_for_change(&scene_now.pages->questions, 0));
+    spisor_memory_fail_at(0);
+    book_end(&book);
+    close_pages();
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
     cJSON *declared = declare_defaults();
@@ -278,6 +320,7 @@ int main(void) {
     answer_claude("agents.out", THREE_OPEN);
     answer_claude("plugin-list.out", SOME_PLUGINS);
     in_every_failure_mode(every_page_and_key_answers_whole_or_not);
+    in_every_failure_mode(a_change_that_was_started_counts_as_running_whatever_fails);
     remove_scene_file(ORCHARD "/.claude", "settings.json");
     clear_scene(&scene_now);
     spisor_value_release(&defaults);

@@ -335,7 +335,7 @@ static void tell_taking_out(claude_pages *pages, page_texts *texts) {
     const cJSON *entry = asked_entry(pages);
     runtime_pages_question question = SPISOR_INIT(runtime_pages_question);
     if (entry == NULL) {
-        pages->writer->back(pages->writer->context);
+        paint_gone(pages->writer, "Take out", "That place holds nothing any more.");
         return;
     }
     const char *changes = change_of_taking_out(pages, texts, &is_known);
