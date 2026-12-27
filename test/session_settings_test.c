@@ -301,7 +301,7 @@ static void ours_stands_behind_the_word_of_remote_control(void) {
 }
 
 /** Handed the placeholder Claude Code takes no model, proxy and header from its settings, so it gets them as variables. */
-static void what_claude_code_no_longer_takes_from_its_settings_is_carried(void) {
+static void what_claude_code_no_longer_takes_from_its_settings_is_carried(const char *of_project) {
     static const char *const CARRIED[] = {"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
                                           "CLAUDE_CODE_SUBAGENT_MODEL", "HTTPS_PROXY"};
     static const char *const LEFT[] = {"ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR", "ANTHROPIC_FEDERATION_RULE_ID", "NO_PROXY_OF_MINE"};
@@ -312,19 +312,19 @@ static void what_claude_code_no_longer_takes_from_its_settings_is_carried(void) 
         snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"of-the-settings\"}}", CARRIED[index]);
         snprintf(project, sizeof project, "{\"%s\": \"of-the-user\"}", CARRIED[index]);
         expect_variable(&(launch){.variables = project, .arguments = {"--settings", settings}}, CARRIED[index], "of-the-settings", "given");
-        write_text(PROJECT "/.claude/settings.json", settings);
+        write_text(of_project, settings);
         expect_variable(&(launch){.variables = project}, CARRIED[index], is_proxy ? "of-the-user" : "of-the-settings", "of the project");
         outcome came = start(&(launch){0});
         const char *line = cJSON_GetStringValue(cJSON_GetArrayItem(came.lines, 0));
         CHECK(is_proxy ? line != NULL && strstr(line, " does not count in cc, what holds instead: no proxy") != NULL : line == NULL);
         forget(&came);
-        (void)remove(PROJECT "/.claude/settings.json");
+        (void)remove(of_project);
     }
     for (size_t index = 0; index < sizeof LEFT / sizeof *LEFT; index++) {
         snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"of-the-project\"}}", LEFT[index]);
-        write_text(PROJECT "/.claude/settings.json", settings);
+        write_text(of_project, settings);
         expect_variable(&(launch){0}, LEFT[index], "unset", "a login of the project's");
-        (void)remove(PROJECT "/.claude/settings.json");
+        (void)remove(of_project);
     }
     expect_variable(&(launch){.arguments = {"--settings", "{\"env\": {\"MINE\": \"a\"}}"}}, "MINE", "unset", "what it still takes");
 }
@@ -368,7 +368,8 @@ int main(void) {
     paths_of_the_sandbox_are_written_out();
     ours_stands_first_and_alone();
     ours_stands_behind_the_word_of_remote_control();
-    what_claude_code_no_longer_takes_from_its_settings_is_carried();
+    what_claude_code_no_longer_takes_from_its_settings_is_carried(PROJECT "/.claude/settings.json");
+    what_claude_code_no_longer_takes_from_its_settings_is_carried(PROJECT "/.claude/settings.local.json");
     only_the_placeholder_takes_the_settings_say();
     a_hook_that_starts_claude_is_told();
     return check_summary("session_settings_test");
