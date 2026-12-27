@@ -108,6 +108,13 @@ extern const char *const CLAUDE_OTHER_OPTIONS[];
 #define CLAUDE_HOOKS_FOLDER "hooks"
 #define CLAUDE_HOOKS_FILE "hooks.json"
 #define CLAUDE_START_EVENT "SessionStart"
-#define CLAUDE_START_ANEW "startup|resume"
+/**
+ * The starts at which there may be a session nobody knows of, and those a launch makes.
+ *
+ * @implNote Seen with Claude Code 2.1.358: `/clear` and a fork go on under a new id, and `--fork-session` is a launch. Its
+ * fifth, `compact`, keeps the id and comes in the middle of the work, a subagent's too, so nothing of ours is to run there.
+ */
+#define CLAUDE_SESSION_STARTS "startup|resume|clear|fork"
+#define CLAUDE_LAUNCH_STARTS "startup|resume|fork"
 
 #endif
