@@ -4,6 +4,7 @@
 
 #include "claude.h"
 #include "environment/layer_refusal.h"
+#include "environment/variable_names.h"
 #include "front_door.h"
 #include "program/environment.h"
 #include "spisor/allocation.h"
@@ -97,4 +98,19 @@ int tell_upstream(cJSON *environment, const char *upstream) {
     spisor_memory_release(address);
     spisor_memory_release(users);
     return is_told;
+}
+
+int forget_upstream(cJSON *environment) {
+    const char *headers = spisor_program_variable(environment, CLAUDE_HEADERS_VARIABLE);
+    char *users = users_headers(headers == NULL ? "" : headers);
+    size_t length = users == NULL ? 0 : strlen(users);
+    int is_forgotten = users != NULL;
+    if (length > 0) {
+        users[length - 1] = '\0';
+        is_forgotten = spisor_program_set_variable(environment, CLAUDE_HEADERS_VARIABLE, users);
+    } else if (is_forgotten) {
+        forget_variable(environment, CLAUDE_HEADERS_VARIABLE);
+    }
+    spisor_memory_release(users);
+    return is_forgotten;
 }
