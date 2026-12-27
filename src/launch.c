@@ -185,9 +185,13 @@ static cJSON *added_variables(const cJSON *before, const cJSON *after) {
     return added;
 }
 
-/** Adds to environment what this program and the layers alone read; it by itself, freed, NULL when memory runs out. */
+/**
+ * Adds to environment what this program and the layers alone read; it by itself, freed, NULL when memory runs out.
+ *
+ * @implNote The note comes last and names every variable that differs from the user's, so nothing may be set behind it.
+ */
 static cJSON *add_ours(claude_start *start, cJSON *environment) {
-    cJSON *before = cJSON_Duplicate(environment, 1);
+    cJSON *before = settle_environment(environment) ? cJSON_Duplicate(environment, 1) : NULL;
     int is_added = before != NULL && add_told_lines(&start->voice, environment) && layers_add_note(environment, start->users);
     cJSON *ours = is_added ? added_variables(before, environment) : NULL;
     cJSON_Delete(before);
