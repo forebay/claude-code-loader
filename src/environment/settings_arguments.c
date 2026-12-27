@@ -68,6 +68,16 @@ static int sources_in(const char *list) {
     return sources;
 }
 
+static const char *background_option(const char *argument) {
+    static const char *const BACKGROUND[] = CLAUDE_BACKGROUND_ARGUMENTS;
+    for (size_t index = 0; index < sizeof BACKGROUND / sizeof *BACKGROUND; index++) {
+        if (strcmp(BACKGROUND[index], argument) == 0) {
+            return argument;
+        }
+    }
+    return NULL;
+}
+
 /** Reads the option at `at`. */
 static void read_option(const char *const *arguments, size_t count, size_t at, settings_arguments *read) {
     const char *settings = value_of(arguments, count, CLAUDE_SETTINGS_ARGUMENT, at);
@@ -75,6 +85,7 @@ static void read_option(const char *const *arguments, size_t count, size_t at, s
     const char *root = value_of(arguments, count, CLAUDE_PROJECT_ROOT_ARGUMENT, at);
     read->is_settings_unsure = read->is_settings_unsure || (read->is_unsure && settings != NULL);
     read->project_root = root != NULL ? root : read->project_root;
+    read->background = read->background != NULL ? read->background : background_option(arguments[at]);
     read->settings = settings != NULL ? settings : read->settings;
     read->sources = sources != NULL ? sources_in(sources) : read->sources;
 }
@@ -122,10 +133,19 @@ static int keep_arguments(cJSON *kept, const char *const *arguments, size_t coun
     return are_kept;
 }
 
+claude_word_kind settings_place(const char *const *arguments, size_t count) {
+    const claude_word *word = CLAUDE_WORDS;
+    while (count > 0 && word->name != NULL && strcmp(word->name, arguments[0]) != 0) {
+        word++;
+    }
+    return count > 0 ? word->kind : CLAUDE_WORD_BEHIND_SETTINGS;
+}
+
 cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path) {
+    size_t in_front = settings_place(arguments, count) == CLAUDE_WORD_BEFORE_SETTINGS;
     cJSON *kept = cJSON_CreateArray();
-    if (kept != NULL && add_text_to(kept, CLAUDE_SETTINGS_ARGUMENT) && add_text_to(kept, path) &&
-        keep_arguments(kept, arguments, count)) {
+    if (kept != NULL && (in_front == 0 || add_text_to(kept, arguments[0])) && add_text_to(kept, CLAUDE_SETTINGS_ARGUMENT) &&
+        add_text_to(kept, path) && keep_arguments(kept, arguments + in_front, count - in_front)) {
         return kept;
     }
     cJSON_Delete(kept);

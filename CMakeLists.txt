@@ -22,6 +22,7 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(claude_objects OBJECT
     src/address_text.c
+    src/background_jobs.c
     src/claude.c
     src/entry.c
     src/environment/address.c
@@ -29,6 +30,7 @@ add_library(claude_objects OBJECT
     src/environment/carried_settings.c
     src/environment/compaction.c
     src/environment/environment.c
+    src/environment/gateway_sign_in.c
     src/environment/inner_claude.c
     src/environment/lines.c
     src/environment/layer_refusal.c
@@ -39,11 +41,13 @@ add_library(claude_objects OBJECT
     src/environment/other_service.c
     src/environment/own_header.c
     src/environment/own_proxy.c
+    src/environment/sandbox_paths.c
     src/environment/session_settings.c
     src/environment/settings_files.c
     src/environment/settings_rules.c
     src/environment/settled_start.c
     src/environment/uncounted_settings.c
+    src/environment/unheld_start.c
     src/environment/variable_names.c
     src/environment/emptied_token.c
     src/environment/settings_arguments.c
@@ -66,6 +70,7 @@ add_library(claude_objects OBJECT
     src/service_refusal.c
     src/settings_file.c
     src/settled_changes.c
+    src/temporary_folder.c
     src/stoppable_fetch.c
     src/text.c)
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)

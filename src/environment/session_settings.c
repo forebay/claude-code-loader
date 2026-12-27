@@ -4,10 +4,16 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "environment/sandbox_paths.h"
 #include "environment/settings_arguments.h"
+#include "environment/settings_layers.h"
 #include "environment/settings_rules.h"
 #include "environment/variable_names.h"
 #include "program/environment.h"
+#include "spisor/allocation.h"
+#include "spisor/path.h"
+#include "system.h"
+#include "temporary_folder.h"
 #include "text.h"
 
 static cJSON *unsure_refusal(void) {
@@ -75,6 +81,25 @@ static cJSON *variables_in(cJSON *settings) {
     return cJSON_AddObjectToObject(settings, CLAUDE_ENVIRONMENT_SETTING);
 }
 
+/** The folder of the file Claude Code reads given from, the value of `--settings`, freed; NULL when memory runs out. */
+static char *folder_of(const claude_session *session, const char *given) {
+    const char *segments[3] = {session->folder, given, ".."};
+    int is_absolute = spisor_path_is_absolute(IS_WINDOWS, given);
+    return is_json_argument(given) ? claude_temporary_folder(session->environment)
+                                   : spisor_path_join(IS_WINDOWS, segments + is_absolute, 3 - (size_t)is_absolute);
+}
+
+/** Has every path of settings that is read from the folder of its file mean the same from another. */
+static int write_out(cJSON *settings, const claude_session *session, const char *given) {
+    if (given == NULL || given[0] == '\0') {
+        return 1;
+    }
+    char *folder = folder_of(session, given);
+    int are_written = folder != NULL && write_out_rules(settings, folder) && write_out_sandbox_paths(settings, folder);
+    spisor_memory_release(folder);
+    return are_written;
+}
+
 cJSON *session_settings(const claude_session *session, const cJSON *given, const cJSON *environment, const cJSON *ours,
                         cJSON **refusal) {
     const settings_arguments arguments = read_settings_arguments(session->arguments, session->argument_count);
@@ -86,7 +111,7 @@ cJSON *session_settings(const claude_session *session, const cJSON *given, const
     cJSON *variables = settings == NULL ? NULL : variables_in(settings);
     cJSON *settled = settled_variables(environment, ours);
     int are_whole = variables != NULL && set_over(variables, settled) &&
-                    write_out_rules(settings, session->folder, arguments.settings);
+                    write_out(settings, session, arguments.settings);
     cJSON_Delete(settled);
     if (are_whole) {
         return settings;

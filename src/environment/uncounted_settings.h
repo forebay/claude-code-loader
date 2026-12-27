@@ -6,9 +6,10 @@
 #include "environment/settled_start.h"
 
 /**
- * What of the user's settings does not count once `cc` starts Claude Code for session: an array of {name, file, instead},
- * the settings that win last: `name` is the variable, `file` what the user is told its settings are and `instead` what
- * holds, a few words to stand behind a colon. No value of the user's is in it. NULL with *refusal set, as
+ * What of the user's settings does not count once `cc` starts Claude Code for session: an array of {name, file,
+ * instead, isManaged}, the user's environment first and the settings that win last: `name` is the variable or setting, `file` what
+ * the user is told it stands in, `instead` what holds, a few words to stand behind a colon, and `isManaged` whether an
+ * organization set it. No value of the user's is in it. NULL with *refusal set, as
  * settled_start_init, when nothing would be started with these settings, `isManaged` true in it where an organization's are
  * why; with it NULL when memory runs out.
  *

@@ -3,9 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
-#include "environment/settings_layers.h"
 #include "spisor/allocation.h"
-#include "spisor/path.h"
 #include "system.h"
 #include "text.h"
 
@@ -40,7 +38,7 @@ static char *folder_in_rule(const char *folder) {
 
 /** The slash rule begins its path with when it is read from the folder of its file; NULL for another rule. */
 static const char *folders_slash(const char *rule) {
-    static const char *const TOOLS[] = {"Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep"};
+    static const char *const TOOLS[] = {"Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Cd"};
     size_t length = strcspn(rule, "(");
     for (size_t index = 0; index < sizeof TOOLS / sizeof *TOOLS; index++) {
         if (strlen(TOOLS[index]) == length && strncmp(TOOLS[index], rule, length) == 0 &&
@@ -84,16 +82,9 @@ static int write_out_lists(cJSON *settings, const char *folder) {
     return are_written;
 }
 
-int write_out_rules(cJSON *settings, const char *folder, const char *given) {
-    if (given == NULL || given[0] == '\0' || is_json_argument(given)) {
-        return 1;
-    }
-    const char *segments[3] = {folder, given, ".."};
-    int is_absolute = spisor_path_is_absolute(IS_WINDOWS, given);
-    char *path = spisor_path_join(IS_WINDOWS, segments + is_absolute, 3 - (size_t)is_absolute);
-    char *in_rule = path == NULL ? NULL : folder_in_rule(path);
+int write_out_rules(cJSON *settings, const char *folder) {
+    char *in_rule = folder_in_rule(folder);
     int are_written = in_rule != NULL && write_out_lists(settings, in_rule);
     spisor_memory_release(in_rule);
-    spisor_memory_release(path);
     return are_written;
 }
