@@ -10,6 +10,7 @@
 #include "environment/environment.h"
 #include "environment/no_front_door.h"
 #include "find_claude.h"
+#include "fitting_lines.h"
 #include "launch_providers.h"
 #include "launch_settings.h"
 #include "layers.h"
@@ -110,7 +111,7 @@ static void say_lines(launch_voice *voice, const char *first, const cJSON *lines
 /** Hands Claude Code's environment what this program's hook tells; 0 when memory runs out. */
 static int add_told_lines(launch_voice *voice, cJSON *environment) {
     spisor_mutex_lock(&voice->telling);
-    char *lines = cJSON_PrintUnformatted(voice->told);
+    char *lines = fitting_lines(voice->told);
     spisor_mutex_unlock(&voice->telling);
     int is_added = lines != NULL && spisor_program_set_variable(environment, TOLD_LINES_VARIABLE, lines);
     cJSON_free(lines);
@@ -153,7 +154,7 @@ static void learn_sizes(claude_start *start, claude_models *models) {
     }
 }
 
-/** @implNote Asking the front door takes seconds, so a stop asked meanwhile is looked for right before the start. */
+/** @implNote Asking the front door takes seconds, in which a stop may be asked for; run_unstopped looks for one. */
 static int run_with(claude_start *start, const claude_session *session) {
     claude_models models;
     cJSON *refusal = NULL;
@@ -161,15 +162,14 @@ static int run_with(claude_start *start, const claude_session *session) {
     say_lines(&start->voice, start->settings.doubt, models.lines);
     int is_ready = environment != NULL && add_told_lines(&start->voice, environment) &&
                    layers_add_note(environment, start->users);
-    int stop_code = cli_stop_code();
-    int code = stop_code;
-    if (stop_code != 0) {
-        cJSON_Delete(refusal);
-    } else if (!is_ready) {
-        code = cli_refuse_printably(refusal);
-    } else if (run_unstopped(start, environment, &code)) {
+    int code = cli_stop_code();
+    if (is_ready && run_unstopped(start, environment, &code)) {
         say_again(start);
         learn_sizes(start, &models);
+    } else if (!is_ready && code == 0) {
+        code = cli_refuse_printably(refusal);
+    } else if (!is_ready) {
+        cJSON_Delete(refusal);
     }
     claude_models_end(&models);
     cJSON_Delete(environment);
