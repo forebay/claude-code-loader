@@ -3,6 +3,7 @@
 
 #include "check.h"
 #include "folder_names.h"
+#include "background_jobs.h"
 #include "session_file.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -84,6 +85,7 @@ static void write_text(const char *path, const char *text) {
 static void name_in_job(const session_file *file) {
     cJSON *state = cJSON_CreateObject();
     cJSON *flags = cJSON_AddArrayToObject(state, "respawnFlags");
+    cJSON_AddStringToObject(state, "name", "my work");
     CHECK(spisor_make_directories(JOB) == SPISOR_OK);
     cJSON_AddItemToArray(flags, cJSON_CreateString("--settings"));
     cJSON_AddItemToArray(flags, cJSON_CreateString(session_file_path(file)));
@@ -115,6 +117,34 @@ static void one_a_background_session_names_stays_until_that_is_gone(void) {
     spisor_memory_release(path);
 }
 
+static int is_left(const char *which) {
+    cJSON *jobs = background_jobs_called(JOBS, which);
+    int is_any_left = 0;
+    const cJSON *job;
+    CHECK(jobs != NULL);
+    cJSON_ArrayForEach(job, jobs) {
+        is_any_left = is_any_left || names_left_session_file(FOLDER, job->valuestring);
+    }
+    cJSON_Delete(jobs);
+    return is_any_left;
+}
+
+/** Its front door ended with the process that wrote the file. */
+static void a_background_session_is_told_whose_window_is_closed(void) {
+    session_file *file = write("named");
+    name_in_job(file);
+    CHECK(!is_left("79204fe6"));
+    CHECK(session_file_end(file));
+    CHECK(is_left("79204fe6") && is_left("7920") && is_left("--all") && is_left("My Work"));
+    CHECK(!is_left("8") && !is_left("work") && !is_left(""));
+    write_text(JOB "/state.json", "{\"name\": \"my work\", \"respawnFlags\": [\"--settings\", \"C:/of-the-user.json\"]}");
+    CHECK(!is_left("79204fe6"));
+    CHECK(remove(JOB "/state.json") == 0);
+    CHECK(!is_left("79204fe6") && !is_left("--all"));
+    CHECK(!session_file_end(write("next")));
+    CHECK(count_files() == 0);
+}
+
 static void a_folder_that_cannot_be_written_to_is_named(void) {
     cJSON *refusal = NULL;
     CHECK(spisor_replace_file(FOLDER "-taken", (const uint8_t *)"x", 1) == SPISOR_OK);
@@ -128,6 +158,7 @@ int main(void) {
     it_is_there_as_long_as_its_session();
     what_nobody_holds_is_removed_by_the_next();
     one_a_background_session_names_stays_until_that_is_gone();
+    a_background_session_is_told_whose_window_is_closed();
     a_folder_that_cannot_be_written_to_is_named();
     return check_summary("session_file_test");
 }
