@@ -10,6 +10,7 @@
 #include "environment/managed_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_files.h"
+#include "own_login.h"
 #include "program/environment.h"
 #include "settings_file.h"
 #include "spisor/allocation.h"
@@ -243,14 +244,6 @@ static int add_files(cJSON *layers, const cJSON *paths, layer_kind kind, cJSON *
     return are_added;
 }
 
-/** The path of Claude Code's state file, freed, NULL when memory runs out; *path NULL when no folder is the user's. */
-static int find_state_file(const cJSON *environment, char **path) {
-    const char *configured = filled_text(spisor_program_variable(environment, CLAUDE_HOME_VARIABLE));
-    const char *segments[2] = {configured != NULL ? configured : spisor_program_user_home(environment), CLAUDE_STATE_FILE};
-    *path = segments[0] == NULL ? NULL : spisor_path_join(IS_WINDOWS, segments, 2);
-    return segments[0] == NULL || *path != NULL;
-}
-
 /** Of everything else settings, which is freed, holds; NULL when memory runs out or settings is NULL. */
 static cJSON *variables_alone(cJSON *settings) {
     cJSON *alone = settings == NULL ? NULL : cJSON_CreateObject();
@@ -268,7 +261,7 @@ static cJSON *variables_alone(cJSON *settings) {
 static int add_state_file(cJSON *layers, const claude_session *session, cJSON **refusal) {
     settings_file_state state = SETTINGS_FILE_READ;
     char *path = NULL;
-    if (!find_state_file(session->environment, &path)) {
+    if (!claude_state_file(session->environment, &path)) {
         return 0;
     }
     cJSON *held = path == NULL ? NULL : read_settings_file(path, &state);
