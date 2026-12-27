@@ -93,6 +93,7 @@ target_include_directories(sessions_seen_test PRIVATE ${spisor_library_SOURCE_DI
 
 function(claude_installed_test name)
     spisor_add_host_proof(NAME ${name} SOURCES ${name}.c)
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(${name} PRIVATE LOADER_PATH="$<TARGET_FILE:claude-code-loader>"
         LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
         LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
