@@ -88,7 +88,8 @@ void layers_free_offers(layers_offers *offers);
 
 /**
  * Adds to environment the note layers_users_environment of a launch inside this one goes by: every variable it holds that
- * before, the user's own, has not or has otherwise, with its value there; 0 when memory runs out.
+ * before, the user's own, has not or has otherwise, with its value there; 0 when memory runs out. Every program in the
+ * session can read the note and it is told of both as they are, so the caller leaves no difference that is a secret.
  */
 int layers_add_note(cJSON *environment, const cJSON *before);
 
