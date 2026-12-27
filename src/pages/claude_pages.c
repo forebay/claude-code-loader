@@ -13,7 +13,8 @@ static const own_page *const OWN_PAGES[] = {&OWN_HOME_PAGE, &OWN_APPLICATION_PAG
                                           &OWN_TAKE_OUT_PAGE, &OWN_SESSIONS_PAGE, &OWN_PLUGINS_PAGE,
                                           &OWN_PLUGIN_PAGE, &OWN_REMOVE_PLUGIN_PAGE, &OWN_RUN_COMMAND_PAGE,
                                           &OWN_MARKETPLACE_PAGE, &OWN_SERVERS_PAGE, &OWN_SERVER_PAGE,
-                                          &OWN_CHECK_SERVERS_PAGE};
+                                          &OWN_CHECK_SERVERS_PAGE, &OWN_AUTO_MODE_PAGE, &OWN_RULE_PAGE,
+                                          &OWN_GIVE_SONNET_PAGE};
 
 /** @implNote Every page of ours has a name of its own here, so a name none of them has is a fault of this program. */
 static const own_page *page_named(const char *name) {
@@ -256,6 +257,7 @@ void claude_pages_close(claude_pages *pages, unsigned patience_milliseconds) {
     plugin_work_forget(pages);
     spisor_memory_release(pages->shown_plugin);
     spisor_memory_release(pages->shown_server);
+    cJSON_Delete(pages->shown_rule);
     spisor_memory_release(pages->marketplace);
     page_questions_end(&pages->questions);
     page_facts_end(&pages->facts, place);

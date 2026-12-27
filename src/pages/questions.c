@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "application.h"
+#include "auto_mode.h"
 #include "login.h"
 #include "plugins.h"
 #include "servers.h"
@@ -12,7 +13,8 @@
 #include "version.h"
 
 static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
-                                                                    &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION, &CLAUDE_PLUGIN_CHANGE,
+                                                                    &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION,
+                                                                    &CLAUDE_AUTO_MODE_QUESTION, &CLAUDE_PLUGIN_CHANGE,
                                                                     &CLAUDE_SERVER_CHECK};
 
 static void have_all_due(page_questions *questions) {

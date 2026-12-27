@@ -6,6 +6,9 @@
 
 /** @file What the home page and the page of the models both say of a slot, one of `slots` in what model_choices answers. */
 
+/** What the id of the row that heads a slot begins with, before the name of the slot. */
+#define MODEL_SLOT_ROW "slot/"
+
 /** The id of the row that heads slot. */
 const char *model_row_id(page_texts *texts, const cJSON *slot);
 
