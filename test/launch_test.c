@@ -1205,12 +1205,12 @@ static void claude_code_installed_from_the_page_is_registered(void) {
     char *text = cJSON_PrintUnformatted(target);
     write_in(world.signals, "claude.installs", text);
     world.terminal_attached = 1;
-    write_in(world.signals, "pages.keys", "no enter\n");
+    write_in(world.signals, "pages.keys", "application enter\nno enter\n");
     launch_with(&world, &started, BARE, "SystemRoot", system, 0);
     CHECK(!is_there(claude) && !exists_in(world.signals, "installer.json"));
     expect_registered(&world, 0, "after a no");
     forget(&started);
-    write_in(world.signals, "pages.keys", "yes enter\n");
+    write_in(world.signals, "pages.keys", "application enter\nyes enter\n");
     cJSON *inside = world_environment(&world);
     set_variable(inside, "SystemRoot", system);
     set_variable(inside, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1\nx-claude-code-proxy-upstream: https://api.example");

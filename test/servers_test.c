@@ -110,7 +110,7 @@ static claude_session session_of(const asking_page *page, const char *managed, c
 static void expect_servers(const asking_page *page, const char *expected, const char *unreadable, const char *label) {
     cJSON *refusal = NULL;
     const claude_session session = session_of(page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
+    cJSON *servers = claude_servers(&session, page->place.binary, NULL, &refusal);
     CHECK(refusal == NULL);
     CHECK(cJSON_IsNull(member(servers, "refusal")));
     expect_json(member(servers, "servers"), expected, label);
@@ -126,7 +126,7 @@ static void expect_servers(const asking_page *page, const char *expected, const 
 /** Expects the first server a page started with session shows to be in state. */
 static void expect_session_state(const claude_session *session, const char *state, const char *label) {
     cJSON *refusal = NULL;
-    cJSON *servers = claude_servers(session, FAKE_CLAUDE_PATH, &refusal);
+    cJSON *servers = claude_servers(session, FAKE_CLAUDE_PATH, NULL, &refusal);
     CHECK(refusal == NULL);
     check_text(json_text(cJSON_GetArrayItem(member(servers, "servers"), 0), "state"), state, label);
     cJSON_Delete(servers);
@@ -317,7 +317,7 @@ static void servers_and_trust_are_those_of_the_older_state_file(void) {
 static void expect_unreadable_state(const asking_page *page, const char *name) {
     cJSON *refusal = NULL;
     const claude_session session = session_of(page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
+    cJSON *servers = claude_servers(&session, page->place.binary, NULL, &refusal);
     const char *named = cJSON_GetStringValue(cJSON_GetArrayItem(member(servers, "unreadable"), 0));
     const char *message = json_text(member(servers, "refusal"), "message");
     CHECK(refusal == NULL);
@@ -556,7 +556,7 @@ static void no_state_is_guessed_when_settings_cannot_be_read(void) {
     write_text(page.folder, ".claude.json", "{\"mcpServers\":{\"a\":{\"command\":\"c\"}}}");
     cJSON *refusal = NULL;
     const claude_session session = session_of(&page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, page.place.binary, &refusal);
+    cJSON *servers = claude_servers(&session, page.place.binary, NULL, &refusal);
     CHECK(refusal == NULL);
     expect_json(member(servers, "servers"),
                 "[" SERVER("twice", "project", "stdio", "here", "not-known", "false") ","
@@ -711,7 +711,7 @@ static void a_project_is_found_by_the_letters_it_was_typed_in(void) {
 static void expect_sign_in(const asking_page *page, const char *said, const char *label) {
     cJSON *refusal = NULL;
     const claude_session session = session_of(page, NULL, NULL, 0);
-    cJSON *servers = claude_servers(&session, page->place.binary, &refusal);
+    cJSON *servers = claude_servers(&session, page->place.binary, NULL, &refusal);
     const cJSON *server = cJSON_GetArrayItem(member(servers, "servers"), 0);
     CHECK(cJSON_IsBool(member(server, "canSignIn")) && cJSON_IsTrue(member(server, "canSignIn")) == (said == NULL));
     check_text_or_none(json_text(member(server, "signInRefusal"), "message"), said, label);

@@ -43,7 +43,7 @@ READER(read_auto_mode, CLAUDE_AUTO_MODE_QUESTION)
 static cJSON *read_servers(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
     const claude_session session = {.environment = place->environment, .folder = place->directory};
-    return claude_servers(&session, place->binary, refusal);
+    return claude_servers(&session, place->binary, NULL, refusal);
 }
 
 /** Reads the lines of a launch that said holds. */
@@ -84,7 +84,7 @@ static cJSON *read_auto_mode_check(const claude_place *place, char *said, cJSON 
 static cJSON *read_application(const claude_place *place, char *said, cJSON **refusal) {
     (void)said;
     (void)refusal;
-    return application_state(NULL, NULL, place->environment);
+    return application_state(NULL, 0, NULL, place->environment);
 }
 
 #define SETTINGS_BEFORE "{\"model\":\"opus\",\"kept\":[1]}"
@@ -224,7 +224,7 @@ static void a_command_says_truly_whether_it_ran(allocation_failure_mode mode) {
     asking_page page;
     open_page(&page, "memory-command");
     cJSON *version = cJSON_Parse("{\"version\":\"2.1.99\",\"isSupported\":false}");
-    cJSON *state = application_state(FAKE_CLAUDE_PATH, version, page.environment);
+    cJSON *state = application_state(FAKE_CLAUDE_PATH, 0, version, page.environment);
     uint64_t attempt = 1;
     while (check_failures < 5 && run_failing(&page, member(state, "command"), mode, attempt)) {
         attempt++;

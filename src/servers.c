@@ -38,6 +38,7 @@ typedef struct server_reading {
     cJSON *layers;
     cJSON *refusal;
     cJSON *servers;
+    cJSON *entries;
     cJSON *unreadable;
     int is_whole;
 } server_reading;
@@ -169,6 +170,16 @@ static cJSON *read_server(const server_reading *reading, const char *scope, cons
     return whole_or_nothing(read, is_whole);
 }
 
+/** What scope has of server, whole, to tell it from any other entry. */
+static cJSON *read_entry(const server_reading *reading, const char *scope, const cJSON *server) {
+    cJSON *read = cJSON_CreateObject();
+    int is_whole = read != NULL && cJSON_AddStringToObject(read, "id", server->string) != NULL &&
+                   cJSON_AddStringToObject(read, "scope", scope) != NULL &&
+                   cJSON_AddStringToObject(read, "state", state_of(reading, scope, server->string)) != NULL &&
+                   add_new_item(read, "entry", cJSON_Duplicate(server, 1));
+    return whole_or_nothing(read, is_whole);
+}
+
 static int is_among(const cJSON *servers, const char *id) {
     const cJSON *server;
     cJSON_ArrayForEach(server, servers) {
@@ -184,7 +195,8 @@ static void add_servers(server_reading *reading, const char *scope, const cJSON 
     const cJSON *server;
     cJSON_ArrayForEach(server, member(holder, "mcpServers")) {
         if (reading->is_whole && cJSON_IsObject(server) && !is_among(reading->servers, server->string)) {
-            reading->is_whole = add_list_item(reading->servers, read_server(reading, scope, server));
+            reading->is_whole = add_list_item(reading->servers, read_server(reading, scope, server)) &&
+                                add_list_item(reading->entries, read_entry(reading, scope, server));
         }
     }
 }
@@ -272,14 +284,15 @@ static void read_all_behind_links(server_reading *reading, const claude_session 
     spisor_memory_release(folder);
 }
 
-cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **refusal) {
+cJSON *claude_servers(const claude_session *session, const char *binary, cJSON **entries, cJSON **refusal) {
     char *home = spisor_program_home(session->environment, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, refusal);
     if (home == NULL) {
         return NULL;
     }
     spisor_memory_release(home);
-    server_reading reading = {.binary = binary, .environment = session->environment, .servers = cJSON_CreateArray(), .unreadable = cJSON_CreateArray()};
-    reading.is_whole = reading.servers != NULL && reading.unreadable != NULL;
+    server_reading reading = {.binary = binary, .environment = session->environment, .servers = cJSON_CreateArray(),
+                              .entries = cJSON_CreateArray(), .unreadable = cJSON_CreateArray()};
+    reading.is_whole = reading.servers != NULL && reading.entries != NULL && reading.unreadable != NULL;
     if (reading.is_whole) {
         read_all_behind_links(&reading, session);
     }
@@ -288,5 +301,11 @@ cJSON *claude_servers(const claude_session *session, const char *binary, cJSON *
                    add_new_item(answer, "refusal", reading.refusal == NULL ? cJSON_CreateNull() : reading.refusal);
     cJSON_Delete(reading.layers);
     cJSON_Delete(reading.state);
-    return whole_or_nothing(answer, is_whole && reading.is_whole);
+    is_whole = is_whole && reading.is_whole;
+    if (is_whole && entries != NULL) {
+        *entries = reading.entries;
+    } else {
+        cJSON_Delete(reading.entries);
+    }
+    return whole_or_nothing(answer, is_whole);
 }

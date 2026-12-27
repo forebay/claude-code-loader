@@ -15,10 +15,17 @@
 
 #if defined(_WIN32)
 #include <direct.h>
+#include <io.h>
 #define REMOVE_FOLDER _rmdir
+#define COPY_HANDLE _dup
+#define PUT_HANDLE _dup2
+#define HANDLE_OF _fileno
 #define SLASH "\\"
 #else
 #define REMOVE_FOLDER rmdir
+#define COPY_HANDLE dup
+#define PUT_HANDLE dup2
+#define HANDLE_OF fileno
 #define SLASH "/"
 #endif
 
@@ -434,13 +441,15 @@ static void a_missing_claude_is_offered_once_and_noticed_when_it_comes(void) {
     lay_out(NULL);
     stand_in.claude = NULL;
     open_at(HOME_PAGE);
+    check_text(book_page(&opened.book), HOME_PAGE, "no question opens by itself");
+    book_choose(&opened.book, "application");
     book_expect(&opened.book, "title Install Claude Code?\ntext Claude Code is not on this computer. Its vendor installs it with:\n");
-    book_expect(&opened.book, "text It was looked for on your PATH and at ");
+    book_expect(&opened.book, "text It was not found on your PATH or at ");
     book_expect(&opened.book, "text " INSTALL_COMMAND "\n");
     book_choose(&opened.book, "no");
     book_expect(&opened.book, "title  | Claude Code is not there\n");
-    book_expect(&opened.book, "row Install Claude Code | it is not on this computer | ");
-    book_expect(&opened.book, "row Start | not possible here | Claude Code was not found on your PATH. ");
+    book_expect(&opened.book, "row Install Claude Code | it is not on this computer | It was not found on your PATH or at ~");
+    book_expect(&opened.book, "row Start | not possible here | Claude Code was not found on your PATH or at ~");
     book_choose(&opened.book, "application");
     book_expect(&opened.book, "title Install Claude Code?\n");
     book_escape(&opened.book);
@@ -451,6 +460,28 @@ static void a_missing_claude_is_offered_once_and_noticed_when_it_comes(void) {
     book_expect(&opened.book, "row Start | a new session in this folder\n");
     book_expect_not(&opened.book, "Install Claude Code");
     CHECK(opened.hand_over_count == 0);
+    end_book();
+}
+
+static void a_search_that_is_refused_is_not_taken_for_none(void) {
+    lay_out(NULL);
+    stand_in.claude = NULL;
+    stand_in.search_refusal = "a folder of your PATH cannot be read";
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "title  | Claude Code: not known\n");
+    book_expect(&opened.book, "row Start | not known | A folder of your PATH cannot be read. Make it readable.\n");
+    book_expect_keys(&opened.book, "start", "enter look again");
+    book_expect_not(&opened.book, "not on this computer");
+    book_expect_not(&opened.book, "Install Claude Code");
+    book_open(&opened.book, "claude/get");
+    book_expect_not(&opened.book, INSTALL_COMMAND);
+    book_expect(&opened.book, "A folder of your PATH cannot be read. Make it readable.");
+    book_escape(&opened.book);
+    stand_in.search_refusal = NULL;
+    stand_in.claude = FAKE_CLAUDE_PATH;
+    book_choose(&opened.book, "start");
+    wait_for_claude();
+    book_expect(&opened.book, "title  | Claude Code 2.1.358\n");
     end_book();
 }
 
@@ -476,6 +507,7 @@ static void claude_is_installed_after_a_yes_alone(void) {
     lay_out_vendors_command();
     stand_in.claude = NULL;
     open_at(HOME_PAGE);
+    book_choose(&opened.book, "application");
     expect_calls(INSTALL_CALL, 0);
     book_choose(&opened.book, "yes");
     expect_calls(INSTALL_CALL, 1);
@@ -498,6 +530,7 @@ static void an_installed_claude_the_loader_cannot_be_entered_in_is_said(void) {
     stand_in.claude = NULL;
     stand_in.unregistered = "the disk is full";
     open_at(HOME_PAGE);
+    book_choose(&opened.book, "application");
     opened.meanwhile = install_meanwhile;
     book_choose(&opened.book, "yes");
     book_expect(&opened.book, "status Claude Code is there, but cc is not entered in it yet: The disk is full. Free some of it. "
@@ -514,6 +547,7 @@ static void a_command_that_cannot_be_started_is_said(void) {
     set_scene_variable(&opened.scene, "SystemRoot", WHOLE_SCENE "/nowhere");
     stand_in.claude = NULL;
     open_at(HOME_PAGE);
+    book_choose(&opened.book, "application");
     book_choose(&opened.book, "yes");
     book_expect(&opened.book, "title Install Claude Code?\ntext Claude Code is not on this computer.");
     book_expect(&opened.book, "status ");
@@ -535,6 +569,8 @@ static void a_claude_that_is_too_old_is_updated_after_a_yes(void) {
     while (strstr(opened.book.sheet, "Claude Code: asking") != NULL) {
         book_wait(&opened.book);
     }
+    check_text(book_page(&opened.book), HOME_PAGE, "no question opens by itself");
+    book_choose(&opened.book, "application");
     book_expect(&opened.book, "title Update Claude Code?\ntext Claude Code is 2.1.310. cc needs 2.1.325 or later. Its vendor updates it with:\n"
                               "text claude update\n");
     book_choose(&opened.book, "no");
@@ -558,6 +594,19 @@ static void lay_out_sessions(const char *open, const char *recorded) {
     answer_claude("agents.out", open);
     write_scene_file(RECORD, "sessions.json", recorded);
     CHECK(spisor_make_directories(MEADOW) == SPISOR_OK);
+}
+
+static void open_sessions_page(void);
+
+static void a_damaged_record_is_not_taken_for_none(void) {
+    static const char *const DAMAGED[] = {"[{\"id\": \"quince\"", "{\"id\": \"quince\"}"};
+    for (size_t index = 0; index < 2; index++) {
+        lay_out_sessions("[]", DAMAGED[index]);
+        open_sessions_page();
+        book_expect(&opened.book, "The record of your earlier sessions is damaged. The next session that starts begins it anew.\n"
+                                  "text No session is open.\n");
+        end_book();
+    }
 }
 
 static void open_sessions_page(void) {
@@ -789,19 +838,57 @@ static void a_plugin_is_removed_after_a_yes_alone(void) {
 #define WANTS_TO_RUN                                                                                                   \
     "{\"outcome\": \"error\", \"message\": \"a command\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "      \
     "\"command\": \"npm install --global cider-press\", \"sha256\": \"5e1f\"}}\n"
+#define CIDER_ROW "offered/cider@orchard-tools"
+
+/** Has the marketplace of cider answer that it wants to run something first, and the user ask for what it is. */
+static void ask_what_cider_wants_to_run(void) {
+    book_press(&opened.book, CIDER_ROW, "a");
+    wait_for_text("status Not installed. Its marketplace wants to run a command first. Press Enter on cider to see it.");
+    book_choose(&opened.book, CIDER_ROW);
+}
+
+static void a_command_is_shown_by_enter_on_its_own_row_alone(void) {
+    open_plugins_page();
+    answer_claude("plugin-install.hang", "");
+    answer_claude("plugin-install.out", WANTS_TO_RUN);
+    book_press(&opened.book, CIDER_ROW, "a");
+    book_expect(&opened.book, "row cider | adding...");
+    answer_claude("plugin-install.go", "");
+    wait_for_text("row cider | wants to run a command | Enter shows it. Nothing runs before you say yes.");
+    check_text(book_page(&opened.book), CLAUDE_PLUGINS_PAGE, "the page the user works in");
+    book_expect_keys(&opened.book, CIDER_ROW, "enter show the command, a add");
+    book_choose(&opened.book, "offered/compost@meadow");
+    book_expect(&opened.book, "title compost");
+    book_escape(&opened.book);
+    expect_calls("--accept-command", 0);
+    book_choose(&opened.book, CIDER_ROW);
+    book_expect(&opened.book, "title Run this?");
+    book_escape(&opened.book);
+    book_expect(&opened.book, "status Nothing was run, so nothing was changed.");
+    expect_calls("--accept-command", 0);
+    end_book();
+}
+
+static void the_spaces_of_a_command_are_counted(void) {
+    open_plugins_page();
+    answer_claude("plugin-install.out", "{\"outcome\": \"error\", \"shownCommand\": {\"pluginId\": \"cider@orchard-tools\", "
+                                        "\"command\": \" rm 'a   b' c\", \"sha256\": \"5e1f\"}}\n");
+    ask_what_cider_wants_to_run();
+    book_expect(&opened.book, "text <1 space>rm 'a<3 spaces>b' c\n");
+    end_book();
+}
 
 static void what_a_marketplace_wants_to_run_is_run_after_a_yes_to_it(void) {
     open_plugins_page();
     answer_claude("plugin-install.out", WANTS_TO_RUN);
-    book_press(&opened.book, "offered/cider@orchard-tools", "a");
-    wait_for_text("title Run this?");
+    ask_what_cider_wants_to_run();
+    book_expect(&opened.book, "title Run this?");
     book_expect(&opened.book, "To install cider, the marketplace orchard-tools wants to run:");
     book_expect(&opened.book, "text npm install --global cider-press\n");
     book_choose(&opened.book, "no");
     book_expect(&opened.book, "status Nothing was run, so nothing was changed.");
     expect_calls("--accept-command", 0);
-    book_press(&opened.book, "offered/cider@orchard-tools", "a");
-    wait_for_text("title Run this?");
+    ask_what_cider_wants_to_run();
     answer_claude("plugin-install.out", "{\"outcome\": \"ok\"}\n");
     book_choose(&opened.book, "yes");
     wait_for_text("status cider is installed.");
@@ -830,6 +917,75 @@ static void a_marketplace_is_added_by_what_was_typed(void) {
     wait_for_text("status orchard/tools is added.");
     expect_calls("plugin marketplace add --json -- orchard/tools", 1);
     end_book();
+}
+
+#define SECRET_ADDRESS "https://gardener:s3cret-pass@git.orchard.example/tools.git?key=s3cret-query#s3cret-part"
+
+/** Adds the marketplace of SECRET_ADDRESS, which Claude Code answers with out, and expects said and nothing of its keys. */
+static void expect_added_without_keys(const char *out, const char *code, const char *said) {
+    open_plugins_page();
+    answer_claude("plugin-marketplace-add.out", out);
+    answer_claude("plugin-marketplace-add.code", code);
+    book_choose(&opened.book, "marketplace");
+    book_fill(&opened.book, "address", SECRET_ADDRESS);
+    book_choose(&opened.book, "add");
+    wait_for_text(said);
+    book_expect_not(&opened.book, "s3cret");
+    book_expect_not(&opened.book, "gardener");
+    expect_calls("plugin marketplace add --json -- " SECRET_ADDRESS, 1);
+    end_book();
+    remove_scene_file(CLAUDE_ANSWERS, "plugin-marketplace-add.code");
+}
+
+/** What is said on stderr while the pages of the book are closed, freed. */
+static char *said_at_the_end(void) {
+    FILE *said = fopen(WHOLE_SCENE "/said", "wb");
+    fflush(stderr);
+    int before = COPY_HANDLE(HANDLE_OF(stderr));
+    CHECK(said != NULL && before >= 0 && PUT_HANDLE(HANDLE_OF(said), HANDLE_OF(stderr)) >= 0);
+    end_book();
+    fflush(stderr);
+    CHECK(PUT_HANDLE(before, HANDLE_OF(stderr)) >= 0);
+    fclose(said);
+    return read_scene_file(WHOLE_SCENE, "said");
+}
+
+/** Closes the pages while the marketplace of SECRET_ADDRESS is added, once Claude Code answered or, without out, before. */
+static void expect_closed_without_keys(const char *out, const char *expected) {
+    open_plugins_page();
+    if (out == NULL) {
+        answer_claude("plugin-marketplace-add.hang", "");
+    } else {
+        answer_claude("plugin-marketplace-add.out", out);
+    }
+    book_choose(&opened.book, "marketplace");
+    book_fill(&opened.book, "address", SECRET_ADDRESS);
+    book_choose(&opened.book, "add");
+    if (out != NULL) {
+        CHECK(claude_wait(opened.scene.pages->questions.askers[QUESTION_PLUGIN_CHANGE], 20000));
+    }
+    char *said = said_at_the_end();
+    if (said == NULL || strstr(said, expected) == NULL || strstr(said, "s3cret") != NULL || strstr(said, "gardener") != NULL) {
+        fprintf(stderr, "closed with `%s` and not with `%s`\n", said == NULL ? "nothing" : said, expected);
+        check_failures++;
+    }
+    spisor_memory_release(said);
+}
+
+static void the_last_line_shows_no_key_of_an_address(void) {
+    expect_closed_without_keys(NULL, "which is adding https://git.orchard.example/tools.git");
+    expect_closed_without_keys("{\"outcome\": \"ok\"}\n", "https://git.orchard.example/tools.git is added.");
+    expect_closed_without_keys("{\"outcome\": \"error\", \"message\": \"cannot clone " SECRET_ADDRESS "\"}\n",
+                               "cannot clone https://git.orchard.example/tools.git");
+}
+
+static void the_address_of_a_marketplace_shows_no_key(void) {
+    expect_added_without_keys("{\"outcome\": \"ok\"}\n", "0", "status https://git.orchard.example/tools.git is added.");
+    expect_added_without_keys("{\"outcome\": \"error\", \"message\": \"cannot clone " SECRET_ADDRESS "\"}\n", "1",
+                              "status Not added. Claude Code says: cannot clone https://git.orchard.example/tools.git\n");
+    expect_added_without_keys("{\"outcome\": \"error\", \"message\": \"wrong password s3cret-pass\"}\n", "1",
+                              "status Not added. What Claude Code says repeats a part of the address that is not shown, so it is left out.");
+    expect_added_without_keys("fatal: " SECRET_ADDRESS " is no repository\n", "1", "status ");
 }
 
 static void a_plugin_tells_all_there_is_to_it(void) {
@@ -940,6 +1096,47 @@ static void a_check_starts_them_after_a_yes_alone(void) {
     book_expect(&opened.book, "row Check again\n");
     book_expect_keys(&opened.book, "server/claude.ai Calendar", "enter details, l sign in");
     CHECK(strstr(opened.book.told, "secret") == NULL);
+    end_book();
+}
+
+#define OTHER_SERVERS                                                                                                 \
+    "{\"mcpServers\": {\"weather\": {\"type\": \"http\", \"url\": \"https://mcp.weather.example/other-path\"}, "              \
+    "\"Calendar\": {\"command\": \"npx\"}}}"
+
+static void what_a_check_says_counts_for_the_entry_that_was_checked_alone(void) {
+    open_servers_page();
+    check_servers();
+    wait_for_text("title Servers | checked ");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | needs a sign-in | ");
+    write_scene_file(USER_FOLDER, ".claude.json", OTHER_SERVERS);
+    book_press(&opened.book, "server/weather", "r");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | on | ");
+    book_expect(&opened.book, "row Calendar | npx | by you | on | ");
+    book_expect_not(&opened.book, "row barn");
+    book_expect(&opened.book, "row plugin:harvest:db |  | by a plugin | connected | ");
+    end_book();
+}
+
+static void an_entry_that_changes_while_it_is_checked_is_not_told_as_checked(void) {
+    open_servers_page();
+    answer_claude("mcp-list.hang", "");
+    check_servers();
+    wait_for_text("title Servers | checking\n");
+    write_scene_file(USER_FOLDER, ".claude.json", OTHER_SERVERS);
+    answer_claude("mcp-list.go", "");
+    wait_for_text("title Servers | checked ");
+    book_expect(&opened.book, "row weather | mcp.weather.example | by you | on | ");
+    end_book();
+}
+
+static void a_server_that_is_gone_says_so_on_its_own_page(void) {
+    open_servers_page();
+    book_choose(&opened.book, "server/barn");
+    write_scene_file(USER_FOLDER, ".claude.json", OTHER_SERVERS);
+    pages_read_again(opened.scene.pages);
+    book_tell(&opened.book);
+    check_text(book_page(&opened.book), SERVER_PAGE, "the page the user is on");
+    book_expect(&opened.book, "text It is not there any more.");
     end_book();
 }
 
@@ -1589,11 +1786,13 @@ int main(void) {
     a_claude_that_hangs_leaves_the_page_usable();
     a_question_that_fails_is_said_and_asked_again();
     a_missing_claude_is_offered_once_and_noticed_when_it_comes();
+    a_search_that_is_refused_is_not_taken_for_none();
     claude_is_installed_after_a_yes_alone();
     an_installed_claude_the_loader_cannot_be_entered_in_is_said();
     a_command_that_cannot_be_started_is_said();
     a_claude_that_is_too_old_is_updated_after_a_yes();
     sessions_are_told_by_where_they_are();
+    a_damaged_record_is_not_taken_for_none();
     enter_says_where_an_open_one_is_and_starts_nothing();
     one_in_the_background_comes_here_and_the_page_asks_anew();
     an_earlier_one_goes_on_in_its_own_folder();
@@ -1610,6 +1809,10 @@ int main(void) {
     a_change_that_fails_says_what_claude_code_says();
     a_plugin_is_removed_after_a_yes_alone();
     what_a_marketplace_wants_to_run_is_run_after_a_yes_to_it();
+    a_command_is_shown_by_enter_on_its_own_row_alone();
+    the_spaces_of_a_command_are_counted();
+    the_address_of_a_marketplace_shows_no_key();
+    the_last_line_shows_no_key_of_an_address();
     a_command_without_an_agreement_is_never_agreed_to();
     a_marketplace_is_added_by_what_was_typed();
     a_plugin_tells_all_there_is_to_it();
@@ -1618,6 +1821,9 @@ int main(void) {
     a_change_is_waited_for_when_the_pages_close();
     servers_are_told_from_the_files_and_started_by_nobody();
     a_check_starts_them_after_a_yes_alone();
+    what_a_check_says_counts_for_the_entry_that_was_checked_alone();
+    an_entry_that_changes_while_it_is_checked_is_not_told_as_checked();
+    a_server_that_is_gone_says_so_on_its_own_page();
     leaving_the_page_stops_the_check();
     a_check_that_fails_is_said_without_a_key();
     a_sign_in_takes_the_terminal_and_comes_back();

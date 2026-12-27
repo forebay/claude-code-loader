@@ -12,10 +12,10 @@
 #define SHELL "/bin/sh"
 #endif
 
-static void expect_state(const char *binary, const char *version, const char *state, const char *command) {
+static void expect_state(const char *binary, int is_refused, const char *version, const char *state, const char *command) {
     cJSON *environment = cJSON_Parse("{\"SystemRoot\":\"C:\\\\Windows\"}");
     cJSON *said = version == NULL ? NULL : cJSON_Parse(version);
-    cJSON *answer = application_state(binary, said, environment);
+    cJSON *answer = application_state(binary, is_refused, said, environment);
     check_text(json_text(answer, "state"), state, "the state");
     check_text(json_text(answer, "lowest"), CLAUDE_LOWEST_VERSION, "the lowest version");
     check_text_or_none(json_text(answer, "version"), binary == NULL ? NULL : json_text(said, "version"), "the version");
@@ -26,15 +26,16 @@ static void expect_state(const char *binary, const char *version, const char *st
 }
 
 static void what_is_wrong_comes_with_the_vendors_command(void) {
-    expect_state(NULL, NULL, "missing", INSTALL);
-    expect_state("/bin/claude", "{\"version\":\"2.1.99\",\"isSupported\":false}", "too-old", "claude update");
-    expect_state("/bin/claude", "{\"version\":\"2.1.358\",\"isSupported\":true}", "usable", NULL);
-    expect_state("/bin/claude", NULL, "unknown", NULL);
+    expect_state(NULL, 0, NULL, "missing", INSTALL);
+    expect_state("/bin/claude", 0, "{\"version\":\"2.1.99\",\"isSupported\":false}", "too-old", "claude update");
+    expect_state("/bin/claude", 0, "{\"version\":\"2.1.358\",\"isSupported\":true}", "usable", NULL);
+    expect_state("/bin/claude", 0, NULL, "unknown", NULL);
+    expect_state(NULL, 1, NULL, "unknown", NULL);
 }
 
 static void the_vendors_command_goes_to_a_shell_whole(void) {
     cJSON *environment = cJSON_Parse("{\"SystemRoot\":\"C:\\\\Windows\"}");
-    cJSON *answer = application_state(NULL, NULL, environment);
+    cJSON *answer = application_state(NULL, 0, NULL, environment);
     const cJSON *command = member(answer, "command");
     check_text(json_text(command, "executable"), SHELL, "the shell");
     check_text(cJSON_GetStringValue(cJSON_GetArrayItem(member(command, "arguments"), 1)), INSTALL, "what it runs");
@@ -50,7 +51,7 @@ static void only_what_was_agreed_to_is_run(void) {
     open_page(&page, "agreed");
     write_text(page.folder, "update.code", "3");
     cJSON *version = cJSON_Parse("{\"version\":\"2.1.99\",\"isSupported\":false}");
-    cJSON *answer = application_state(FAKE_CLAUDE_PATH, version, page.environment);
+    cJSON *answer = application_state(FAKE_CLAUDE_PATH, 0, version, page.environment);
     const cJSON *command = member(answer, "command");
     CHECK(!run_application_command(command, "claude upgrade", page.environment, &exit_code, &refusal));
     CHECK(refusal != NULL && strstr(json_text(refusal, "message"), "nothing was run") != NULL);

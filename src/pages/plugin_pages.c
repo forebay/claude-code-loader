@@ -7,6 +7,7 @@
 #include "pages/plugin_rows.h"
 #include "pages/plugin_work.h"
 #include "pages/question.h"
+#include "shown_address.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 #include "text.h"
@@ -39,7 +40,7 @@ static void tell_plugin(claude_pages *pages, page_texts *texts) {
     const cJSON *plugin = plugin_of_row(pages, pages->shown_plugin);
     const cJSON *error;
     if (plugin == NULL) {
-        pages->writer->back(pages->writer->context);
+        paint_gone(pages->writer, "Plugin", "It is not there any more.");
         return;
     }
     const char *version = page_text_visible(texts, json_text(plugin, "version"));
@@ -179,7 +180,8 @@ static int add_marketplace(claude_pages *pages, page_texts *texts, const char *r
         pages_stand(pages, ADDRESS_FIELD);
         return 1;
     }
-    int is_started = plugin_work_plan(pages, PLUGIN_ADD_MARKETPLACE, address, NULL, page_text_visible(texts, address)) &&
+    const char *name = page_text_taken(texts, shown_address(page_text_visible(texts, address)));
+    int is_started = !texts->has_failed && plugin_work_plan(pages, PLUGIN_ADD_MARKETPLACE, address, NULL, name) &&
                      plugin_work_start(pages, NULL);
     pages->writer->back(pages->writer->context);
     return is_started;

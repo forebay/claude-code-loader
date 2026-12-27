@@ -17,6 +17,9 @@ void plugin_work_forget(claude_pages *pages);
 /** `updating...` for the plugin a change runs for, or for a new marketplace where id is NULL; NULL for any other. */
 const char *plugin_work_said(const claude_pages *pages, page_texts *texts, const char *id, const char *scope);
 
+/** Whether the marketplace of what is named as in plugin_work_said wants to run a command the user was not shown yet. */
+int plugin_work_wants_command(const claude_pages *pages, const char *id, const char *scope);
+
 /** `To update weather`, of the planned change. */
 const char *plugin_work_purpose(const claude_pages *pages, page_texts *texts);
 

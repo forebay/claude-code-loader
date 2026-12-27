@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "pages/plugin_work.h"
+#include "pages/server_rows.h"
 #include "program/environment.h"
 #include "service_refusal.h"
 #include "spisor/allocation.h"
@@ -83,12 +84,26 @@ static void tell_news(const claude_pages *pages, const char *name) {
     }
 }
 
-/** Has what the page asks brought, and a change that ended told on it; 0 when memory runs out. */
+static int ask_and_look(claude_pages *pages, const own_page *page) {
+    const page_facts *facts = &pages->facts;
+    return page_questions_bring(&pages->questions, facts->binary, facts->search_refusal != NULL, page->asks);
+}
+
+/**
+ * Has what the page asks brought, and a change that ended told on it; 0 when memory runs out.
+ *
+ * @implNote The files are read again once a check ended, since it counts only for entries that stood there all the while.
+ */
 static int bring_answers(claude_pages *pages, page_texts *texts, const own_page *page) {
-    const char *binary = pages->facts.binary;
-    int is_brought = page_questions_bring(&pages->questions, binary, page->asks);
+    int was_checking = are_servers_being_checked(pages);
+    int is_check_due = pages->questions.is_due[QUESTION_SERVER_CHECK] && (page->asks & ASKS(QUESTION_SERVER_CHECK)) != 0;
+    int is_brought = (!is_check_due || remember_checked_servers(pages)) && ask_and_look(pages, page);
     if (is_brought && plugin_work_settle(pages, texts, page->name)) {
-        is_brought = page_questions_bring(&pages->questions, binary, page->asks);
+        is_brought = ask_and_look(pages, page);
+    }
+    if (is_brought && was_checking && !are_servers_being_checked(pages)) {
+        pages_read_again(pages);
+        is_brought = bring_facts(pages);
     }
     return is_brought && !texts->has_failed;
 }
@@ -258,6 +273,7 @@ void claude_pages_close(claude_pages *pages, unsigned patience_milliseconds) {
     plugin_work_forget(pages);
     spisor_memory_release(pages->shown_plugin);
     spisor_memory_release(pages->shown_server);
+    cJSON_Delete(pages->checked_entries);
     cJSON_Delete(pages->shown_rule);
     spisor_memory_release(pages->marketplace);
     page_questions_end(&pages->questions);

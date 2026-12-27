@@ -38,3 +38,8 @@ void paint_row(const terminal_writer *writer, const page_row *row) {
 void paint_gap(const terminal_writer *writer) {
     writer->heading(writer->context, "");
 }
+
+void paint_gone(const terminal_writer *writer, const char *title, const char *text) {
+    writer->title(writer->context, title, "");
+    writer->text(writer->context, text, TERMINAL_ROLE_WARNING_TEXT);
+}
