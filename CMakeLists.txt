@@ -114,6 +114,7 @@ add_library(claude_objects OBJECT
     src/service_refusal.c
     src/sessions.c
     src/sessions_seen.c
+    src/shown_address.c
     src/settings_edit.c
     src/settings_file.c
     src/settled_changes.c
