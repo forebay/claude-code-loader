@@ -7,6 +7,7 @@
 #include "environment/listing.h"
 #include "environment/no_front_door.h"
 #include "environment/other_service.h"
+#include "environment/own_header.h"
 #include "environment/own_proxy.h"
 #include "environment/sizes.h"
 #include "environment/tiers.h"
@@ -113,8 +114,9 @@ static cJSON *with_front_door(const claude_session *session, const cJSON *layers
     int is_handed = handed != NULL && variables != NULL && hand_models(session->map, handed, &models->mapped, models->lines);
     cJSON *through = is_handed ? environment_through(session->environment, &logins, &session->door, session->is_on_mac, refusal)
                                : NULL;
-    int may_start = through != NULL && is_token_or_login_left(layers, is_handed_placeholder(through, &session->door),
-                                                              models->is_bare, models->lines, refusal);
+    int is_placeholder = through != NULL && is_handed_placeholder(through, &session->door);
+    int may_start = through != NULL && is_token_or_login_left(layers, is_placeholder, models->is_bare, models->lines, refusal) &&
+                    (is_placeholder || is_header_left_to_us(layers, refusal));
     cJSON *environment = may_start ? environment_with(through, handed) : NULL;
     cJSON_Delete(through);
     cJSON_Delete(handed);
@@ -150,7 +152,8 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
                     is_service_left_to_us(session, layers, refusal) && is_proxy_passed_by(session, layers, refusal);
     cJSON *environment = may_start ? with_front_door(session, layers, models, refusal) : NULL;
     cJSON_Delete(layers);
-    if (environment != NULL && !(pass_proxy_by(environment) && add_session(session, models, environment))) {
+    if (environment != NULL && !(pass_proxy_by(environment) && tell_upstream(environment, session->upstream) &&
+                                 add_session(session, models, environment))) {
         cJSON_Delete(environment);
         return NULL;
     }
