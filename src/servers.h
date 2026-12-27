@@ -10,7 +10,7 @@
  * signInRefusal}. `scope` is `local`, `project` or `user`; of one name only the server Claude Code takes is there. `kind`
  * is `stdio`, `http`, `sse` or what else its type says. `state` is `on`, `disabled`, `rejected`, `waits-for-approval` or
  * `not-known`. `canSignIn` is whether server_sign_in has a command for it with the Claude Code at `binary`, which it has
- * not for one that runs on this computer, nor for one whose name would not reach Claude Code as it stands. Of the latter
+ * not for one that runs on this computer, nor for one Claude Code would not find by its name. Of the latter
  * `signInRefusal`, null else, says so, a {message, fix}.
  * `unreadable` names each file of servers that is there and cannot be read as JSON.
  *
