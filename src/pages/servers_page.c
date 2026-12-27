@@ -131,7 +131,7 @@ static void ask_for_check(claude_pages *pages) {
     pages->writer->go(pages->writer->context, CHECK_SERVERS_PAGE);
 }
 
-/** @implNote Whether the sign-in holds is what a check says, since Claude Code ends with 0 for some it broke off. */
+/** Has Claude Code sign in to server in this terminal; whether it answers then is left to a check. 0 when memory runs out. */
 static int sign_in(claude_pages *pages, page_texts *texts, const cJSON *server) {
     int exit_code = 0;
     cJSON *refusal = NULL;
