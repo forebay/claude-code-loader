@@ -1,5 +1,7 @@
 #include "launch.h"
 
+#include <string.h>
+
 #include "claude.h"
 #include "cli/child.h"
 #include "cli/output.h"
@@ -9,6 +11,8 @@
 #include "current_folder.h"
 #include "environment/environment.h"
 #include "environment/no_front_door.h"
+#include "environment/session_settings.h"
+#include "environment/settings_arguments.h"
 #include "find_claude.h"
 #include "fitting_lines.h"
 #include "launch_providers.h"
@@ -19,9 +23,11 @@
 #include "program/environment.h"
 #include "register.h"
 #include "run_claude.h"
+#include "session_file.h"
 #include "settings_sources.h"
 #include "spisor/allocation.h"
 #include "spisor/mutex.h"
+#include "spisor/path.h"
 #include "system.h"
 #include "text.h"
 #include "told_lines.h"
@@ -118,21 +124,28 @@ static int add_told_lines(launch_voice *voice, cJSON *environment) {
     return is_added;
 }
 
+/** Says refusal, which is freed, and answers its code; that of a stop where one was asked for, which explains itself. */
+static int refuse_unless_stopped(cJSON *refusal) {
+    int code = cli_stop_code();
+    if (code == 0) {
+        return cli_refuse_printably(refusal);
+    }
+    cJSON_Delete(refusal);
+    return code;
+}
+
 /**
  * Runs Claude Code, which has the terminal's stops to itself meanwhile: 1 with the code it ended with in *code; 0 with that
  * of a refusal, or of a stop asked for right before.
  */
-static int run_unstopped(claude_start *start, const cJSON *environment, int *code) {
+static int run_unstopped(claude_start *start, const cJSON *arguments, const cJSON *environment, int *code) {
     cJSON *refusal = NULL;
-    cJSON *arguments = cJSON_CreateStringArray(start->arguments, (int)start->count);
     const cli_child_watch watch = {hold_layers, NULL, 0, start};
     cli_give_stops_back();
     *code = cli_stop_code();
     int is_stopped = *code != 0;
-    int has_run = !is_stopped && arguments != NULL &&
-                  run_claude(start->binary, arguments, environment, &watch, code, &refusal);
+    int has_run = !is_stopped && run_claude(start->binary, arguments, environment, &watch, code, &refusal);
     cli_take_stops();
-    cJSON_Delete(arguments);
     if (!has_run && !is_stopped) {
         *code = cli_refuse_printably(refusal);
     }
@@ -154,22 +167,70 @@ static void learn_sizes(claude_start *start, claude_models *models) {
     }
 }
 
+/** The variables of after that before has not or has otherwise, freed; NULL when memory runs out. */
+static cJSON *added_variables(const cJSON *before, const cJSON *after) {
+    cJSON *added = cJSON_CreateObject();
+    const cJSON *variable;
+    cJSON_ArrayForEach(variable, after) {
+        const char *earlier = spisor_program_variable(before, variable->string);
+        int is_added = earlier == NULL || strcmp(earlier, variable->valuestring) != 0;
+        if (is_added && cJSON_AddStringToObject(added, variable->string, variable->valuestring) == NULL) {
+            cJSON_Delete(added);
+            return NULL;
+        }
+    }
+    return added;
+}
+
+/** Adds to environment what this program and the layers alone read; it by itself, freed, NULL when memory runs out. */
+static cJSON *add_ours(claude_start *start, cJSON *environment) {
+    cJSON *before = cJSON_Duplicate(environment, 1);
+    int is_added = before != NULL && add_told_lines(&start->voice, environment) && layers_add_note(environment, start->users);
+    cJSON *ours = is_added ? added_variables(before, environment) : NULL;
+    cJSON_Delete(before);
+    return ours;
+}
+
+/** Writes settings to a file of this session's; NULL as session_file_write. */
+static session_file *write_settings(const claude_start *start, const cJSON *settings, cJSON **refusal) {
+    const char *segments[] = {spisor_program_state(start->voice.program), "entries", LOADER_ID, "sessions"};
+    char *folder = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
+    char *text = settings == NULL ? NULL : cJSON_PrintUnformatted(settings);
+    session_file *file = folder == NULL || text == NULL ? NULL : session_file_write(folder, text, refusal);
+    cJSON_free(text);
+    spisor_memory_release(folder);
+    return file;
+}
+
+/** Runs Claude Code with settings of this program's own, which it goes by before every file; 0 with *code as run_unstopped. */
+static int run_with_settings(claude_start *start, const claude_session *session, const claude_models *models,
+                             cJSON *environment, int *code) {
+    cJSON *refusal = NULL;
+    cJSON *ours = add_ours(start, environment);
+    cJSON *settings = ours == NULL ? NULL : session_settings(session, models->given_settings, environment, ours, &refusal);
+    session_file *file = settings == NULL ? NULL : write_settings(start, settings, &refusal);
+    cJSON *arguments = file == NULL ? NULL : arguments_with_settings(start->arguments, start->count, session_file_path(file));
+    int has_run = arguments != NULL && run_unstopped(start, arguments, environment, code);
+    if (arguments == NULL) {
+        *code = refuse_unless_stopped(refusal);
+    }
+    session_file_end(file);
+    cJSON_Delete(arguments);
+    cJSON_Delete(settings);
+    cJSON_Delete(ours);
+    return has_run;
+}
+
 /** @implNote Asking the front door takes seconds, in which a stop may be asked for; run_unstopped looks for one. */
 static int run_with(claude_start *start, const claude_session *session) {
     claude_models models;
     cJSON *refusal = NULL;
     cJSON *environment = claude_environment(session, &models, &refusal);
     say_lines(&start->voice, start->settings.doubt, models.lines);
-    int is_ready = environment != NULL && add_told_lines(&start->voice, environment) &&
-                   layers_add_note(environment, start->users);
-    int code = cli_stop_code();
-    if (is_ready && run_unstopped(start, environment, &code)) {
+    int code = environment == NULL ? refuse_unless_stopped(refusal) : 0;
+    if (environment != NULL && run_with_settings(start, session, &models, environment, &code)) {
         say_again(start);
         learn_sizes(start, &models);
-    } else if (!is_ready && code == 0) {
-        code = cli_refuse_printably(refusal);
-    } else if (!is_ready) {
-        cJSON_Delete(refusal);
     }
     claude_models_end(&models);
     cJSON_Delete(environment);
