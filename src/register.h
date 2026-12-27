@@ -9,7 +9,7 @@
  */
 int claude_register(spisor_program *program, cJSON **refusal);
 
-/** What the last install did not come to of it, before a start; 0 as claude_register when program cannot go on. */
+/** What the last install did not come to of it, before a start or once Claude Code was installed after it; 0 as claude_register when program cannot go on. */
 int claude_finish_registration(spisor_program *program, cJSON **refusal);
 
 #endif

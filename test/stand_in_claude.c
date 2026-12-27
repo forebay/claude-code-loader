@@ -19,6 +19,7 @@
  * @file
  * Stands in for Claude Code: writes {pid, folder, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
  * tells in `claude.address` whom it would ask then, notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
+ * Where `claude.installs` names a path it stands in for the vendor's installer, and puts itself there as Claude Code instead.
  */
 
 #define FOLDER_SIZE 1024
@@ -44,10 +45,22 @@ static void own_folder(char *folder, int size) {
     }
 }
 
+static void copy_itself(const char *target) {
+    wchar_t own[FOLDER_SIZE];
+    wchar_t wide[FOLDER_SIZE];
+    if (GetModuleFileNameW(NULL, own, FOLDER_SIZE) != 0 && MultiByteToWideChar(CP_UTF8, 0, target, -1, wide, FOLDER_SIZE) != 0) {
+        (void)CopyFileW(own, wide, FALSE);
+    }
+}
+
 #else
 
 static double own_id(void) {
     return (double)getpid();
+}
+
+static void copy_itself(const char *target) {
+    (void)symlink(STAND_IN_CLAUDE_PATH, target);
 }
 
 static void own_folder(char *folder, int size) {
@@ -99,7 +112,26 @@ static void record_start(int count, char **arguments) {
     cJSON_Delete(started);
 }
 
+/** Copies itself to where `claude.installs` says and records in `installer.json` how it was called; 0 when nothing says so. */
+static int install_itself(int count, char **arguments) {
+    cJSON *target = signalled_json("claude.installs");
+    if (target == NULL) {
+        return 0;
+    }
+    cJSON *called = cJSON_CreateStringArray((const char *const *)arguments + 1, count - 1);
+    char *text = cJSON_PrintUnformatted(called);
+    signal_text("installer.json", text);
+    copy_itself(cJSON_GetStringValue(target));
+    cJSON_free(text);
+    cJSON_Delete(called);
+    cJSON_Delete(target);
+    return 1;
+}
+
 static int run(int count, char **arguments) {
+    if (install_itself(count, arguments)) {
+        return 0;
+    }
     record_start(count, arguments);
     (void)hold_while_signalled("claude.running", NULL, NULL);
     note_address(count, arguments);

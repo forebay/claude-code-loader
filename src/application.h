@@ -21,7 +21,8 @@ cJSON *application_state(const char *binary, const cJSON *version, const cJSON *
  * could not be started, and with it NULL when memory runs out.
  *
  * An exit code tells nothing of the vendor's installer, whose last program is a shell. Afterwards claude_find looks on the
- * PATH and in the vendor's folder again, claude_register registers what it finds, and the page asks for the version.
+ * PATH and in the vendor's folder again, claude_finish_registration registers this loader in what it finds, and the page
+ * asks for the version.
  */
 int run_application_command(const cJSON *command, const char *agreed, const cJSON *environment, int *exit_code,
                             cJSON **refusal);
