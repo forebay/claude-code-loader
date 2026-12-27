@@ -1,0 +1,55 @@
+#ifndef PAGES_CLAUDE_PAGES_H
+#define PAGES_CLAUDE_PAGES_H
+
+#include "cJSON.h"
+#include "environment/session.h"
+#include "forebay/pages.h"
+#include "forebay/routing.h"
+#include "runtime/config.h"
+#include "runtime/pages.h"
+#include "runtime/places.h"
+#include "runtime/processes.h"
+#include "runtime/ui.h"
+
+/** @file The pages `cc` shows: its own, those of the plugins from runtime, and those of the providers from forebay. */
+
+#define HOME_PAGE "home"
+#define MODELS_PAGE "models"
+#define PLUGIN_PAGES "spisor/"
+#define PROVIDER_PAGES "forebay/"
+
+/** What the pages are made from, all of it borrowed until they are closed. */
+typedef struct claude_pages_place {
+    /** As a start of no arguments finds it, without a front door, and with no `folder` where the user's is gone. */
+    const claude_session *session;
+    /** Why nothing can be started here whatever the settings say, a {message, fix}, NULL for nothing. */
+    const cJSON *start_refusal;
+    /** The folder of the record of sessions (sessions_seen.h). */
+    const char *record;
+    const forebay_routing_definition *flow;
+    const runtime_config_definition *config;
+    const runtime_ui_definition *ui;
+    const runtime_processes_definition *processes;
+    const runtime_places_definition *places;
+    const runtime_pages_definition *plugin_pages;
+    const forebay_pages_definition *provider_pages;
+    void *context;
+    /** The user wants Claude Code started with words, an array of texts: the pages are to end, and it starts after them. */
+    void (*start)(void *context, const cJSON *words);
+} claude_pages_place;
+
+typedef struct claude_pages claude_pages;
+
+/** Pages of place that are not in a terminal yet; NULL when memory runs out. */
+claude_pages *claude_pages_make(const claude_pages_place *place);
+
+/** What the terminal's `open` is given for them. */
+const terminal_program *claude_pages_program(const claude_pages *pages);
+
+/** Has them told with writer, which that answered: 1, or 0 with *refusal set, or with it NULL when memory runs out. */
+int claude_pages_open(claude_pages *pages, const terminal_writer *writer, cJSON **refusal);
+
+/** Ends what they still have running and frees them, before the terminal is closed; nothing for NULL. */
+void claude_pages_close(claude_pages *pages);
+
+#endif

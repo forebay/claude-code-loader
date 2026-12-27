@@ -1,0 +1,361 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#define MODEL_SCENE_FOLDER "pages-home"
+#include "pages_scene.h"
+
+#include "cli/refusal.h"
+#include "page_book.h"
+
+
+#define ON_OPEN_WINDOWS                                                                                               \
+    "An open window follows with its next prompt. The new name and the new model's size show only in a new window, "  \
+    "and a window that was opened without your Claude login needs a new one to use it. Shorten a long conversation "  \
+    "with /compact before you choose a smaller model."
+#define UNREADABLE MAP("\"opus\": \"one\"")
+
+typedef struct opened_book {
+    pages_scene scene;
+    page_book book;
+    char stand[128];
+    char keys[256];
+} opened_book;
+
+static opened_book opened;
+
+static spisor_status keep_stand(void *context, const char *id) {
+    (void)context;
+    snprintf(opened.stand, sizeof opened.stand, "%s", id);
+    return SPISOR_OK;
+}
+
+static spisor_status keep_key(void *context, const char *key, const char *label) {
+    (void)context, (void)label;
+    snprintf(opened.keys + strlen(opened.keys), sizeof opened.keys - strlen(opened.keys), "%s", key);
+    return SPISOR_OK;
+}
+
+/** Opens the pages of the scene laid out at page. */
+static void open_at(const char *page) {
+    cJSON *refusal = NULL;
+    opened.stand[0] = '\0';
+    opened.keys[0] = '\0';
+    book_start(&opened.book);
+    opened.book.writer.stand = keep_stand;
+    opened.book.writer.key = keep_key;
+    make_pages(&opened.scene);
+    opened.book.program = claude_pages_program(opened.scene.pages);
+    CHECK(claude_pages_open(opened.scene.pages, &opened.book.writer, &refusal));
+    check_text(refusal == NULL ? "open" : json_text(refusal, "message"), "open", "the pages");
+    cJSON_Delete(refusal);
+    book_open(&opened.book, page);
+}
+
+static void end_book(void) {
+    book_end(&opened.book);
+    clear_scene(&opened.scene);
+}
+
+static void lay_out(const char *stored) {
+    offer_everything();
+    lay_out_scene(&opened.scene, stored);
+}
+
+static void expect_started(const char *words, const char *label) {
+    char *started = opened.scene.started == NULL ? NULL : cJSON_PrintUnformatted(opened.scene.started);
+    check_text(started == NULL ? "nothing" : started, words, label);
+    cJSON_free(started);
+}
+
+static void expect_stored(const char *expected, const char *label) {
+    size_t length = 0;
+    char *text = (char *)spisor_read_file_reporting(SETTINGS, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
+    cJSON *stored = cJSON_Parse(text);
+    char *map = cJSON_PrintUnformatted(member(member(stored, "routing"), "modelMap"));
+    check_text(map == NULL ? "nothing" : map, expected, label);
+    cJSON_free(map);
+    cJSON_Delete(stored);
+    spisor_memory_release(text);
+}
+
+/* Home. */
+
+static void home_tells_what_the_files_know(void) {
+    lay_out(MAP("\"opus\": [" ONE ", " LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]"));
+    sign_in(&opened.scene);
+    record_session(20);
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", "{\"model\": \"opus\", \"permissions\": {\"defaultMode\": \"plan\"}}");
+    open_at(HOME_PAGE);
+    check_text(opened.book.sheet,
+               "title  | Claude Code\n"
+               "text ~/orchard on main. Claude login: there.\n"
+               "row Start | with Opus, in plan mode\n"
+               "row Continue | Fix the gate, in this folder, 20 minutes ago\n"
+               "heading \n"
+               "row Opus | Stone One | of Plum | " ON_OPEN_WINDOWS "\n"
+               "row Sonnet | Stone One | of Plum, nothing chosen | In auto mode Claude Code has Sonnet check what it is about to do, "
+               "and Stone One answers for Sonnet now. You can give Sonnet to your Claude login: parts of the conversation then go to "
+               "Anthropic. If you do not, Claude Code may ask you each time instead.\n"
+               "row Haiku | your Claude login | Grain is not there any more | Grain is not there any more, so your Claude login "
+               "answers, which you put behind it.\n"
+               "row Fable | Stone One | of Plum, nothing chosen | " ON_OPEN_WINDOWS "\n"
+               "heading \n"
+               "row Providers | 2 on\n"
+               "row spisor plugins | 3 on\n",
+               "home");
+    check_text(opened.keys, "cmior", "the keys of the page");
+    end_book();
+}
+
+static void with_nothing_chosen_the_login_answers_each(void) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row Start | a new session in this folder\n");
+    book_expect(&opened.book, "row Continue | the last session of this folder, if there is one\n");
+    book_expect(&opened.book, "row Opus | your Claude login |  | Nothing is chosen, so your Claude login answers each of them.\n");
+    book_expect(&opened.book, "row Providers | 2 on\nrow spisor plugins | 3 on\n");
+    book_expect_not(&opened.book, "nobody answers");
+    end_book();
+}
+
+static void where_nobody_answers_a_provider_is_offered_first(void) {
+    lay_out(NULL);
+    stand_in.provider_count = 0;
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "Claude login: none.\nrow Add a provider | nobody answers Claude Code yet");
+    book_expect(&opened.book, "row Start |");
+    book_expect(&opened.book, "row Opus | nobody |");
+    book_expect(&opened.book, "row Providers | none yet\n");
+    book_choose(&opened.book, "add");
+    book_expect(&opened.book, "title forebay/add\n");
+    end_book();
+    lay_out(NULL);
+    open_at(HOME_PAGE);
+    book_choose(&opened.book, "choose");
+    book_expect(&opened.book, "title Models\nrow Opus |  | nobody answers | Nothing is chosen, so nobody answers. Choose a model, or sign in");
+    end_book();
+}
+
+static void start_and_continue_end_the_pages_with_their_words(void) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    open_at(HOME_PAGE);
+    expect_started("nothing", "before a key");
+    book_choose(&opened.book, "start");
+    expect_started("[]", "Start");
+    book_choose(&opened.book, "continue");
+    expect_started("[\"--continue\"]", "Continue");
+    book_press(&opened.book, "start", "c");
+    expect_started("[\"--continue\"]", "the key of Continue");
+    end_book();
+}
+
+static void a_start_the_settings_forbid_is_told_before_it(void) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", "{\"env\": {\"CLAUDE_CODE_USE_BEDROCK\": \"1\"}}");
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row Start | not possible with your settings | ");
+    book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
+    book_expect_not(&opened.book, "nothing was started");
+    book_expect_keys(&opened.book, "start", "enter look again");
+    check_text(opened.keys, "mior", "no key continues");
+    book_press(&opened.book, "start", "c");
+    book_choose(&opened.book, "start");
+    expect_started("nothing", "a start that is refused");
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", "{}");
+    book_choose(&opened.book, "start");
+    book_expect(&opened.book, "row Start | a new session in this folder\n");
+    end_book();
+}
+
+static void in_a_folder_that_is_gone_the_pages_stand(void) {
+    static const char *const GONE_FOLDER = "the folder you are in is gone or may not be read, so nothing was started";
+    lay_out(NULL);
+    opened.scene.session.folder = NULL;
+    opened.scene.start_refusal = cli_refusal(&GONE_FOLDER, 1, "go into another folder and start again");
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "text a folder that is gone. Claude login: ");
+    book_expect(&opened.book, "not possible here | The folder you are in is gone or may not be read. Go into another folder");
+    book_choose(&opened.book, "continue");
+    expect_started("nothing", "without a folder");
+    end_book();
+}
+
+static void what_cannot_be_read_does_not_end_the_pages(void) {
+    lay_out(UNREADABLE);
+    write_scene_file(USER_FOLDER "/.claude", "settings.json", "{ no json");
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row Models | cannot be read | ");
+    book_expect(&opened.book, "row Start | not possible with your settings | ");
+    end_book();
+    lay_out(NULL);
+    stand_in.plugins_refusal = "the settings of the plugins are no JSON";
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row spisor plugins | cannot be read | The settings of the plugins are no JSON. Mend the file.\n");
+    book_expect(&opened.book, "row Models | cannot be read | The settings of the plugins are no JSON.");
+    end_book();
+}
+
+static void providers_that_are_asked_yet_are_told_as_such(void) {
+    lay_out(MAP("\"opus\": [" ONE "]"));
+    stand_in.is_read = 0;
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row Providers | asking\n");
+    book_expect_not(&opened.book, "not there any more");
+    stand_in.is_read = 1;
+    stand_in.providers[0] = (offered_provider){"plum-connector", {{NULL, NULL, NULL}}};
+    CHECK(stand_in.chooser->changed(stand_in.chooser->context) == SPISOR_OK);
+    book_wait(&opened.book);
+    book_expect(&opened.book, "row Providers | 2 on, asking plum-connector\n");
+    book_expect_not(&opened.book, "not there any more");
+    stand_in.providers[0] = (offered_provider){"Plum", {{"plum:two", "Stone Two", "two"}}};
+    CHECK(stand_in.chooser->changed(stand_in.chooser->context) == SPISOR_OK);
+    book_wait(&opened.book);
+    book_expect(&opened.book, "row Opus | nobody | Stone One is not there any more | ");
+    end_book();
+}
+
+static void a_row_leads_to_its_page_and_back(void) {
+    lay_out(MAP("\"opus\": [" ONE "]"));
+    open_at(HOME_PAGE);
+    book_choose(&opened.book, "slot/haiku");
+    book_expect(&opened.book, "title Models\n");
+    check_text(opened.stand, "slot/haiku", "where the cursor stands");
+    book_escape(&opened.book);
+    book_press(&opened.book, "start", "i");
+    book_expect(&opened.book, "title forebay/providers\n");
+    set_settings(MAP("\"opus\": [" TWO "]"));
+    book_escape(&opened.book);
+    book_expect(&opened.book, "row Opus | Stone Two | of Plum | ");
+    book_press(&opened.book, "start", "o");
+    book_expect(&opened.book, "title ");
+    book_expect_not(&opened.book, "row Start");
+    end_book();
+}
+
+/* Models. */
+
+static void models_tells_every_place_and_how_it_stands(void) {
+    lay_out(MAP("\"opus\": [" ONE ", " LOGIN "], \"haiku\": [" GRAIN ", " LOGIN "]"));
+    sign_in(&opened.scene);
+    open_at(MODELS_PAGE);
+    book_expect(&opened.book, "row Opus |  | Stone One answers | An open window follows");
+    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
+    book_expect(&opened.book, "row   2 your Claude login |  | behind it | ");
+    book_expect(&opened.book, "row Haiku |  | your Claude login answers | Grain is not there any more, so your Claude login answers, which you put "
+                              "behind it.\nrow   1 Grain | Quince | not there any more | ");
+    book_expect(&opened.book, "row   2 your Claude login |  | there | ");
+    book_expect(&opened.book, "told   nothing chosen\n");
+    book_expect(&opened.book, "row Sonnet |  | Stone One answers | In auto mode Claude Code has Sonnet check");
+    book_expect_keys(&opened.book, "slot/opus", "enter choose, b one behind it, l your Claude login, d take out");
+    book_expect_keys(&opened.book, "place/opus/0", "enter choose, l your Claude login, d take out");
+    book_expect_keys(&opened.book, "place/opus/1", "enter choose, b one behind it, d take out");
+    book_expect_keys(&opened.book, "slot/sonnet", "enter choose, l your Claude login");
+    end_book();
+}
+
+static void a_picked_model_goes_where_it_was_asked_for(void) {
+    lay_out(NULL);
+    sign_in(&opened.scene);
+    stand_in.picked_provider = "Plum", stand_in.picked_model = "two", stand_in.picked_name = "Stone Two";
+    open_at(MODELS_PAGE);
+    book_expect_not(&opened.book, "nothing chosen\n");
+    book_choose(&opened.book, "slot/opus");
+    book_expect(&opened.book, "title forebay/pick/opus\n");
+    book_choose(&opened.book, "picked");
+    book_expect(&opened.book, "title Models\n");
+    book_expect(&opened.book, "row   1 Stone Two | Plum | there | ");
+    expect_stored("{\"opus\":[{\"provider\":\"Plum\",\"model\":\"two\",\"name\":\"Stone Two\"}]}", "chosen");
+    stand_in.picked_provider = "Quince", stand_in.picked_model = "pome", stand_in.picked_name = "Pome";
+    book_press(&opened.book, "slot/opus", "b");
+    book_choose(&opened.book, "picked");
+    book_expect(&opened.book, "row   2 Pome | Quince | behind it | ");
+    book_press(&opened.book, "place/opus/1", "l");
+    book_expect(&opened.book, "row   2 your Claude login |  | behind it | ");
+    end_book();
+}
+
+static void a_model_is_taken_out_after_a_question_where_that_changes_who_answers(void) {
+    lay_out(MAP("\"opus\": [" ONE ", " LOGIN "]"));
+    sign_in(&opened.scene);
+    open_at(MODELS_PAGE);
+    book_press(&opened.book, "place/opus/1", "d");
+    book_expect(&opened.book, "title Models\n");
+    book_expect_not(&opened.book, "2 your Claude login");
+    book_press(&opened.book, "slot/opus", "d");
+    book_expect(&opened.book, "title Take Stone One out?\ntext No model is chosen then, so your Claude login answers.\n"
+                              "heading \nrow No, leave it\nrow Yes, take it out\n");
+    book_choose(&opened.book, "no");
+    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
+    book_press(&opened.book, "place/opus/0", "d");
+    book_choose(&opened.book, "yes");
+    book_expect(&opened.book, "title Models\n");
+    book_expect(&opened.book, "Nothing is chosen, so your Claude login answers each of them.");
+    expect_stored("{}", "taken out");
+    end_book();
+}
+
+static void a_choice_changed_from_elsewhere_is_shown_and_not_written_over(void) {
+    lay_out(MAP("\"opus\": [" ONE "]"));
+    sign_in(&opened.scene);
+    open_at(MODELS_PAGE);
+    set_settings(MAP("\"opus\": [" TWO "]"));
+    book_press(&opened.book, "slot/opus", "l");
+    book_expect(&opened.book, "status What you chose was changed from elsewhere meanwhile, so nothing was changed here.");
+    book_expect(&opened.book, "row   1 Stone Two | Plum | there | ");
+    book_press(&opened.book, "slot/opus", "l");
+    book_expect(&opened.book, "row   1 your Claude login |  | there | ");
+    book_expect_not(&opened.book, "status ");
+    end_book();
+}
+
+static void a_choice_that_cannot_be_read_is_said_and_read_again(void) {
+    lay_out(UNREADABLE);
+    open_at(MODELS_PAGE);
+    book_expect(&opened.book, "text What you chose cannot be read. ");
+    book_expect(&opened.book, "row Read it again | Nothing is changed while it is so.\n");
+    set_settings(MAP("\"opus\": [" ONE "]"));
+    book_choose(&opened.book, "again");
+    book_expect(&opened.book, "row   1 Stone One | Plum | there | ");
+    end_book();
+}
+
+/** The chosen models are lost with the file, so none is said not to have been chosen. */
+static void a_choice_that_is_in_doubt_is_not_said_to_be_none(void) {
+    lay_out("{ broken");
+    open_at(HOME_PAGE);
+    book_expect(&opened.book, "row Opus | nobody | what you chose cannot be read | ");
+    book_expect_not(&opened.book, "Nothing is chosen");
+    book_expect_not(&opened.book, "nobody answers Claude Code yet");
+    book_choose(&opened.book, "slot/opus");
+    book_expect_not(&opened.book, "Nothing is chosen");
+    book_press(&opened.book, "slot/opus", "l");
+    book_expect(&opened.book, "status ");
+    CHECK(opened.book.status_role == TERMINAL_ROLE_DANGER_TEXT);
+    end_book();
+}
+
+int main(void) {
+    cJSON *declared = declare_defaults();
+    home_tells_what_the_files_know();
+    with_nothing_chosen_the_login_answers_each();
+    where_nobody_answers_a_provider_is_offered_first();
+    start_and_continue_end_the_pages_with_their_words();
+    a_start_the_settings_forbid_is_told_before_it();
+    in_a_folder_that_is_gone_the_pages_stand();
+    what_cannot_be_read_does_not_end_the_pages();
+    providers_that_are_asked_yet_are_told_as_such();
+    a_row_leads_to_its_page_and_back();
+    models_tells_every_place_and_how_it_stands();
+    a_picked_model_goes_where_it_was_asked_for();
+    a_model_is_taken_out_after_a_question_where_that_changes_who_answers();
+    a_choice_changed_from_elsewhere_is_shown_and_not_written_over();
+    a_choice_that_cannot_be_read_is_said_and_read_again();
+    a_choice_that_is_in_doubt_is_not_said_to_be_none();
+    spisor_value_release(&defaults);
+    cJSON_Delete(declared);
+    return check_summary("pages_test");
+}
