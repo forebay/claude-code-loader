@@ -656,6 +656,16 @@ static void the_state_file_counts_below_every_other(void) {
     expect_gateway(&(launch){.files = {state}, .variables = "{\"CLAUDE_CONFIG_DIR\": \"" PROJECT "/of-the-user\"}"}, native(state.path));
 }
 
+static void an_older_state_file_counts_in_place_of_the_other(void) {
+    settings_place state = {USER "/.claude.json", GATEWAY};
+    settings_place older = {USER "/.claude/.config.json", GATEWAY};
+    settings_place empty = {USER "/.claude/.config.json", "{}"};
+    settings_place configured = {PROJECT "/of-the-user/.config.json", GATEWAY};
+    expect_gateway(&(launch){.files = {older}}, native(older.path));
+    expect_started(&(launch){.files = {empty, state}}, "the other is not read then");
+    expect_gateway(&(launch){.files = {configured}, .variables = "{\"CLAUDE_CONFIG_DIR\": \"" PROJECT "/of-the-user\"}"}, native(configured.path));
+}
+
 /** The project's settings files are those of the folder the option names, and no longer those of the start folder. */
 static void the_project_may_be_configured_elsewhere(void) {
     static const char *const FILES[] = {"settings.json", "settings.local.json"};
@@ -683,6 +693,7 @@ int main(void) {
     a_login_variable_the_settings_empty_is_none();
     a_token_the_settings_empty_is_told_or_not_missed();
     the_state_file_counts_below_every_other();
+    an_older_state_file_counts_in_place_of_the_other();
     the_project_may_be_configured_elsewhere();
     a_key_helper_is_a_login_and_is_not_run();
     what_an_organization_empties_is_told_as_its_doing();
