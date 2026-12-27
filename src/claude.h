@@ -180,6 +180,13 @@ extern const claude_elsewhere CLAUDE_ELSEWHERE[];
 #define CLAUDE_ENVIRONMENT_SETTING "env"
 /** The rules of an organization, the user and a repository for what a tool may do, each "Tool(pattern)". */
 #define CLAUDE_PERMISSIONS_SETTING "permissions"
+#define CLAUDE_MODE_SETTING "defaultMode"
+/** The two modes that ask the user nothing, and the settings among the permissions that switch each off with "disable". */
+#define CLAUDE_AUTO_MODE "auto"
+#define CLAUDE_BYPASS_MODE "bypassPermissions"
+#define CLAUDE_NO_AUTO_SETTING "disableAutoMode"
+#define CLAUDE_NO_BYPASS_SETTING "disableBypassPermissionsMode"
+#define CLAUDE_SWITCHED_OFF "disable"
 #define CLAUDE_PERMISSION_LISTS {"allow", "ask", "deny"}
 #define CLAUDE_SANDBOX_SETTING "sandbox"
 #define CLAUDE_SANDBOX_PATH_LISTS {"allowWrite", "denyWrite", "denyRead", "allowRead", "ask"}
