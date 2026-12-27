@@ -77,6 +77,8 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_LOCAL_SETTINGS_FILE "settings.local.json"
 #define CLAUDE_SETTINGS_ARGUMENT "--settings"
 #define CLAUDE_SOURCES_ARGUMENT "--setting-sources"
+/** Has Claude Code read the project's settings files from the folder behind it. */
+#define CLAUDE_PROJECT_ROOT_ARGUMENT "--project-config-root"
 /** Started so, or with the variable switched on, Claude Code goes by no account and no login but a key and a token. */
 #define CLAUDE_BARE_ARGUMENT "--bare"
 /** Has Claude Code go by none of the user's and the project's settings files. */
@@ -91,6 +93,22 @@ extern const claude_tier CLAUDE_TIERS[CLAUDE_TIER_COUNT];
 #define CLAUDE_SOCKET_VARIABLE "ANTHROPIC_UNIX_SOCKET"
 
 /**
+ * Set to 1 for a program that starts Claude Code and decides whom it asks: Claude Code then takes no address, service,
+ * proxy, header, model or login from the `env` of any settings, a file or `--settings`, also of one written meanwhile,
+ * starts no key helper and goes by no account, and keeps the tokens in its variables from the programs it starts.
+ *
+ * @implNote Documented for that under https://code.claude.com/docs/en/env-vars, read on 2026-12-27, and measured with
+ * Claude Code 2.1.358 on Windows. claude_options_test looks for it in the
+ * lines of that page recorded in test/recorded/claude-<version>/variables.txt: recorded anew with the options of a version,
+ * the test fails when it is documented no longer.
+ */
+#define CLAUDE_HOST_VARIABLE "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
+/** What the variables begin with that name a model or go with every request, and name no login and no address. */
+#define CLAUDE_MODEL_PREFIXES                                                                                          \
+    {"ANTHROPIC_MODEL",  "ANTHROPIC_DEFAULT_", "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_CUSTOM_MODEL_OPTION",            \
+     "ANTHROPIC_BETAS", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_SUBAGENT_MODEL"}
+
+/**
  * The options of Claude Code 2.1.358, its hidden ones included, each list ending with NULL: those whose next word is their
  * value whatever it looks like, and those that take none, or one only when it does not begin with a dash.
  *
@@ -102,6 +120,9 @@ extern const char *const CLAUDE_VALUED_OPTIONS[];
 extern const char *const CLAUDE_OTHER_OPTIONS[];
 
 #define CLAUDE_ENVIRONMENT_SETTING "env"
+/** The rules of an organization, the user and a repository for what a tool may do, each "Tool(pattern)". */
+#define CLAUDE_PERMISSIONS_SETTING "permissions"
+#define CLAUDE_PERMISSION_LISTS {"allow", "ask", "deny"}
 /** A command Claude Code runs for a key to sign in with. */
 #define CLAUDE_KEY_HELPER_SETTING "apiKeyHelper"
 /** What an organization sets of these says how its settings are read, and is none of them. */
@@ -112,6 +133,8 @@ extern const char *const CLAUDE_OTHER_OPTIONS[];
 #define CLAUDE_PLUGIN_FOLDER ".claude-plugin"
 #define CLAUDE_MARKETPLACE_FILE "marketplace.json"
 #define CLAUDE_PLUGIN_FILE "plugin.json"
+#define CLAUDE_HOOKS_SETTING "hooks"
+#define CLAUDE_HOOK_COMMAND "command"
 #define CLAUDE_HOOKS_FOLDER "hooks"
 #define CLAUDE_HOOKS_FILE "hooks.json"
 #define CLAUDE_START_EVENT "SessionStart"

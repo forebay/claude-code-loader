@@ -146,6 +146,9 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     cJSON_ArrayForEach(change, changes) {
         cJSON_DeleteItemFromObjectCaseSensitive(expected, change->string);
     }
+    if (is_handed_placeholder(expected, &(front_door){door.asked_address, json_text(recorded, "authorization")})) {
+        CHECK(spisor_program_set_variable(expected, CLAUDE_HOST_VARIABLE, "1"));
+    }
     claude_session session = session_of(recorded, &door, users);
     session.is_on_mac = is_on_mac;
     keep_sizes(session.cache, LAUNCHED, member(recorded, "knownSizes"));

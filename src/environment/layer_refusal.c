@@ -13,6 +13,10 @@ int may_count(const cJSON *layer) {
     return !is_passed_over(layer) || is_doubtful_layer(layer);
 }
 
+int may_outrank_ours(const cJSON *layer) {
+    return may_count(layer) && (is_managed_layer(layer) || is_doubtful_layer(layer));
+}
+
 cJSON *refusal_with_fix(const char *const *message, size_t count, const char *const *fix, size_t fix_count) {
     char *way_out = joined_text(fix, fix_count);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, count, way_out);

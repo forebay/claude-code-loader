@@ -95,6 +95,25 @@ static void the_recorded_options_are_the_listed_ones(void) {
     spisor_memory_release(help);
 }
 
+/** Whether page, lines of the documentation, has a row for the variable called name. */
+static int is_documented(const char *page, const char *name) {
+    char row[NAME_LENGTH];
+    snprintf(row, sizeof row, "| `%s` |", name);
+    return page != NULL && strstr(page, row) != NULL;
+}
+
+/** Without it nothing holds the placeholder's session to the front door but the settings it is handed. */
+static void the_variable_for_programs_that_start_it_is_documented(void) {
+    size_t length = 0;
+    char *page = (char *)spisor_read_file_reporting(RECORDED_VARIABLES_PATH, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
+    if (!is_documented(page, CLAUDE_HOST_VARIABLE)) {
+        fprintf(stderr, "Claude Code's documentation no longer has " CLAUDE_HOST_VARIABLE ", see src/claude.h\n");
+        check_failures++;
+    }
+    CHECK(!is_documented("| `" CLAUDE_HOST_VARIABLE "_ELSE` | x |", CLAUDE_HOST_VARIABLE));
+    spisor_memory_release(page);
+}
+
 static void no_option_is_listed_twice(void) {
     for (const char *const *option = CLAUDE_VALUED_OPTIONS; *option != NULL; option++) {
         CHECK(!is_one_of(CLAUDE_OTHER_OPTIONS, *option));
@@ -104,6 +123,7 @@ static void no_option_is_listed_twice(void) {
 int main(void) {
     a_changed_option_is_told();
     the_recorded_options_are_the_listed_ones();
+    the_variable_for_programs_that_start_it_is_documented();
     no_option_is_listed_twice();
     return check_summary("claude_options_test");
 }

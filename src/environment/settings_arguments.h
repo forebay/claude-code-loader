@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+#include "cJSON.h"
+
 /** Settings files Claude Code can be told to read, one bit each. */
 typedef enum settings_source {
     USERS_SETTINGS = 1,
@@ -18,10 +20,14 @@ typedef struct settings_arguments {
     /** The files `--setting-sources` and `--restricted` leave, as settings_source has them. */
     int sources;
     int is_bare;
+    /** The folder the last `--project-config-root` names, NULL for none. */
+    const char *project_root;
     /** Where the options end, at a `--` or behind the last argument. */
     size_t end;
     /** Whether an option this program does not know stands before another, which may be its value. */
     int is_unsure;
+    /** Whether a `--settings` stands behind such an option, so that whether it is one cannot be told. */
+    int is_settings_unsure;
 } settings_arguments;
 
 /**
@@ -34,6 +40,12 @@ typedef struct settings_arguments {
  * so that no address goes unseen.
  */
 settings_arguments read_settings_arguments(const char *const *arguments, size_t count);
+
+/**
+ * The arguments with `--settings path` in front of them, where it is an option whatever follows, and without each
+ * `--settings` read_settings_arguments goes by, which would win over it; a list freed by the caller, NULL when memory runs out.
+ */
+cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path);
 
 /** What the argument at `at` gives to `--settings` if it is an option, NULL for another. */
 const char *settings_given_at(const char *const *arguments, size_t count, size_t at);

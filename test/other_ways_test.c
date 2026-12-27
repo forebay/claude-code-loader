@@ -164,40 +164,57 @@ static void the_front_door_is_reached_without_the_users_proxy(void) {
     }
 }
 
-/** Claude Code goes by the exceptions of its settings before those it is started with. */
-static void settings_that_send_the_front_door_to_a_proxy_are_refused(void) {
+/** Expects Claude Code to be started with exceptions where settings, its `--settings`, set some. */
+static void expect_settled_exceptions(const char *variables, const char *settings, const char *exceptions) {
+    cJSON *refusal = NULL;
+    cJSON *started = start(&(launch){.variables = variables, .arguments = {"--settings", settings}}, &refusal);
+    const char *found = spisor_program_variable(started, "NO_PROXY");
+    check_text(found == NULL ? "none" : found, exceptions, settings);
+    cJSON_Delete(refusal);
+    cJSON_Delete(started);
+}
+
+/** This program's own settings put this computer behind what the user's say, so nothing of theirs is refused. */
+static void the_exceptions_of_the_settings_are_kept(void) {
+    static const char *const PROXIED = "{\"HTTPS_PROXY\": \"" PROXY "\", \"NO_PROXY\": \"b.example\"}";
+    expect_settled_exceptions(PROXIED, "{\"env\": {\"NO_PROXY\": \"a.example\"}}", "a.example,127.0.0.1");
+    expect_settled_exceptions(PROXIED, "{\"env\": {\"NO_PROXY\": \"\"}}", "127.0.0.1");
+    expect_settled_exceptions(PROXIED, "{\"env\": {\"HTTPS_PROXY\": \"\"}}", "b.example,127.0.0.1");
+    expect_settled_exceptions("{}", "{\"env\": {\"NO_PROXY\": \"a.example\", \"HTTPS_PROXY\": \"" PROXY "\"}}", "a.example,127.0.0.1");
+}
+
+/** What an organization sets wins over this program's own settings too. */
+static void an_organization_that_sends_the_front_door_to_a_proxy_is_refused(void) {
     static const char *const PROXIES[] = {"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"};
     static const char *const NAMES[] = {"NO_PROXY", "no_proxy"};
     char variables[128];
-    char settings[256];
+    char managed[256];
     char message[256];
-    char fix[256];
     for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
-        const char *told = NAMES[IS_WINDOWS ? 0 : name];
-        snprintf(message, sizeof message, "the --settings argument sets %s" WITHOUT_HERE ", so nothing was started", told);
-        snprintf(fix, sizeof fix, "add 127.0.0.1 to %s in the --settings argument", told);
+        snprintf(message, sizeof message, "Your organization sets %s" WITHOUT_HERE ", so cc cannot be used here", NAMES[IS_WINDOWS ? 0 : name]);
         for (size_t proxy = 0; proxy < sizeof PROXIES / sizeof *PROXIES; proxy++) {
             snprintf(variables, sizeof variables, "{\"%s\": \"" PROXY "\"}", PROXIES[proxy]);
-            snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example\"}}", NAMES[name]);
-            expect(&(launch){.variables = variables, .arguments = {"--settings", settings}}, message, fix, "a proxy of the user's");
-            snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"\", \"%s\": \"" PROXY "\"}}", NAMES[name], PROXIES[proxy]);
-            expect(&(launch){.arguments = {"--settings", settings}}, message, fix, "one of the settings");
+            snprintf(managed, sizeof managed, "{\"%s\": \"a.example\"}", NAMES[name]);
+            expect(&(launch){.variables = variables, .managed = managed}, message, WITH_CLAUDE ", or ask whoever manages this computer",
+                   "a proxy of the user's");
+            snprintf(managed, sizeof managed, "{\"%s\": \"\", \"%s\": \"" PROXY "\"}", NAMES[name], PROXIES[proxy]);
+            expect(&(launch){.managed = managed}, message, WITH_CLAUDE ", or ask whoever manages this computer", "one of its own");
+            snprintf(managed, sizeof managed, "{\"%s\": \"a.example\", \"%s\": \"\"}", NAMES[name], PROXIES[proxy]);
+            expect(&(launch){.variables = variables, .managed = managed}, NULL, NULL, "a proxy switched off");
         }
-        snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example\"}}", NAMES[name]);
-        expect(&(launch){.arguments = {"--settings", settings}}, NULL, NULL, "no proxy");
-        snprintf(settings, sizeof settings, "{\"env\": {\"%s\": \"a.example,127.0.0.1\", \"HTTPS_PROXY\": \"" PROXY "\"}}", NAMES[name]);
-        expect(&(launch){.arguments = {"--settings", settings}}, NULL, NULL, "this computer among them");
+        snprintf(managed, sizeof managed, "{\"%s\": \"a.example\"}", NAMES[name]);
+        expect(&(launch){.managed = managed}, NULL, NULL, "no proxy");
+        snprintf(managed, sizeof managed, "{\"%s\": \"a.example,127.0.0.1\", \"HTTPS_PROXY\": \"" PROXY "\"}", NAMES[name]);
+        expect(&(launch){.managed = managed}, NULL, NULL, "this computer among them");
     }
     expect(&(launch){.managed = "{\"HTTPS_PROXY\": \"" PROXY "\"}"}, NULL, NULL, "a proxy alone");
-    expect(&(launch){.managed = "{\"HTTPS_PROXY\": \"" PROXY "\", \"NO_PROXY\": \"a.example\"}"},
-           "Your organization sets NO_PROXY" WITHOUT_HERE ", so cc cannot be used here",
-           WITH_CLAUDE ", or ask whoever manages this computer", "an organization");
 }
 
 int main(void) {
     another_service_is_refused();
     what_asks_no_other_service_starts();
     the_front_door_is_reached_without_the_users_proxy();
-    settings_that_send_the_front_door_to_a_proxy_are_refused();
+    the_exceptions_of_the_settings_are_kept();
+    an_organization_that_sends_the_front_door_to_a_proxy_is_refused();
     return check_summary("other_ways_test");
 }
