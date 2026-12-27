@@ -133,15 +133,23 @@ static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--availabl
 
 const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
 
+static int add_command_text(cJSON *command, const char *text) {
+    char *visible = visible_command(text);
+    int is_added = visible != NULL && cJSON_AddStringToObject(command, "text", visible) != NULL;
+    spisor_memory_release(visible);
+    return is_added;
+}
+
 /** The command a marketplace wants to run, null when it wants none. One without an agreement cannot be agreed to. */
 static cJSON *read_command(const cJSON *shown) {
     const char *id = json_text(shown, "pluginId");
-    if (json_text(shown, "command") == NULL) {
+    const char *text = json_text(shown, "command");
+    if (text == NULL) {
         return cJSON_CreateNull();
     }
     cJSON *command = cJSON_CreateObject();
     return whole_or_nothing(command, command != NULL && add_name_and_marketplace(command, "plugin", id, NULL) &&
-                                         add_visible_text(command, "text", shown, "command") &&
+                                         add_command_text(command, text) &&
                                          add_text_or_null(command, "agreement", shown, "sha256"));
 }
 
