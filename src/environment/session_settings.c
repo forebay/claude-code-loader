@@ -33,23 +33,40 @@ static void forget_variable(cJSON *variables, const char *name) {
     }
 }
 
-static int settle_variable(cJSON *settled, const cJSON *environment, const char *name) {
+/** The variable at index of those that say whom Claude Code asks; NULL behind the last. */
+static const char *settled_name(size_t index) {
+    static const char *const SETTLED[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_SOCKET_VARIABLE,  CLAUDE_HOST_VARIABLE,
+                                          CLAUDE_HEADERS_VARIABLE, "NO_PROXY", "no_proxy"};
+    static const char *const SERVICES[] = CLAUDE_OTHER_SERVICES;
+    size_t count = sizeof SETTLED / sizeof *SETTLED;
+    if (index < count) {
+        return SETTLED[index];
+    }
+    return index - count < sizeof SERVICES / sizeof *SERVICES ? SERVICES[index - count] : NULL;
+}
+
+static const char *settled_value(const cJSON *environment, const char *name) {
     const char *value = spisor_program_variable(environment, name);
-    return cJSON_AddStringToObject(settled, name, value == NULL ? "" : value) != NULL;
+    return value == NULL ? "" : value;
+}
+
+int settle_environment(cJSON *environment) {
+    const char *name;
+    for (size_t index = 0; (name = settled_name(index)) != NULL; index++) {
+        if (spisor_program_variable(environment, name) == NULL && !spisor_program_set_variable(environment, name, "")) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /** What environment holds under each of the variables that say whom Claude Code asks, emptied for none, and ours; freed. */
 static cJSON *settled_variables(const cJSON *environment, const cJSON *ours) {
-    static const char *const SETTLED[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_SOCKET_VARIABLE,  CLAUDE_HOST_VARIABLE,
-                                          CLAUDE_HEADERS_VARIABLE, "NO_PROXY", "no_proxy"};
-    static const char *const SERVICES[] = CLAUDE_OTHER_SERVICES;
     cJSON *settled = cJSON_Duplicate(ours, 1);
     int are_settled = settled != NULL;
-    for (size_t index = 0; index < sizeof SETTLED / sizeof *SETTLED; index++) {
-        are_settled = are_settled && settle_variable(settled, environment, SETTLED[index]);
-    }
-    for (size_t index = 0; index < sizeof SERVICES / sizeof *SERVICES; index++) {
-        are_settled = are_settled && settle_variable(settled, environment, SERVICES[index]);
+    const char *name;
+    for (size_t index = 0; (name = settled_name(index)) != NULL; index++) {
+        are_settled = are_settled && cJSON_AddStringToObject(settled, name, settled_value(environment, name)) != NULL;
     }
     if (are_settled) {
         return settled;
