@@ -3,6 +3,7 @@
 
 /** @file A page that asks the stand-in for Claude Code (fake_claude.c), which answers from a scratch folder. */
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,6 +15,14 @@
 #include "spisor/path.h"
 #include "system.h"
 #include "text.h"
+
+#if defined(_WIN32)
+#include <direct.h>
+#define MAKE_FOLDER _mkdir
+#else
+#include <sys/stat.h>
+#define MAKE_FOLDER(path) mkdir(path, 0700)
+#endif
 
 #define PATIENCE_MILLISECONDS 60000
 
@@ -28,16 +37,21 @@ static inline char *below(const char *folder, const char *rest) {
     return spisor_path_join(IS_WINDOWS, segments, 2);
 }
 
-/** A folder in parent that was not there, freed. */
+/** A folder in parent that was not there, freed: no other test that runs meanwhile gets it too. */
 static inline char *new_folder_in(const char *parent, const char *label) {
     char name[128];
     char *folder = NULL;
-    for (int run = 0; folder == NULL || spisor_probe_file(folder) == SPISOR_FILE_PRESENT; run++) {
+    int is_made = 0;
+    for (int run = 0; !is_made; run++) {
         spisor_memory_release(folder);
         snprintf(name, sizeof name, "%s-%d", label, run);
         folder = below(parent, name);
+        is_made = MAKE_FOLDER(folder) == 0;
+        if (!is_made && errno != EEXIST) {
+            CHECK(!"the folder of the test was made");
+            break;
+        }
     }
-    CHECK(spisor_make_directories(folder) == SPISOR_OK);
     return folder;
 }
 
@@ -125,6 +139,16 @@ static inline claude_answer answer_to(const asking_page *page, const claude_ques
 /** check_text where NULL is a text that is expected not to be there. */
 static inline void check_text_or_none(const char *text, const char *expected, const char *label) {
     check_text(text == NULL ? "(none)" : text, expected == NULL ? "(none)" : expected, label);
+}
+
+/** Expects answer to hold a value, and tells what stands in its place. */
+static inline void expect_answered(const claude_answer *answer, const char *label) {
+    if (answer->state != CLAUDE_ANSWERED || answer->value == NULL) {
+        const char *message = json_text(answer->refusal, "message");
+        fprintf(stderr, "%s: expected an answer, got state %d and \"%s\" after %lld ms\n", label, (int)answer->state,
+                message == NULL ? "(nothing)" : message, (long long)(now_milliseconds() - answer->asked_at));
+        check_failures++;
+    }
 }
 
 /** Expects answer to be a failure whose message holds said. */

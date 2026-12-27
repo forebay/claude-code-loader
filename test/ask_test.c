@@ -48,7 +48,7 @@ static void an_answer_comes_with_its_time(void) {
     CHECK(answer.state == CLAUDE_NOT_ASKED && answer.value == NULL && answer.asked_at == 0);
     CHECK(claude_ask(asker, NULL));
     answer = settled(asker);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    expect_answered(&answer, "the first question");
     CHECK(answer.asked_at > 1700000000000 && answer.answered_at >= answer.asked_at);
     expect_json(answer.value, "{\"version\":\"2.1.358\",\"isSupported\":true}", "the version");
     claude_free_answer(&answer);
@@ -64,6 +64,7 @@ static void a_failure_shows_no_earlier_value_as_new(void) {
     claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
     CHECK(claude_ask(asker, NULL));
     claude_answer first = settled(asker);
+    expect_answered(&first, "the answer before a failure");
     write_text(page.folder, "version.out", "");
     write_text(page.folder, "version.err", "warming up\nno disk space left\n");
     write_text(page.folder, "version.code", "1");
@@ -119,7 +120,7 @@ static void a_hung_command_is_left_and_asked_anew(void) {
     remove_text(page.folder, "version.hang");
     CHECK(claude_ask(asker, NULL));
     answer = settled(asker);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    expect_answered(&answer, "asked anew");
     claude_free_answer(&answer);
     claude_close_asker(asker);
     close_page(&page);
@@ -165,12 +166,13 @@ static void a_change_ends_beside_a_page_that_was_left(void) {
     write_text(page.folder, "plugin-disable.go", "");
     CHECK(claude_wait(asker, PATIENCE_MILLISECONDS));
     claude_answer answer = settled(asker);
-    CHECK(answer.state == CLAUDE_ANSWERED && cJSON_IsTrue(member(answer.value, "isDone")));
+    expect_answered(&answer, "a change beside a page that was left");
+    CHECK(cJSON_IsTrue(member(answer.value, "isDone")));
     claude_free_answer(&answer);
     claude_stop(asker);
     CHECK(times_rung(&bell) == 1);
     answer = settled(asker);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    expect_answered(&answer, "a change");
     claude_free_answer(&answer);
     claude_close_asker(asker);
     close_page(&page);
@@ -200,7 +202,7 @@ static void a_change_leaves_nothing_for_the_next(void) {
     claude_asker *asker = open_running_change(&page, &bell, "next-change");
     write_text(page.folder, "plugin-disable.go", "");
     claude_answer answer = settled(asker);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    expect_answered(&answer, "a change");
     claude_free_answer(&answer);
     cJSON *words = plugin_change_words(PLUGIN_ADD, "pear@orchard", NULL, NULL);
     CHECK(claude_ask(asker, words));
