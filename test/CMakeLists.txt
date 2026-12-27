@@ -17,6 +17,7 @@ target_compile_definitions(claude_options_test PRIVATE
 claude_test(entry_test)
 target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
+claude_test(fitting_lines_test)
 
 foreach(environment_part address awaited models other_ways settings_layers users_address variables warnings window)
     claude_test(${environment_part}_test)
@@ -54,7 +55,7 @@ target_link_libraries(claude-code-loader-stopped PRIVATE spisor_program_test_hoo
 set_target_properties(claude-code-loader-stopped PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(claude-code-loader-stopped)
 
-add_executable(claude-code-loader-launching stand_in_layers.c)
+add_executable(claude-code-loader-launching stand_in_layers.c $<TARGET_OBJECTS:cli_terminal_attached_test_hook>)
 target_link_libraries(claude-code-loader-launching PRIVATE claude_start_objects claude_objects spisor_allocator)
 target_include_directories(claude-code-loader-launching PRIVATE ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/src)
 set_target_properties(claude-code-loader-launching PROPERTIES SPISOR_TEST_ONLY TRUE)
