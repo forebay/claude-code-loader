@@ -5,7 +5,6 @@
 #include "cli/terminal_question.h"
 #include "current_folder.h"
 #include "find_claude.h"
-#include "layers.h"
 #include "loader_id.h"
 #include "managed_here.h"
 #include "pages/claude_pages.h"
@@ -17,6 +16,7 @@
 #include "spisor/definition.h"
 #include "spisor/path.h"
 #include "system.h"
+#include "users_environment.h"
 
 #define DRAWING_REVISION 1
 #define SIGNAL_CODE 128
@@ -106,7 +106,7 @@ static int find_services(pages_run *run, cJSON **refusal) {
 static int prepare(pages_run *run, cJSON **refusal) {
     const char *segments[] = {spisor_program_state(run->program), "hosts", LOADER_ID};
     *refusal = NULL;
-    run->environment = layers_users_environment(spisor_program_environment(run->program));
+    run->environment = users_environment(spisor_program_environment(run->program));
     run->record = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
     run->session_files = session_files_folder(spisor_program_state(run->program));
     if (run->environment == NULL || run->record == NULL || run->session_files == NULL ||
