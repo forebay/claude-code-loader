@@ -6,8 +6,9 @@ provider that serves the model.
 ## Usage
 
 `cc` on its own opens the interface, whose first entry starts Claude Code. With words after it, such as `cc --continue`,
-or without a terminal, it starts Claude Code with those words at once. A first word `loader` is for the loader itself,
-and `cc -- loader` hands even that word to Claude Code. With no provider,
+or without a terminal, it starts Claude Code with those words at once. A first word `loader` is for the loader itself:
+`cc loader` opens the interface, and `cc loader models`, `providers`, `accounts` or `plugins` opens it there. `cc -- loader`
+hands even that word to Claude Code. With no provider,
 and while no model is chosen, Claude Code runs as it does on its own.
 
 ## An address of your own
