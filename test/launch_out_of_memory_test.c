@@ -8,6 +8,7 @@
 #include "environment/session_settings.h"
 #include "environment/settings_arguments.h"
 #include "environment/settings_layers.h"
+#include "environment/uncounted_settings.h"
 #include "launch_providers.h"
 #include "launch_settings.h"
 #include "model_choices.h"
@@ -134,6 +135,10 @@ static int start_elsewhere(cJSON **refusal) {
 /** What Claude Code is handed in place of the user's `--settings`, with a rule to write out. */
 static int hand_settings(cJSON **refusal) {
     return is_answered(session_settings(&session, given_settings, variables, variables, refusal));
+}
+
+static int look_for_uncounted(cJSON **refusal) {
+    return is_answered(uncounted_settings(&session, layers, refusal));
 }
 
 static int hand_arguments(cJSON **refusal) {
@@ -340,6 +345,7 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"an emptied token", start_emptied, NULL},
                                        {"settings handed over", hand_settings, NULL},
                                        {"arguments", hand_arguments, NULL},
+                                       {"what does not count", look_for_uncounted, NULL},
                                        {"a broken argument", start_invalid, NULL},
                                        {"an address behind --", start_elsewhere, NULL},
                                        {"choices", read_choices, NULL},

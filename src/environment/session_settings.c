@@ -34,7 +34,8 @@ static int settle_variable(cJSON *settled, const cJSON *environment, const char 
 
 /** What environment holds under each of the variables that say whom Claude Code asks, emptied for none, and ours; freed. */
 static cJSON *settled_variables(const cJSON *environment, const cJSON *ours) {
-    static const char *const SETTLED[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_SOCKET_VARIABLE, CLAUDE_HEADERS_VARIABLE, "NO_PROXY", "no_proxy"};
+    static const char *const SETTLED[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_SOCKET_VARIABLE,  CLAUDE_HOST_VARIABLE,
+                                          CLAUDE_HEADERS_VARIABLE, "NO_PROXY", "no_proxy"};
     static const char *const SERVICES[] = CLAUDE_OTHER_SERVICES;
     cJSON *settled = cJSON_Duplicate(ours, 1);
     int are_settled = settled != NULL;
