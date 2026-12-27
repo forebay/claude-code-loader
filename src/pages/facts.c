@@ -11,6 +11,7 @@
 #include "own_login.h"
 #include "program/environment.h"
 #include "said.h"
+#include "servers.h"
 #include "service_refusal.h"
 #include "sessions_seen.h"
 #include "settled_login.h"
@@ -142,6 +143,17 @@ static int read_sessions(page_facts *facts, const claude_pages_place *place) {
     facts->seen = sessions_seen(place->record, &facts->seen_refusal);
     facts->last_session = place->session->folder == NULL ? NULL : last_in(facts->seen, place->session->folder);
     return facts->seen != NULL || is_told(facts->seen_refusal);
+}
+
+/** @implNote Without a Claude Code none is signed in to, so a name stands for it that every server may be handed to. */
+static int read_servers(page_facts *facts, const claude_pages_place *place) {
+    const claude_session *session = place->session;
+    if (session->folder == NULL) {
+        facts->servers_refusal = cJSON_Duplicate(place->start_refusal, 1);
+        return is_told(facts->servers_refusal);
+    }
+    facts->servers = claude_servers(session, facts->binary == NULL ? "claude" : facts->binary, &facts->servers_refusal);
+    return facts->servers != NULL || is_told(facts->servers_refusal);
 }
 
 /* The plugins. */
@@ -310,7 +322,8 @@ static int read_choices(page_facts *facts, const claude_pages_place *place) {
 
 int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_pages_handle *providers) {
     page_facts_end(facts, place);
-    return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) && read_sessions(facts, place) &&
+    return read_folder(facts, place->session) && read_binary(facts, place) && read_start(facts, place) &&
+           read_sessions(facts, place) && read_servers(facts, place) &&
            read_plugins(facts, place) && read_offers(facts, place, providers) && read_choices(facts, place);
 }
 
@@ -322,6 +335,8 @@ void page_facts_end(page_facts *facts, const claude_pages_place *place) {
     spisor_memory_release(facts->folder);
     cJSON_Delete(facts->start_refusal);
     cJSON_Delete(facts->start);
+    cJSON_Delete(facts->servers);
+    cJSON_Delete(facts->servers_refusal);
     cJSON_Delete(facts->seen);
     cJSON_Delete(facts->seen_refusal);
     cJSON_Delete(facts->plugins_refusal);

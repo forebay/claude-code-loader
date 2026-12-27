@@ -13,6 +13,8 @@ typedef enum page_question {
     QUESTION_PLUGINS,
     /** The change of a plugin, which only page_questions_change asks. */
     QUESTION_PLUGIN_CHANGE,
+    /** The check of the servers, which starts them, so it is asked only when page_questions_ask_again says so. */
+    QUESTION_SERVER_CHECK,
     PAGE_QUESTION_COUNT
 } page_question;
 
@@ -42,6 +44,12 @@ int page_questions_bring(page_questions *questions, const char *binary, unsigned
 
 /** Has those of `asks` asked again by the next page_questions_bring. */
 void page_questions_ask_again(page_questions *questions, unsigned asks);
+
+/** Whether there is a Claude Code that can be asked more than its version. */
+int page_questions_can_ask(const page_questions *questions);
+
+/** Ends question where it is being asked, for a page that is left; an answer there is stays. */
+void page_questions_leave(page_questions *questions, page_question question);
 
 /** Asks for the change of a plugin with words, what plugin_change_words answers; 0 when memory runs out. */
 int page_questions_change(page_questions *questions, const cJSON *words);

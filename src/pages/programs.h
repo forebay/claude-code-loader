@@ -14,6 +14,9 @@ int pages_hand_over(claude_pages *pages, const char *page);
  */
 int pages_run_claude(claude_pages *pages, page_texts *texts, const char *page, const cJSON *words, int *exit_code);
 
+/** pages_run_claude for a command as server_sign_in answers it, {executable, arguments}. */
+int pages_run_command(claude_pages *pages, page_texts *texts, const char *page, const cJSON *command, int *exit_code);
+
 /** Has what was said in the terminal stand until the user pressed a key. */
 void pages_await_key(claude_pages *pages);
 
