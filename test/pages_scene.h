@@ -229,7 +229,8 @@ static inline void answer_claude(const char *name, const char *text) {
 /** A Claude Code of today that is signed in, and was asked nothing yet. */
 static inline void answer_as_claude(void) {
     static const char *const ENDINGS[] = {".hang", ".go", ".code", ".err"};
-    static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update", "agents", "attach-7c5"};
+    static const char *const NAMES[] = {"version", "auth-status", "auth-login", "update", "agents", "attach-7c5", "plugin-list", "plugin-enable", "plugin-disable",
+                                        "plugin-update", "plugin-install", "plugin-uninstall", "plugin-marketplace-add"};
     for (size_t name = 0; name < sizeof NAMES / sizeof *NAMES; name++) {
         for (size_t ending = 0; ending < sizeof ENDINGS / sizeof *ENDINGS; ending++) {
             char file[64];
@@ -241,6 +242,7 @@ static inline void answer_as_claude(void) {
     answer_claude("version.out", "2.1.358 (Claude Code)\n");
     answer_claude("auth-status.out", SIGNED_IN);
     answer_claude("agents.out", "[]\n");
+    answer_claude("plugin-list.out", "{\"installed\": [], \"available\": []}\n");
 }
 
 /* The sessions Claude Code and the record of the loader know. */
@@ -256,6 +258,22 @@ static inline void answer_as_claude(void) {
 #define RECORDED                                                                                                       \
     "[" SEEN("gate", ORCHARD, "\"Fix the gate\"") ", " SEEN("quince", ORCHARD, "\"Plant the quince\"") ", "            \
     SEEN("4f1c9a77", MEADOW, "null") "]"
+
+/* The plugins Claude Code tells of. */
+
+#define SOME_PLUGINS                                                                                                   \
+    "{\"installed\": ["                                                                                                \
+    "{\"id\": \"pruning@orchard-tools\", \"version\": \"1.4.0\", \"scope\": \"user\", \"enabled\": true},"              \
+    "{\"id\": \"grafting@orchard-tools\", \"version\": \"0.9.2\", \"scope\": \"user\", \"enabled\": true, "             \
+    "\"description\": \"Grafts one plan onto another\", "                                                             \
+    "\"errors\": [\"Its hook names a program that is not there: graft-check\"]},"                                      \
+    "{\"id\": \"weather@meadow\", \"version\": \"2.0.1\", \"scope\": \"user\", \"enabled\": false},"                    \
+    "{\"id\": \"weather@meadow\", \"version\": \"2.0.1\", \"scope\": \"project\", \"enabled\": true},"                  \
+    "{\"id\": \"review@builtin\", \"scope\": \"user\", \"enabled\": true}],"                                        \
+    "\"available\": ["                                                                                                 \
+    "{\"pluginId\": \"beekeeping@orchard-tools\", \"description\": \"Keeps the hives in order\"},"                    \
+    "{\"pluginId\": \"cider@orchard-tools\", \"description\": \"Presses what is ripe\"},"                             \
+    "{\"pluginId\": \"compost@meadow\", \"description\": \"Turns the heap once a week\"}]}\n"
 
 #define ONE "{\"provider\": \"Plum\", \"model\": \"one\", \"name\": \"Stone One\"}"
 #define TWO "{\"provider\": \"Plum\", \"model\": \"two\", \"name\": \"Stone Two\"}"
@@ -341,7 +359,7 @@ static inline void make_pages(pages_scene *scene) {
 }
 
 static inline void clear_scene(pages_scene *scene) {
-    claude_pages_close(scene->pages);
+    claude_pages_close(scene->pages, 0);
     cJSON_Delete(scene->started);
     cJSON_Delete(scene->start_refusal);
     cJSON_Delete(scene->environment);
