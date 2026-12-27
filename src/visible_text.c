@@ -11,6 +11,9 @@
 /** The most bytes one character is written with as its number, `<U+10FFFF>`. */
 #define NUMBER_BYTES 10
 
+/** The most bytes the count of a run of spaces is written with, `<18446744073709551615 spaces>`. */
+#define COUNT_BYTES 30
+
 typedef struct character_range {
     uint32_t first;
     uint32_t last;
@@ -54,6 +57,38 @@ char *visible_text(const char *text) {
         *end = '\0';
     }
     return visible;
+}
+
+/** Whether a page would draw the count spaces at `at` in command otherwise than they stand there. */
+static int is_run_lost(const char *command, const char *at, size_t count) {
+    return count > 1 || (count == 1 && (at == command || at[count] == '\0'));
+}
+
+/** command with its lost runs of spaces counted. */
+static char *counted_spaces(const char *command) {
+    char *counted = spisor_memory_allocate(strlen(command) * COUNT_BYTES + 1);
+    char *end = counted;
+    while (counted != NULL && *command != '\0') {
+        size_t count = strspn(command, " ");
+        int is_at_start = end == counted;
+        if (is_run_lost(is_at_start ? command : NULL, command, count)) {
+            end += snprintf(end, COUNT_BYTES + 1, count == 1 ? "<%zu space>" : "<%zu spaces>", count);
+            command += count;
+        } else {
+            *end++ = *command++;
+        }
+    }
+    if (counted != NULL) {
+        *end = '\0';
+    }
+    return counted;
+}
+
+char *visible_command(const char *command) {
+    char *visible = visible_text(command);
+    char *counted = visible == NULL ? NULL : counted_spaces(visible);
+    spisor_memory_release(visible);
+    return counted;
 }
 
 int add_visible(cJSON *object, const char *name, const char *text) {
