@@ -21,6 +21,9 @@ int has_own_login(const cJSON *environment, const char *placeholder, int is_on_m
  */
 int has_bare_login(const cJSON *environment, const char *placeholder);
 
+/** Whether what Claude Code keeps on disk is an account, by the rules of has_own_login. */
+int has_kept_account(const cJSON *environment, int is_on_mac, int *is_out_of_memory);
+
 /** Whether Claude Code keeps an API key in its state file. Sets *is_out_of_memory to 1 when memory runs out. */
 int has_kept_key(const cJSON *environment, int *is_out_of_memory);
 

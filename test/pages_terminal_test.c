@@ -457,7 +457,7 @@ static void what_is_not_known_is_shown_as_that(int columns) {
 }
 
 static void the_limits_are_shown_as_they_were_told(int columns) {
-    static const char *const SHOWN[][2] = {{LIMITS_OVER, "no number came"}, {LIMITS_UNREAD, "cannot be read"}, {"limits-none", "No number yet"}};
+    static const char *const SHOWN[][2] = {{LIMITS_OVER, "no number came"}, {LIMITS_UNREAD, "are damaged"}, {"limits-none", "No number yet"}};
     pseudo_terminal terminal;
     terminal_start(&terminal, columns, itself, PROGRAM_MODE, LIMITS);
     terminal_wait_for(&terminal, "62%");

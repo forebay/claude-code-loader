@@ -17,6 +17,13 @@
  * place: 2026-12-27 is a Sunday.
  */
 
+#if defined(_WIN32)
+#include <direct.h>
+#define REMOVE_FOLDER _rmdir
+#else
+#define REMOVE_FOLDER rmdir
+#endif
+
 #define UNKNOWN_BAR (-1)
 
 static usage_limits limits;
@@ -191,7 +198,63 @@ static void nothing_kept_and_nothing_readable_are_two_things(void) {
     CHECK(limits.state == LIMITS_UNKNOWN && limits.count == 0);
     write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
     read_limits();
-    CHECK(limits.state == LIMITS_UNREADABLE && limits.count == 0);
+    CHECK(limits.state == LIMITS_DAMAGED && limits.count == 0);
+    write_scene_file(SETTINGS_FOLDER, "limits.json", "{\"format\": 7, \"headers\": {}}");
+    read_limits();
+    CHECK(limits.state == LIMITS_OF_ANOTHER_VERSION && limits.count == 0);
+    write_scene_file(SETTINGS_FOLDER, "limits.json", "[]");
+    read_limits();
+    CHECK(limits.state == LIMITS_DAMAGED);
+    remove_scene_file(SETTINGS_FOLDER, "limits.json");
+    CHECK(spisor_make_directories(LIMITS_RECORD) == SPISOR_OK);
+    read_limits();
+    CHECK(limits.state == LIMITS_UNREADABLE);
+    CHECK(REMOVE_FOLDER(LIMITS_RECORD) == 0);
+}
+
+static void a_number_of_a_time_to_come_is_not_known(void) {
+    const forebay_pair headers[] = {{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", second_said(at(4, 9, 0))}};
+    read_kept(headers, 2, at(0, 14, 2));
+    expect_bar(usage_limit_of(&limits, LIMIT_WEEK), "Week", at(0, 13, 52), 620, "as of 14:02, new on Thu 09:00");
+    expect_bar(usage_limit_of(&limits, LIMIT_WEEK), "Week", at(0, 13, 51), UNKNOWN_BAR, "told at a time that is still to come, so not known");
+}
+
+static void a_window_of_no_known_length_is_out_of_date_after_a_day(void) {
+    const forebay_pair lone = {"anthropic-ratelimit-unified-7d_pear-utilization", "0.5"};
+    const forebay_pair ending[] = {lone, {"anthropic-ratelimit-unified-7d_pear-reset", second_said(at(4, 9, 0))}};
+    read_kept(&lone, 1, at(0, 14, 2));
+    expect_bar(limits.list, "7d_pear", at(1, 14, 1), 500, "as of Sun 14:02, when it is new again was not told");
+    expect_bar(limits.list, "7d_pear", at(1, 14, 2), UNKNOWN_BAR, "the last number, of Sun 14:02, is out of date");
+    read_kept(ending, 2, at(0, 14, 2));
+    expect_bar(limits.list, "7d_pear", at(2, 14, 2), 500, "as of Sun 14:02, new on Thu 09:00");
+}
+
+/** Writes a record of count windows as a front door gone wrong would. */
+static void write_windows(int count) {
+    size_t size = (size_t)count * 128 + 128;
+    char *text = spisor_memory_allocate(size);
+    size_t length = (size_t)snprintf(text, size, "{\"format\": 1, \"door\": \"d\", \"login\": 1, \"headers\": {");
+    for (int index = 0; index < count; index++) {
+        length += (size_t)snprintf(text + length, size - length, "%s\"anthropic-ratelimit-unified-%dd-utilization\": {\"value\": \"0.5\", \"at\": %lld}",
+                                   index == 0 ? "" : ", ", index + 1, (long long)at(0, 14, 2) * 1000);
+    }
+    snprintf(text + length, size - length, "}}");
+    write_scene_file(SETTINGS_FOLDER, "limits.json", text);
+    spisor_memory_release(text);
+}
+
+static void more_windows_than_anybody_has_are_not_all_read(void) {
+    write_windows(MOST_LIMITS);
+    read_limits();
+    CHECK(limits.count == MOST_LIMITS && !limits.is_cut);
+    write_windows(MOST_LIMITS + 1);
+    read_limits();
+    CHECK(limits.count == MOST_LIMITS && limits.is_cut);
+    write_windows(20000);
+    int64_t began = now_milliseconds();
+    read_limits();
+    int64_t took = now_milliseconds() - began;
+    CHECK(limits.count == MOST_LIMITS && limits.is_cut && took < 30000);
     remove_scene_file(SETTINGS_FOLDER, "limits.json");
 }
 
@@ -204,6 +267,9 @@ int main(void) {
     a_value_keeps_the_time_it_was_told_at();
     the_week_of_one_model_has_no_name();
     nothing_kept_and_nothing_readable_are_two_things();
+    a_number_of_a_time_to_come_is_not_known();
+    a_window_of_no_known_length_is_out_of_date_after_a_day();
+    more_windows_than_anybody_has_are_not_all_read();
     usage_limits_end(&limits);
     return check_summary("limits_test");
 }
