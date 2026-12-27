@@ -1,6 +1,7 @@
 #include "native_host_fixture.h"
 
 #include "claude_world.h"
+#include "told_lines.h"
 
 /** @file The hook of a session's start, run by the starter the installed entry names, as Claude Code runs it. */
 
@@ -77,11 +78,64 @@ static void a_hook_needs_no_library(void) {
     finish_world(&world);
 }
 
+/** Expects the hook to answer expected, a JSON text, or nothing for "", where the launch left told, NULL for nothing. */
+static void expect_told(host_world *world, const char *told, const char *expected, const char *label) {
+    program run;
+    const char *arguments[] = {"hook", "told-at-launch", NULL};
+    cJSON *list = strings_of(arguments);
+    cJSON *environment = world_environment_with_path(world, world->bin);
+    if (told != NULL) {
+        cJSON_AddStringToObject(environment, TOLD_LINES_VARIABLE, told);
+    }
+    prepare_program(&run, world->streams, "told");
+    program_start(&run, LOADER_PATH, list, environment, world->base.root, 1);
+    CHECK(program_finish(&run, 60000) == 0);
+    check_text(run.out, expected, label);
+    check_text(run.err, "", label);
+    program_free(&run);
+    cJSON_Delete(environment);
+    cJSON_Delete(list);
+}
+
+static void what_the_launch_told_is_told_again(void) {
+    host_world world;
+    start_claude_world(&world, "hook-told");
+    expect_told(&world, "[\"opus is answered by pear\",\"a \\\"b\\\" \xC3\xA9\"]",
+                "{\"systemMessage\":\"opus is answered by pear\\na \\\"b\\\" \xC3\xA9\"}", "two lines");
+    expect_told(&world, "[\"a\\u001b[2Kb\\nc\"]", "{\"systemMessage\":\"a<U+001B>[2Kb<U+000A>c\"}", "what is not seen");
+    expect_told(&world, "[]", "", "a launch that said nothing");
+    expect_told(&world, NULL, "", "a start without a launch");
+    expect_told(&world, "", "", "an empty variable");
+    expect_told(&world, "[\"cut", "", "no JSON");
+    expect_told(&world, "\"a\"", "", "no array");
+    expect_told(&world, "[\"a\",1,\"b\"]", "{\"systemMessage\":\"a\\nb\"}", "what is no text");
+    finish_world(&world);
+}
+
+#define LONG_LINE 4000
+
+/** @implNote Past 10,000 characters Claude Code shows the path of a file and the first 2,000 in place of the message. */
+static void more_than_claude_code_shows_is_left_out_by_whole_lines(void) {
+    host_world world;
+    start_claude_world(&world, "hook-long");
+    char line[LONG_LINE + 1];
+    char told[4 * LONG_LINE + 64];
+    char expected[3 * LONG_LINE];
+    memset(line, 'a', LONG_LINE);
+    line[LONG_LINE] = '\0';
+    snprintf(told, sizeof told, "[\"%s\",\"%s\",\"%s\",\"b\"]", line, line, line);
+    snprintf(expected, sizeof expected, "{\"systemMessage\":\"%s\\n%s\\n(2 more, shown again when Claude Code ends)\"}", line, line);
+    expect_told(&world, told, expected, "four lines, of which two fit");
+    finish_world(&world);
+}
+
 int main(void) {
     user_path_guard guard;
     guard_user_path(&guard);
     a_start_is_recorded_and_nothing_is_said();
     a_hook_needs_no_library();
+    what_the_launch_told_is_told_again();
+    more_than_claude_code_shows_is_left_out_by_whole_lines();
     expect_user_path_unchanged(&guard);
     return check_summary("hook_test");
 }
