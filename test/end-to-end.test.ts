@@ -302,7 +302,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const { environment } = launched();
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     expect(environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
-    const told = entryHooks().SessionStart.find(({ matcher }) => matcher === "startup|resume")!.hooks[0]!;
+    const told = entryHooks().SessionStart.flatMap(({ hooks }) => hooks).find(({ args }) => args.includes("told-at-launch"))!;
     const run = spawnSync(told.command, told.args, { cwd: world.base, env: environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
     expect(Object.keys(JSON.parse(run.stdout))).toEqual(["systemMessage"]);
     expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
