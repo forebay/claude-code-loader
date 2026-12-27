@@ -2,15 +2,12 @@
 
 #include <string.h>
 
-#include "claude.h"
-#include "cli/refusal.h"
 #include "cli/terminal_question.h"
 #include "current_folder.h"
 #include "find_claude.h"
 #include "layers.h"
 #include "loader_id.h"
 #include "managed_here.h"
-#include "nothing_started.h"
 #include "pages/claude_pages.h"
 #include "program/environment.h"
 #include "service_refusal.h"
@@ -52,21 +49,15 @@ static void start_after_pages(void *context, const cJSON *words) {
     }
 }
 
-/** Says in run why no start can come of anything here; 0 with *refusal set or NULL when that could not be found out. */
-static int look_for_start(pages_run *run, cJSON **refusal) {
-    static const char *const MISSING = CLAUDE_LABEL " was not found on your PATH" NOTHING_STARTED;
-    char *binary = NULL;
+/** Finds the folder the user is in, or says in run why no start can come of it; 0 when memory runs out. */
+static int find_folder(pages_run *run) {
     run->folder = current_folder(&run->start_refusal);
-    if (run->folder == NULL) {
-        return run->start_refusal != NULL;
-    }
-    if (!claude_find(run->program, &binary, refusal)) {
-        return 0;
-    }
-    run->start_refusal = binary == NULL ? cli_refusal(&MISSING, 1, "install " CLAUDE_LABEL ", or put it on your PATH") : NULL;
-    int is_known = binary != NULL || run->start_refusal != NULL;
-    spisor_memory_release(binary);
-    return is_known;
+    return run->folder != NULL || run->start_refusal != NULL;
+}
+
+static int look_for_claude(void *context, char **binary, cJSON **refusal) {
+    const pages_run *run = context;
+    return claude_find(run->program, binary, refusal);
 }
 
 /** Finds the services the pages are made with; 0 with *refusal set. */
@@ -98,7 +89,7 @@ static int prepare(pages_run *run, cJSON **refusal) {
     *refusal = NULL;
     run->environment = layers_users_environment(spisor_program_environment(run->program));
     run->record = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
-    if (run->environment == NULL || run->record == NULL || !find_services(run, refusal) || !look_for_start(run, refusal)) {
+    if (run->environment == NULL || run->record == NULL || !find_services(run, refusal) || !find_folder(run)) {
         return 0;
     }
     run->session = (claude_session){.environment = run->environment,
@@ -111,6 +102,7 @@ static int prepare(pages_run *run, cJSON **refusal) {
     run->place.start_refusal = run->start_refusal;
     run->place.record = run->record;
     run->place.context = run;
+    run->place.find = look_for_claude;
     run->place.start = start_after_pages;
     run->pages = claude_pages_make(&run->place);
     return run->pages != NULL;

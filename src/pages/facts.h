@@ -6,6 +6,8 @@
 
 /** How Claude Code stands, as files alone tell it. What is NULL is not known, and the refusal beside it says why. */
 typedef struct page_facts {
+    /** Claude Code's path. Where it is NULL `start_refusal` says why. */
+    char *binary;
     /** The user's folder with its branch, as they are told it. */
     char *folder;
     int has_own_login;
@@ -38,5 +40,8 @@ int page_facts_read(page_facts *facts, const claude_pages_place *place, forebay_
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);
 
 void page_facts_end(page_facts *facts, const claude_pages_place *place);
+
+/** path as the user of environment writes it, with ~ for their own folder, freed; NULL when memory runs out. */
+char *shortened_path(const cJSON *environment, const char *path);
 
 #endif
