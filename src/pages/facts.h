@@ -1,7 +1,6 @@
 #ifndef PAGES_FACTS_H
 #define PAGES_FACTS_H
 
-#include "usage_limits.h"
 #include "login_method.h"
 #include "model_choices.h"
 #include "pages/claude_pages.h"
@@ -43,8 +42,6 @@ typedef struct page_facts {
     const runtime_config_plugin *front_door;
     size_t broken_plugin_count;
     cJSON *plugins_refusal;
-    /** What the front door keeps of the limits of the user's login (usage_limits.h). */
-    usage_limits limits;
     /** Whether it is known which connectors are on, how many are, and the ids of those that have not said what they offer. */
     int are_providers_read;
     int provider_count;
@@ -70,9 +67,6 @@ login_method page_login(const page_facts *facts);
 
 /** Whether that, passed on by the front door, answers for the models given to the user's own login. */
 int is_login_answering(const page_facts *facts);
-
-/** Whether that is a Claude login, whose limits the user then uses. */
-int is_claude_login_paying(const page_facts *facts);
 
 /** What the models are read from and written through, while facts holds. */
 model_place page_model_place(const page_facts *facts, const claude_pages_place *place);

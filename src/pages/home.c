@@ -7,7 +7,6 @@
 #include "now.h"
 #include "pages/ago.h"
 #include "pages/claude_state.h"
-#include "pages/limit_rows.h"
 #include "pages/login_words.h"
 #include "pages/model_rows.h"
 #include "pages/paint.h"
@@ -35,7 +34,6 @@
 #define CLAUDE_PLUGINS_KEY "p"
 #define SERVERS_KEY "v"
 #define AUTO_MODE_KEY "a"
-#define LIMITS_KEY "l"
 #define SETTINGS_KEY "t"
 #define SIGN_IN_KEY "g"
 
@@ -355,7 +353,6 @@ static void tell_keys(const claude_pages *pages) {
                 {CLAUDE_PLUGINS_KEY, "plugins", 1},
                 {SERVERS_KEY, "servers", 1},
                 {AUTO_MODE_KEY, "auto mode", 1},
-                {LIMITS_KEY, "limits", 1},
                 {SETTINGS_KEY, "settings", 1},
                 {PROVIDERS_KEY, "providers", 1},
                 {PLUGINS_KEY, "spisor plugins", 1},
@@ -380,9 +377,6 @@ static void tell_silence(const claude_pages *pages, page_texts *texts) {
 static void tell(claude_pages *pages, page_texts *texts) {
     pages->writer->title(pages->writer->context, "", claude_version_said(pages, texts));
     tell_place(pages, texts);
-    if (is_claude_login_paying(&pages->facts)) {
-        tell_week(pages->writer, texts, &pages->facts.limits);
-    }
     tell_starts(pages, texts);
     tell_waiting(pages, texts);
     tell_models(pages, texts);
@@ -431,7 +425,6 @@ static const char *page_behind(const char *row, const char *key) {
                 {CLAUDE_PLUGINS_PAGE, CLAUDE_PLUGINS_KEY, CLAUDE_PLUGINS_PAGE},
                 {SERVERS_PAGE, SERVERS_KEY, SERVERS_PAGE},
                 {AUTO_MODE_PAGE, AUTO_MODE_KEY, AUTO_MODE_PAGE},
-                {LIMITS_PAGE, LIMITS_KEY, LIMITS_PAGE},
                 {SETTINGS_PAGE, SETTINGS_KEY, SETTINGS_PAGE},
                 {PROVIDERS_ROW, PROVIDERS_KEY, PROVIDER_PAGES "providers"},
                 {PLUGINS_ROW, PLUGINS_KEY, PLUGIN_PAGES "plugins"},
