@@ -1,6 +1,7 @@
 #include "asking.h"
 #include "cli/child.h"
 #include "server_sign_in.h"
+#include "spisor/allocation.h"
 
 /** @file What Claude Code is handed to sign in to a server whose name a repository wrote. */
 
@@ -17,7 +18,7 @@ static void expect_handed_on(const asking_page *page, const cJSON *command, cons
     CHECK(exit_code == 0 && refusal == NULL);
     cJSON_Delete(refusal);
     const char *parts[3] = {"mcp login -- ", id, "\n"};
-    char *expected = joined_text(parts, 3);
+    char *expected = spisor_joined_text(parts, 3);
     char *calls = read_text(page->folder, "calls");
     check_text_or_none(calls, expected, id);
     spisor_memory_release(calls);

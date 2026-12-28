@@ -92,7 +92,7 @@ int tell_upstream(cJSON *environment, const char *upstream) {
     char *users = users_headers(headers == NULL ? "" : headers);
     char *address = escaped(upstream);
     const char *parts[] = {users, FRONT_DOOR_UPSTREAM_HEADER ": ", address};
-    char *whole = users == NULL || address == NULL ? NULL : joined_text(parts, sizeof parts / sizeof *parts);
+    char *whole = users == NULL || address == NULL ? NULL : spisor_joined_text(parts, sizeof parts / sizeof *parts);
     int is_told = whole != NULL && spisor_program_set_variable(environment, CLAUDE_HEADERS_VARIABLE, whole);
     spisor_memory_release(whole);
     spisor_memory_release(address);

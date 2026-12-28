@@ -70,7 +70,7 @@ static cJSON *unreadable_refusal(const layer_origin *origin) {
     if (origin->kind > LOCAL_FILE_LAYER) {
         return cli_refusal(message, 2, READABLE_ARGUMENT);
     }
-    char *way_out = joined_text(origin->kind == STATE_LAYER ? state_fix : settings_fix, 3);
+    char *way_out = spisor_joined_text(origin->kind == STATE_LAYER ? state_fix : settings_fix, 3);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, 2, way_out);
     spisor_memory_release(way_out);
     return refusal;

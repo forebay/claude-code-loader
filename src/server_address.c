@@ -38,7 +38,7 @@ static char *as_http(const char *url) {
     for (size_t index = 0; index < 2; index++) {
         if (begins_with_scheme(url, SOCKETS[index][0])) {
             const char *parts[2] = {SOCKETS[index][1], url + strlen(SOCKETS[index][0])};
-            return joined_text(parts, 2);
+            return spisor_joined_text(parts, 2);
         }
     }
     return spisor_memory_duplicate_text(url);

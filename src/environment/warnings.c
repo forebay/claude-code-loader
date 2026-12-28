@@ -5,11 +5,10 @@
 #include "claude.h"
 #include "environment/lines.h"
 #include "spisor/allocation.h"
-#include "text.h"
 
 static int add_name(char **names, const char *name) {
     const char *parts[3] = {*names == NULL ? "" : *names, *names == NULL ? "" : ", ", name};
-    char *longer = joined_text(parts, 3);
+    char *longer = spisor_joined_text(parts, 3);
     spisor_memory_release(*names);
     *names = longer;
     return longer != NULL;

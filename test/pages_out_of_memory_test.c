@@ -9,6 +9,7 @@
 #include "page_book.h"
 #include "pages/own.h"
 #include "pages/plugin_work.h"
+#include "spisor/allocation.h"
 #include "spisor/json_allocation.h"
 
 /**
@@ -100,7 +101,7 @@ static char *stored_choices(void) {
     char *choices = (char *)spisor_read_file_reporting(SETTINGS, &length, &(spisor_read_outcome){SPISOR_READ_FAILED});
     char *settings = read_scene_file(USER_FOLDER "/.claude", "settings.json");
     const char *parts[2] = {choices, settings};
-    char *stored = joined_text(parts, 2);
+    char *stored = spisor_joined_text(parts, 2);
     spisor_memory_release(choices);
     spisor_memory_release(settings);
     return stored;
