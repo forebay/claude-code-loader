@@ -3,7 +3,7 @@
 #include "cli/refusal.h"
 #include "front_door.h"
 #include "nothing_started.h"
-#include "service_refusal.h"
+#include "program/service_refusal.h"
 #include "spisor/allocation.h"
 #include "spisor/json_file.h"
 #include "spisor/json_value.h"
@@ -18,7 +18,7 @@ static int read_own(const settings_sources *sources, cJSON **own, cJSON **refusa
     if (status == SPISOR_OK) {
         status = spisor_json_of_value(&held.root, own);
     }
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     service->release_tree(service->context, &held);
     service->release_refusal(service->context, &why);
     return status == SPISOR_OK;
@@ -103,7 +103,7 @@ static int read_front_door(const settings_sources *sources, const cJSON *manifes
                                     .settings = &MAP, .setting_count = 1,
                                     .access = member(manifest, "access") == NULL ? NULL : &access.root};
     spisor_status status = is_known ? read_choices(config, &plugin, settings, &why) : SPISOR_OUT_OF_MEMORY;
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     config->release_refusal(config->context, &why);
     spisor_value_release(&defaults);
     spisor_value_release(&access);

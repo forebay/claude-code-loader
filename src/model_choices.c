@@ -6,7 +6,7 @@
 #include "front_door.h"
 #include "model_answers.h"
 #include "model_map/model_map.h"
-#include "service_refusal.h"
+#include "program/service_refusal.h"
 #include "spisor/json_value.h"
 #include "text.h"
 
@@ -61,7 +61,7 @@ static int read_stored(const model_place *place, stored_choices *stored, cJSON *
     if (status == SPISOR_OK) {
         status = read_doubt(place, &stored->doubt, &why);
     }
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     place->config->release_refusal(place->config->context, &why);
     return status == SPISOR_OK;
 }
@@ -348,7 +348,7 @@ static spisor_status write_map(const model_place *place, const cJSON *map, spiso
 static int write_change(const model_place *place, cJSON *routing, const model_change *change, cJSON **refusal) {
     spisor_refusal why = SPISOR_INIT(spisor_refusal);
     spisor_status status = apply(routing, change) ? write_map(place, member(routing, MAP_MEMBER), &why) : SPISOR_OUT_OF_MEMORY;
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     place->config->release_refusal(place->config->context, &why);
     return status == SPISOR_OK;
 }

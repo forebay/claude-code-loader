@@ -108,17 +108,6 @@ target_include_directories(claude-code-loader-launching PRIVATE ${spisor_library
 set_target_properties(claude-code-loader-launching PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(claude-code-loader-launching)
 
-add_library(stand-in-terminal SHARED stand_in_terminal.c)
-target_include_directories(stand-in-terminal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${spisor_library_SOURCE_DIR}/include)
-target_compile_definitions(stand-in-terminal PRIVATE $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS>)
-set_target_properties(stand-in-terminal PROPERTIES SPISOR_TEST_ONLY TRUE C_VISIBILITY_PRESET hidden)
-spisor_strict_warnings(stand-in-terminal)
-weivel_contract(stand-in-terminal terminal.pages.0 DEFINITION terminal_pages ANSWERED_BY terminal_pages_table
-    HEADERS ${spisor_library_SOURCE_DIR}/include/spisor/status.h ${spisor_library_SOURCE_DIR}/include/terminal/pages.h
-    STATUS spisor_status REFUSAL spisor_refusal)
-weivel_carry_contracts(stand-in-terminal FUNCTION terminal_pages_contracts
-    EXPORT STAND_IN_TERMINAL_API INCLUDE stand_in_terminal.h)
-
 add_executable(stand-in-claude stand_in_claude.c)
 target_link_libraries(stand-in-claude PRIVATE spisor_program spisor_allocator)
 target_include_directories(stand-in-claude PRIVATE ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/src)
@@ -173,9 +162,6 @@ function(claude_installed_test name)
         LOADER_STOPPED_PATH="$<TARGET_FILE:claude-code-loader-stopped>"
         LAUNCHING_LOADER_PATH="$<TARGET_FILE:claude-code-loader-launching>"
         STAND_IN_CLAUDE_PATH="$<TARGET_FILE:stand-in-claude>"
-        STAND_IN_TERMINAL_PATH="$<TARGET_FILE:stand-in-terminal>"
-        STAND_IN_TERMINAL_NAME="$<TARGET_FILE_NAME:stand-in-terminal>"
-        STAND_IN_TERMINAL_DECLARATION_PATH="${CMAKE_CURRENT_SOURCE_DIR}/stand_in_terminal.json"
         LOADER_MANIFEST_PATH="${PROJECT_SOURCE_DIR}/host.json" LOADER_STANDARD_PATH="${PROJECT_SOURCE_DIR}/standard.json"
         WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" WEIVEL_CORE_NAME="$<TARGET_FILE_NAME:weivel_core_shared>"
         RUNTIME_PATH="$<TARGET_FILE:runtime>"
@@ -184,7 +170,7 @@ function(claude_installed_test name)
         FOREBAY_LIBRARY_NAME="$<TARGET_FILE_NAME:forebay_library>"
         FOREBAY_LIBRARY_DECLARATION_PATH="${forebay_library_SOURCE_DIR}/library.json")
     add_dependencies(${name} claude-code-loader claude-code-loader-stopped claude-code-loader-launching
-        stand-in-claude stand-in-terminal weivel_core_shared runtime forebay_library)
+        stand-in-claude weivel_core_shared runtime forebay_library)
 endfunction()
 
 claude_installed_test(register_test)
