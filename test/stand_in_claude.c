@@ -6,6 +6,8 @@
 #include "spisor/allocation.h"
 #include "stand_in_signals.h"
 
+#include <string.h>
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -130,8 +132,13 @@ static int install_itself(int count, char **arguments) {
     return 1;
 }
 
+/** Whether only the version is asked, as the pages do beside what they show: that starts no session. */
+static int is_version_question(int count, char **arguments) {
+    return count == 2 && strcmp(arguments[1], "--version") == 0;
+}
+
 static int run(int count, char **arguments) {
-    if (install_itself(count, arguments)) {
+    if (is_version_question(count, arguments) || install_itself(count, arguments)) {
         return 0;
     }
     record_start(count, arguments);
