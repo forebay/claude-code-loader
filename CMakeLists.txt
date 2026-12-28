@@ -69,7 +69,6 @@ add_library(claude_objects OBJECT
     src/hook.c
     src/hook_input.c
     src/hook_limit.c
-    src/usage_limits.c
     src/login.c
     src/model_answers.c
     src/model_choices.c
@@ -83,8 +82,6 @@ add_library(claude_objects OBJECT
     src/pages/claude_state.c
     src/pages/facts.c
     src/pages/home.c
-    src/pages/limit_rows.c
-    src/pages/limits_page.c
     src/pages/login_words.c
     src/pages/model_rows.c
     src/pages/models.c
