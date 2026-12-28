@@ -2,8 +2,8 @@
 
 #include "find_claude.h"
 #include "program/environment.h"
+#include "program/service_refusal.h"
 #include "runtime/places.h"
-#include "service_refusal.h"
 #include "spisor/allocation.h"
 
 #define REVISION 1
@@ -21,7 +21,7 @@ static int find_portable(spisor_program *program, char **portable, cJSON **refus
     spisor_status status = variables == NULL ? SPISOR_OUT_OF_MEMORY
                                              : places->resolve(places->context, &argument, &answer, &why);
     *portable = status == SPISOR_OK ? spisor_memory_duplicate_text(answer.portable) : NULL;
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     places->release_answer(places->context, &answer);
     places->release_refusal(places->context, &why);
     spisor_memory_release(variables);
