@@ -36,14 +36,20 @@ claude_test(model_choices_test)
 target_link_libraries(model_choices_test PRIVATE forebay_objects runtime_objects runtime_secret_store
     runtime_path_entry)
 
+# The services of the runtime by their ids (runtime_service.h), and a Claude Code that answers what a test wrote.
+function(claude_draws_with_runtime name)
+    target_compile_definitions(${name} PRIVATE RUNTIME_PATH="$<TARGET_FILE:runtime>"
+        RUNTIME_DECLARATION_PATH="${spisor_library_SOURCE_DIR}/runtime/library.json"
+        WEIVEL_CORE_PATH="$<TARGET_FILE:weivel_core_shared>" FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>")
+    target_link_libraries(${name} PRIVATE weivel_c_standard ${CMAKE_DL_LIBS})
+    add_dependencies(${name} runtime weivel_core_shared fake_claude)
+endfunction()
+
 function(claude_pages_test name)
     claude_test(${name})
     target_link_libraries(${name} PRIVATE forebay_objects runtime_objects runtime_secret_store runtime_path_entry)
     target_include_directories(${name} PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/runtime/src)
-    target_compile_definitions(${name} PRIVATE RUNTIME_PATH="$<TARGET_FILE:runtime>"
-        FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>")
-    target_link_libraries(${name} PRIVATE ${CMAKE_DL_LIBS})
-    add_dependencies(${name} runtime fake_claude)
+    claude_draws_with_runtime(${name})
 endfunction()
 
 claude_pages_test(pages_test)
@@ -69,14 +75,13 @@ add_test(NAME launch_out_of_memory_test COMMAND launch_out_of_memory_test)
 
 add_executable(pages_out_of_memory_test pages_out_of_memory_test.c)
 target_link_libraries(pages_out_of_memory_test PRIVATE claude_objects forebay_objects runtime_objects runtime_secret_store
-    runtime_path_entry spisor_allocator_counting ${CMAKE_DL_LIBS})
+    runtime_path_entry spisor_allocator_counting)
 target_include_directories(pages_out_of_memory_test PRIVATE ${spisor_library_SOURCE_DIR}/test
     ${spisor_library_SOURCE_DIR}/src ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/runtime/src)
-target_compile_definitions(pages_out_of_memory_test PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}"
-    RUNTIME_PATH="$<TARGET_FILE:runtime>" FAKE_CLAUDE_PATH="$<TARGET_FILE:fake_claude>")
+target_compile_definitions(pages_out_of_memory_test PRIVATE SCRATCH_PATH="${CMAKE_CURRENT_BINARY_DIR}")
+claude_draws_with_runtime(pages_out_of_memory_test)
 set_target_properties(pages_out_of_memory_test PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(pages_out_of_memory_test)
-add_dependencies(pages_out_of_memory_test runtime fake_claude)
 add_test(NAME pages_out_of_memory_test COMMAND pages_out_of_memory_test)
 
 function(claude_front_door_test name)

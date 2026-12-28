@@ -10,14 +10,17 @@
 
 #include "model_scene.h"
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <unistd.h>
 #endif
 
 #include "cli/refusal.h"
-#include "library_symbol.h"
 #include "now.h"
 #include "pages/claude_pages.h"
+#include "runtime_service.h"
 #include "spisor/allocation.h"
 #include "system.h"
 
@@ -427,10 +430,10 @@ static inline void make_pages(pages_scene *scene) {
                                         .flow = forebay_routing_definition_of(),
                                         .config = runtime_config_definition_of(),
                                         .ui = &ui,
-                                        .processes = table_of_library(RUNTIME_PATH, "runtime_processes_definition_of"),
+                                        .processes = runtime_service("processes"),
                                         .places = runtime_places_definition_of(),
                                         .paths = runtime_paths_definition_of(),
-                                        .plugin_pages = table_of_library(RUNTIME_PATH, "runtime_pages_definition_of"),
+                                        .plugin_pages = runtime_service("pages.0"),
                                         .provider_pages = &providers,
                                         .context = scene,
                                         .find = scene_find,

@@ -5,6 +5,8 @@
 #define MODEL_SCENE_FOLDER "pages-terminal"
 #include "file_times.h"
 #include "pages_scene.h"
+
+#include "library_symbol.h"
 #include "pseudo_terminal.h"
 
 /**
