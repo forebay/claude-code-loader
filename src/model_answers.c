@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "loader_id.h"
 #include "model_map/model_map.h"
 #include "program/service_refusal.h"
 #include "spisor/allocation.h"
@@ -279,7 +280,7 @@ static spisor_status ask_tier(const model_question *question, const flow_facts *
                                       .catalog_count = facts->provider_count,
                                       .model = model,
                                       .refreshed = 1,
-                                      .interface_command = "cc",
+                                      .interface_command = LOADER_COMMAND,
                                       .operation = FOREBAY_OPERATION_MESSAGE,
                                       .session = &plan,
                                       .own_service = &own};
@@ -318,7 +319,7 @@ cJSON *model_answers(const model_question *question, cJSON **refusal) {
     if (status == SPISOR_OK) {
         status = ask_tiers(question, &facts, &mapped, answers, &why);
     }
-    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(LOADER_COMMAND, status, &why);
     flow->release_refusal(flow->context, &why);
     flow->release_model_map_answer(flow->context, &mapped);
     release_facts(&facts);
