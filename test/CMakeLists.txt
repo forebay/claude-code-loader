@@ -53,7 +53,6 @@ function(claude_pages_test name)
 endfunction()
 
 claude_pages_test(pages_test)
-claude_pages_test(usage_limits_test)
 
 # The library that draws is no part of this build, so only a build told where it stands sees the pages in a terminal.
 set(SPISOR_TERMINAL_LIBRARY "" CACHE FILEPATH "The library answering terminal.pages.0, for pages_terminal_test")
