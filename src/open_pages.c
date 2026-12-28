@@ -135,7 +135,7 @@ static void end_run(void *context, int is_signalled) {
 
 spisor_program_pages_outcome claude_show_pages(spisor_program *program, const char *page, pages_ending *ending, cJSON **refusal) {
     pages_run run = {.program = program, .ending = ending};
-    const spisor_program_shown_pages shown = {"cc", page, &run, prepare, open_in, end_run};
+    const spisor_program_shown_pages shown = {LOADER_COMMAND, page, &run, prepare, open_in, end_run};
     spisor_program_pages_ending ended;
     *ending = (pages_ending){0, NULL, NULL};
     spisor_program_pages_outcome outcome = spisor_program_show_pages(program, &shown, &ended, refusal);

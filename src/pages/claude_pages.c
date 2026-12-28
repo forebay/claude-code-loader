@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "loader_id.h"
 #include "pages/plugin_work.h"
 #include "pages/server_rows.h"
 #include "program/environment.h"
@@ -223,7 +224,7 @@ static spisor_status open_plugin_pages(claude_pages *pages, const runtime_variab
     argument.environment_count = count;
     argument.host_id = pages->place->session->loader_id;
     spisor_status status = definition->open(definition->context, &argument, &pages->plugin_pages, &program, &why);
-    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(LOADER_COMMAND, status, &why);
     definition->release_refusal(definition->context, &why);
     spisor_program_add_page_part(&pages->table, (spisor_program_page_part){PLUGIN_PAGES, program});
     return status;
@@ -246,7 +247,7 @@ static spisor_status open_provider_pages(claude_pages *pages, const runtime_vari
     argument.processes = place->processes;
     argument.places = place->places;
     spisor_status status = definition->open(definition->context, &argument, &pages->provider_pages, &program, &why);
-    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(LOADER_COMMAND, status, &why);
     definition->release_refusal(definition->context, &why);
     spisor_program_add_page_part(&pages->table, (spisor_program_page_part){PROVIDER_PAGES, program});
     return status;

@@ -10,6 +10,7 @@
 #include "environment/settings_layers.h"
 #include "environment/uncounted_settings.h"
 #include "front_door.h"
+#include "loader_id.h"
 #include "own_login.h"
 #include "program/environment.h"
 #include "program/service_refusal.h"
@@ -305,7 +306,7 @@ static int read_plugins(page_facts *facts, const claude_pages_place *place) {
     if (status == SPISOR_OK) {
         status = read_session_at(facts, place, &places, variables, argument.environment_count, &why);
     }
-    facts->plugins_refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
+    facts->plugins_refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(LOADER_COMMAND, status, &why);
     place->places->release_answer(place->places->context, &places);
     place->places->release_refusal(place->places->context, &why);
     spisor_memory_release(variables);
