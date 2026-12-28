@@ -87,7 +87,7 @@ static cJSON *layer_refusal(const char *name, const char *const *described, int 
                          may_be_passed_on_to ? ", and to go on using that address set " FRONT_DOOR_UPSTREAM " to it" : ""};
     memcpy(message + 2, described, MOST_DESCRIPTION_PARTS * sizeof *described);
     message[MOST_DESCRIPTION_PARTS + 2] = ", which " CLAUDE_LABEL " goes by and so past " FRONT_DOOR_PLUGIN NOTHING_STARTED;
-    char *way_out = joined_text(fix, 3);
+    char *way_out = spisor_joined_text(fix, 3);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, MOST_DESCRIPTION_PARTS + 3, way_out);
     spisor_memory_release(way_out);
     return refusal;

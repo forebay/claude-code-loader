@@ -1,10 +1,9 @@
 #include "environment/lines.h"
 
 #include "spisor/allocation.h"
-#include "text.h"
 
 static cJSON *line_of(const char *const *parts, size_t count) {
-    char *text = joined_text(parts, count);
+    char *text = spisor_joined_text(parts, count);
     cJSON *line = text == NULL ? NULL : cJSON_CreateString(text);
     spisor_memory_release(text);
     return line;

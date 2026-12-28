@@ -45,24 +45,6 @@ int add_optional_text(cJSON *object, const char *name, const char *text) {
     return (text == NULL ? cJSON_AddNullToObject(object, name) : cJSON_AddStringToObject(object, name, text)) != NULL;
 }
 
-char *joined_text(const char *const *parts, size_t count) {
-    size_t length = 0;
-    for (size_t index = 0; index < count; index++) {
-        length += strlen(parts[index]);
-    }
-    char *joined = spisor_memory_allocate(length + 1);
-    char *end = joined;
-    for (size_t index = 0; joined != NULL && index < count; index++) {
-        size_t part = strlen(parts[index]);
-        memcpy(end, parts[index], part);
-        end += part;
-    }
-    if (joined != NULL) {
-        *end = '\0';
-    }
-    return joined;
-}
-
 static int is_control(unsigned char character) {
     return character < ' ' || character == DELETE_CHARACTER;
 }

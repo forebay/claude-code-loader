@@ -1,11 +1,10 @@
 #include "launch_providers.h"
 
 #include "spisor/allocation.h"
-#include "text.h"
 
 static int add_id(char **ids, const char *id) {
     const char *parts[3] = {*ids == NULL ? "" : *ids, *ids == NULL ? "" : ", ", id};
-    char *longer = joined_text(parts, 3);
+    char *longer = spisor_joined_text(parts, 3);
     if (longer == NULL) {
         return 0;
     }

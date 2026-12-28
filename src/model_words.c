@@ -17,7 +17,7 @@ const char MODEL_CHANGE_ON_OPEN_WINDOWS[] =
     "/compact before you choose a smaller model.";
 
 static char *said(const char *const *parts, size_t count, int *is_out_of_memory) {
-    char *text = joined_text(parts, count);
+    char *text = spisor_joined_text(parts, count);
     *is_out_of_memory |= text == NULL;
     return text;
 }
@@ -145,7 +145,7 @@ static char *tiers_that_go_along(const cJSON *before, const cJSON *after, int in
     for (int at = 0; listed != NULL && at < count; at++) {
         char *name = capitalised(json_text(slot_at(after, going[at]), "name"));
         const char *parts[] = {listed, at == 0 ? "" : at == count - 1 ? " and " : ", ", name == NULL ? "" : name};
-        char *longer = name == NULL ? NULL : joined_text(parts, 3);
+        char *longer = name == NULL ? NULL : spisor_joined_text(parts, 3);
         spisor_memory_release(listed);
         spisor_memory_release(name);
         listed = longer;
@@ -158,7 +158,7 @@ static char *with_change(char *text, const cJSON *before, const cJSON *after, co
     char *tiers = tiers_that_go_along(before, after, index);
     const char *parts[] = {text, text[0] == '\0' ? "" : " ", tiers, ": ",
                            answerer(slot_at(after, index), login), " answers then."};
-    char *longer = tiers == NULL ? NULL : joined_text(parts, 6);
+    char *longer = tiers == NULL ? NULL : spisor_joined_text(parts, 6);
     spisor_memory_release(tiers);
     spisor_memory_release(text);
     return longer;
