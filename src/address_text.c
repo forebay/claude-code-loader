@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "spisor/allocation.h"
-#include "text.h"
 
 #define AFTER_THE_PATH "?#"
 
@@ -65,7 +64,7 @@ int address_read(const char *text, read_address *address) {
     if (parts[1] == NULL) {
         return 1;
     }
-    char *without_login = joined_text(parts, 2);
+    char *without_login = spisor_joined_text(parts, 2);
     if (without_login != NULL && is_origin_read(without_login, address)) {
         address->kind = ADDRESS_WITH_LOGIN;
     }

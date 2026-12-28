@@ -47,7 +47,7 @@ static void say_without_pages(spisor_program *program, cJSON *refusal) {
     const char *fix = json_text(refusal, "fix");
     const char *parts[] = {"the pages of cc cannot be shown, so " CLAUDE_LABEL " starts without them: ",
                            message == NULL ? "out of memory" : message, fix == NULL ? "" : "; ", fix == NULL ? "" : fix};
-    char *text = joined_text(parts, sizeof parts / sizeof *parts);
+    char *text = spisor_joined_text(parts, sizeof parts / sizeof *parts);
     spisor_program_say(program, text == NULL ? parts[0] : text, NULL);
     spisor_memory_release(text);
     cJSON_Delete(refusal);

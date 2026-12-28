@@ -118,7 +118,7 @@ static int except_here(cJSON *environment, const char *name, const char *excepti
     if (is_blank(exceptions)) {
         return spisor_program_set_variable(environment, name, FRONT_DOOR_HOST);
     }
-    char *whole = joined_text(parts, sizeof parts / sizeof *parts);
+    char *whole = spisor_joined_text(parts, sizeof parts / sizeof *parts);
     int is_set = whole != NULL && spisor_program_set_variable(environment, name, whole);
     spisor_memory_release(whole);
     return is_set;

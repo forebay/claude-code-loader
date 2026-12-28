@@ -12,6 +12,7 @@
 #include "real_folder.h"
 #include "server_address.h"
 #include "servers.h"
+#include "spisor/allocation.h"
 
 #if defined(_WIN32)
 #include <direct.h>
@@ -192,7 +193,7 @@ static void the_nearest_server_of_a_name_is_the_one(void) {
 
 static void add_project(cJSON *projects, const char *folder, const char *members) {
     const char *parts[3] = {"{", members, "}"};
-    char *project = joined_text(parts, 3);
+    char *project = spisor_joined_text(parts, 3);
     CHECK(cJSON_AddItemToObject(projects, folder, cJSON_Parse(project)));
     spisor_memory_release(project);
 }
@@ -494,7 +495,7 @@ static const answered_case ANSWERED[] = {
 /** Writes the settings file name in folder with members, none for NULL. */
 static void write_settings(const char *folder, const char *name, const char *members) {
     const char *parts[3] = {"{", members == NULL ? "" : members, "}"};
-    char *text = joined_text(parts, 3);
+    char *text = spisor_joined_text(parts, 3);
     write_text(folder, name, text);
     spisor_memory_release(text);
 }
@@ -510,7 +511,7 @@ static void every_settings_of_a_session_answer_for_the_projects_servers(void) {
     for (size_t index = 0; index < sizeof ANSWERED / sizeof *ANSWERED; index++) {
         const answered_case *answered = &ANSWERED[index];
         const char *parts[3] = {"{", answered->argument == NULL ? "" : answered->argument, "}"};
-        char *argument = joined_text(parts, 3);
+        char *argument = spisor_joined_text(parts, 3);
         const char *arguments[2] = {"--settings", argument};
         const claude_session session = session_of(&page, managed, arguments, 2);
         char label[32];
