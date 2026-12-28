@@ -71,7 +71,7 @@ static int find_services(pages_run *run, cJSON **refusal) {
         uint32_t revision;
         const void *found;
     } services[] = {{"forebay.flow.0", 1, NULL}, {"config", 1, NULL}, {"ui", 1, NULL}, {"processes", 2, NULL},
-                    {"places", 1, NULL}, {"pages.0", 1, NULL}, {"forebay.pages.0", 1, NULL}};
+                    {"places", 1, NULL}, {"pages.0", 1, NULL}, {"forebay.pages.0", 1, NULL}, {"paths", 1, NULL}};
     for (size_t index = 0; index < sizeof services / sizeof *services; index++) {
         services[index].found = spisor_program_service(run->program, services[index].id, services[index].revision, refusal);
         if (services[index].found == NULL) {
@@ -85,6 +85,7 @@ static int find_services(pages_run *run, cJSON **refusal) {
     run->place.places = services[4].found;
     run->place.plugin_pages = services[5].found;
     run->place.provider_pages = services[6].found;
+    run->place.paths = services[7].found;
     return 1;
 }
 

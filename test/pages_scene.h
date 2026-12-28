@@ -30,6 +30,10 @@
 #define RECORD WHOLE_SCENE "/record"
 #define CLAUDE_ANSWERS WHOLE_SCENE "/claude"
 #define MOST_OFFERED 4
+#define LIMITS_RECORD SETTINGS_FOLDER "/limits.json"
+#define WEEK_HEADER "anthropic-ratelimit-unified-7d-"
+#define FIVE_HOURS_HEADER "anthropic-ratelimit-unified-5h-"
+#define MODELS_HEADER "anthropic-ratelimit-unified-usage-scopes"
 #define MOST_PLUGINS 8
 
 /** One provider as the stand-in offers it; without a model it has not said what it offers. */
@@ -363,7 +367,37 @@ static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     remove_scene_file(USER_FOLDER, ".claude.json");
     remove_scene_file(USER_FOLDER "/.claude", ".credentials.json");
     remove_scene_file(ORCHARD, ".mcp.json");
+    remove_scene_file(SETTINGS_FOLDER, "limits.json");
     scene->session = (claude_session){.environment = scene->environment, .folder = ORCHARD, .loader_id = "claude-code-loader"};
+}
+
+/** Has the front door keep headers, at most eight, of an answer that came at now, in milliseconds; one without a value did not come. */
+static inline void keep_limits(const forebay_pair *headers, size_t count, double now) {
+    const forebay_routing_definition *flow = forebay_routing_definition_of();
+    forebay_keep_headers_argument argument = SPISOR_INIT(forebay_keep_headers_argument);
+    forebay_keep_headers_answer answer = SPISOR_INIT(forebay_keep_headers_answer);
+    const char *names[8];
+    forebay_pair came[8];
+    size_t came_count = 0;
+    for (size_t index = 0; index < count; index++) {
+        names[index] = headers[index].name;
+        if (headers[index].value != NULL) {
+            came[came_count++] = headers[index];
+        }
+    }
+    argument.record_file = LIMITS_RECORD;
+    argument.names = names;
+    argument.name_count = count;
+    argument.headers = came;
+    argument.header_count = came_count;
+    argument.status = 200;
+    argument.now = now;
+    argument.door = "the door of the test";
+    argument.login = 1;
+    CHECK(spisor_make_directories(SETTINGS_FOLDER) == SPISOR_OK);
+    CHECK(flow->keep_headers(flow->context, &argument, &answer, NULL) == SPISOR_OK);
+    check_text(answer.unkept == NULL ? "kept" : answer.unkept, "kept", "the limits of an answer");
+    flow->release_keep_headers_answer(flow->context, &answer);
 }
 
 static inline void sign_in(pages_scene *scene) {
@@ -396,6 +430,7 @@ static inline void make_pages(pages_scene *scene) {
                                         .ui = &ui,
                                         .processes = runtime_service("processes"),
                                         .places = runtime_places_definition_of(),
+                                        .paths = runtime_paths_definition_of(),
                                         .plugin_pages = runtime_service("pages.0"),
                                         .provider_pages = &providers,
                                         .context = scene,

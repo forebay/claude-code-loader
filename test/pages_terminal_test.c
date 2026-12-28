@@ -53,6 +53,11 @@ typedef struct shown_scene {
 /** The scene in whose folder a helper gives Claude Code a key. */
 #define HELPED "home-helper"
 
+/** The scenes with limits that were told, with some whose time is over or whose form is strange, and with a broken record. */
+#define LIMITS "limits"
+#define LIMITS_OVER "limits-over"
+#define LIMITS_UNREAD "limits-unreadable"
+
 /** The scene in which Claude Code asks another service. */
 #define REFUSED "home-refused"
 
@@ -72,6 +77,10 @@ static const shown_scene SCENES[] = {
     {"settings-unreadable", SETTINGS_PAGE, CHOSEN, 1, 1, "{ no json", TODAY, NULL, NULL},
     {"home-unreadable", HOME_PAGE, CHOSEN, 1, 1, "{ no json", TODAY, NULL, NULL},
     {"auto-mode-named", AUTO_MODE_PAGE, OPUS_ALONE, 1, 1, "{\"env\": {\"CLAUDE_CODE_AUTO_MODE_MODEL\": \"pear-9\"}}", TODAY, NULL, NULL},
+    {LIMITS, HOME_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
+    {LIMITS_OVER, LIMITS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
+    {LIMITS_UNREAD, LIMITS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
+    {"limits-none", LIMITS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, NULL},
     {"plugins", CLAUDE_PLUGINS_PAGE, CHOSEN, 1, 1, "{}", TODAY, NULL, SOME_PLUGINS},
 };
 
@@ -118,10 +127,27 @@ static const char *login_said_in(const shown_scene *shown) {
                                                : SIGNED_OUT;
 }
 
+static void keep_shown_limits(const char *name) {
+    int64_t now = now_milliseconds() / 1000;
+    int is_over = strcmp(name, LIMITS_OVER) == 0;
+    char renewed[32];
+    char model[160];
+    snprintf(renewed, sizeof renewed, "%lld", (long long)(now + (is_over ? -7200 : 4 * 86400)));
+    snprintf(model, sizeof model, "{\"others\": {\"a1b2\": {\"utilization\": 0.91, \"resets_at\": %s}}}", renewed);
+    const forebay_pair headers[] = {{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", renewed},
+                                    {FIVE_HOURS_HEADER "utilization", is_over ? "much" : "0.3"}, {MODELS_HEADER, model}};
+    if (is_over || strcmp(name, LIMITS) == 0) {
+        keep_limits(headers, 4, (double)(now - (is_over ? 10800 : 60)) * 1000);
+    } else if (strcmp(name, LIMITS_UNREAD) == 0) {
+        write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
+    }
+}
+
 static void prepare_scene(pages_scene *scene, const shown_scene *shown) {
     offer_everything();
     stand_in.provider_count = shown->has_providers ? 2 : 0;
     lay_out_scene(scene, shown->stored);
+    keep_shown_limits(shown->name);
     if (shown->has_login) {
         sign_in(scene);
         record_session(20);
@@ -432,6 +458,30 @@ static void what_is_not_known_is_shown_as_that(int columns) {
     }
 }
 
+static void the_limits_are_shown_as_they_were_told(int columns) {
+    static const char *const SHOWN[][2] = {{LIMITS_OVER, "no number came"}, {LIMITS_UNREAD, "are damaged"}, {"limits-none", "No number yet"}};
+    pseudo_terminal terminal;
+    terminal_start(&terminal, columns, itself, PROGRAM_MODE, LIMITS);
+    terminal_wait_for(&terminal, "62%");
+    keep_screen(&terminal, "home-limits");
+    terminal_press(&terminal, "l");
+    terminal_wait_for(&terminal, "91%");
+    CHECK(terminal_shows(&terminal, "30%") && terminal_shows(&terminal, "5 hours") && terminal_shows(&terminal, "/usage"));
+    keep_screen(&terminal, LIMITS);
+    terminal_press(&terminal, ESCAPE);
+    terminal_wait_for(&terminal, "Continue");
+    terminal_press(&terminal, ESCAPE);
+    finish_with(&terminal, "starts nothing");
+    for (size_t index = 0; index < sizeof SHOWN / sizeof *SHOWN; index++) {
+        terminal_start(&terminal, columns, itself, PROGRAM_MODE, SHOWN[index][0]);
+        terminal_wait_for(&terminal, SHOWN[index][1]);
+        CHECK(!terminal_shows(&terminal, "%"));
+        keep_screen(&terminal, SHOWN[index][0]);
+        terminal_press(&terminal, ESCAPE);
+        finish_with(&terminal, "starts nothing");
+    }
+}
+
 int main(int count, char **arguments) {
     static const int WIDTHS[] = {80, 50};
     itself = arguments[0];
@@ -444,6 +494,7 @@ int main(int count, char **arguments) {
         plugins_are_shown_searched_and_added(WIDTHS[index]);
         servers_are_shown_and_checked(WIDTHS[index]);
         auto_mode_is_shown_and_sonnet_given_to_the_login(WIDTHS[index]);
+        the_limits_are_shown_as_they_were_told(WIDTHS[index]);
         settings_are_shown_and_chosen(WIDTHS[index]);
         settings_that_do_not_hold_are_shown(WIDTHS[index]);
         what_is_not_known_is_shown_as_that(WIDTHS[index]);
