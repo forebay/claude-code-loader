@@ -6,9 +6,9 @@
 #include "pages/facts.h"
 #include "pages/claude_pages.h"
 #include "pages/questions.h"
-#include "pages/table.h"
 #include "pages/texts.h"
 #include "plugins.h"
+#include "program/page_table.h"
 #include "spisor/mutex.h"
 
 /** The place in a slot's chain a page was opened for, as the user saw it then. */
@@ -37,7 +37,7 @@ typedef struct plugin_work {
 struct claude_pages {
     const claude_pages_place *place;
     const terminal_writer *writer;
-    pages_table table;
+    spisor_program_page_table table;
     terminal_program own;
     runtime_pages_handle *plugin_pages;
     forebay_pages_handle *provider_pages;

@@ -6,7 +6,7 @@
 #include "pages/plugin_work.h"
 #include "pages/server_rows.h"
 #include "program/environment.h"
-#include "service_refusal.h"
+#include "program/service_refusal.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
 
@@ -203,7 +203,7 @@ claude_pages *claude_pages_make(const claude_pages_place *place) {
     pages->lock = (spisor_mutex)SPISOR_MUTEX_INIT;
     pages->own = (terminal_program){(uint32_t)sizeof pages->own, pages, tell, chosen, filled, left, draw};
     pages->chooser = (forebay_pages_chooser){(uint32_t)sizeof pages->chooser, pages, take_choice, take_changed_offers};
-    pages_table_start(&pages->table);
+    spisor_program_start_page_table(&pages->table);
     page_questions_start(&pages->questions, place->session, pages, take_answer);
     return pages;
 }
@@ -223,9 +223,9 @@ static spisor_status open_plugin_pages(claude_pages *pages, const runtime_variab
     argument.environment_count = count;
     argument.host_id = pages->place->session->loader_id;
     spisor_status status = definition->open(definition->context, &argument, &pages->plugin_pages, &program, &why);
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     definition->release_refusal(definition->context, &why);
-    pages_table_add(&pages->table, (pages_part){PLUGIN_PAGES, program});
+    spisor_program_add_page_part(&pages->table, (spisor_program_page_part){PLUGIN_PAGES, program});
     return status;
 }
 
@@ -246,9 +246,9 @@ static spisor_status open_provider_pages(claude_pages *pages, const runtime_vari
     argument.processes = place->processes;
     argument.places = place->places;
     spisor_status status = definition->open(definition->context, &argument, &pages->provider_pages, &program, &why);
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     definition->release_refusal(definition->context, &why);
-    pages_table_add(&pages->table, (pages_part){PROVIDER_PAGES, program});
+    spisor_program_add_page_part(&pages->table, (spisor_program_page_part){PROVIDER_PAGES, program});
     return status;
 }
 
@@ -259,7 +259,7 @@ int claude_pages_open(claude_pages *pages, const terminal_writer *writer, cJSON 
     *refusal = NULL;
     int is_open = variables != NULL && open_plugin_pages(pages, variables, count, refusal) == SPISOR_OK &&
                   open_provider_pages(pages, variables, count, refusal) == SPISOR_OK;
-    pages_table_add(&pages->table, (pages_part){"", &pages->own});
+    spisor_program_add_page_part(&pages->table, (spisor_program_page_part){"", &pages->own});
     spisor_memory_release(variables);
     return is_open;
 }
