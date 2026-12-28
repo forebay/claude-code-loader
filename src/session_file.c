@@ -16,7 +16,6 @@
 #include "spisor/lock.h"
 #include "spisor/path.h"
 #include "system.h"
-#include "text.h"
 
 /** Held by whoever writes or removes a file, so that nobody takes one that is being made for one left behind. */
 #define FOLDER_LOCK ".lock"
@@ -43,7 +42,7 @@ static char *path_in(const char *folder, const char *name, const char *ending) {
     const char *segments[2] = {folder, name};
     char *path = spisor_path_join(IS_WINDOWS, segments, 2);
     const char *parts[2] = {path, ending};
-    char *whole = path == NULL ? NULL : joined_text(parts, 2);
+    char *whole = path == NULL ? NULL : spisor_joined_text(parts, 2);
     spisor_memory_release(path);
     return whole;
 }
@@ -103,7 +102,7 @@ static int draw_name(char name[NAME_SIZE]) {
 static cJSON *unwritten_refusal(const char *folder) {
     const char *message[] = {"the settings of this session cannot be written to ", folder, NOTHING_STARTED};
     const char *fix[] = {"make ", folder, " a folder you may write to, with room on its disk, then start again"};
-    char *way_out = joined_text(fix, sizeof fix / sizeof *fix);
+    char *way_out = spisor_joined_text(fix, sizeof fix / sizeof *fix);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, sizeof message / sizeof *message, way_out);
     spisor_memory_release(way_out);
     return refusal;

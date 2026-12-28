@@ -30,7 +30,7 @@ static cJSON *read_manifest(const char *path, cJSON **refusal) {
     if (manifest == NULL && state != SPISOR_JSON_FILE_OUT_OF_MEMORY) {
         const char *parts[3] = {"the description of " FRONT_DOOR_PLUGIN " cannot be read", path == NULL ? "" : " at ",
                                 path == NULL ? "" : path};
-        char *message = joined_text(parts, 3);
+        char *message = spisor_joined_text(parts, 3);
         const char *whole[2] = {message, NOTHING_STARTED};
         *refusal = message == NULL ? NULL : cli_refusal(whole, 2, "install " FRONT_DOOR_PLUGIN " again");
         spisor_memory_release(message);
@@ -75,7 +75,7 @@ static spisor_status read_doubt(const runtime_config_definition *config, const r
     spisor_status status = config->note(config->context, plugin, &argument, &note, why);
     if (status == SPISOR_OK && note.note != NULL) {
         const char *parts[3] = {FRONT_DOOR_MODEL_MAP, ": ", note.note};
-        *doubt = joined_text(parts, 3);
+        *doubt = spisor_joined_text(parts, 3);
         status = *doubt == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
     }
     config->release_note_answer(config->context, &note);

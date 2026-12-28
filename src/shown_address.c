@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "spisor/allocation.h"
-#include "text.h"
 
 #define UNREADABLE_ADDRESS "an address that cannot be read"
 #define SEPARATORS "/\\"
@@ -109,7 +108,7 @@ static char *shown_of(const address_parts *parts) {
     char *scheme = copy_of(parts->scheme);
     char *place = copy_of(parts->place);
     const char *both[2] = {scheme, place};
-    char *shown = scheme == NULL || place == NULL ? NULL : joined_text(both, 2);
+    char *shown = scheme == NULL || place == NULL ? NULL : spisor_joined_text(both, 2);
     spisor_memory_release(scheme);
     spisor_memory_release(place);
     return shown;
@@ -132,7 +131,7 @@ static char *with_replaced(char *text, text_part part, const char *by) {
     while (found != NULL) {
         char *before = copy_of((text_part){text, (size_t)(found - text)});
         const char *parts[3] = {before, by, found + part.length};
-        char *replaced = before == NULL ? NULL : joined_text(parts, 3);
+        char *replaced = before == NULL ? NULL : spisor_joined_text(parts, 3);
         size_t next = (size_t)(found - text) + strlen(by);
         spisor_memory_release(before);
         spisor_memory_release(text);

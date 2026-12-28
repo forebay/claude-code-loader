@@ -47,7 +47,7 @@ char *shortened_path(const cJSON *environment, const char *path) {
     size_t length = home == NULL ? 0 : strlen(home);
     int is_below = length > 0 && begins_with(path, home, length) && strchr("/\\", path[length]) != NULL;
     const char *parts[2] = {is_below ? "~" : "", is_below ? path + length : path};
-    return joined_text(parts, 2);
+    return spisor_joined_text(parts, 2);
 }
 
 char *claude_places_said(const cJSON *environment) {
@@ -57,7 +57,7 @@ char *claude_places_said(const cJSON *environment) {
     }
     char *place = binary == NULL ? NULL : shortened_path(environment, binary);
     const char *parts[2] = {"on your PATH or at ", place};
-    char *said = place == NULL ? NULL : joined_text(parts, 2);
+    char *said = place == NULL ? NULL : spisor_joined_text(parts, 2);
     spisor_memory_release(place);
     spisor_memory_release(binary);
     return said;
@@ -70,7 +70,7 @@ static char *folder_said(const cJSON *environment, const char *folder) {
     char *shortened = shortened_path(environment, folder);
     const char *parts[3] = {shortened, root == NULL ? ", no git here" : branch == NULL ? ", on no branch" : " on ",
                             branch == NULL ? "" : branch};
-    char *said = shortened == NULL || is_out_of_memory ? NULL : joined_text(parts, 3);
+    char *said = shortened == NULL || is_out_of_memory ? NULL : spisor_joined_text(parts, 3);
     spisor_memory_release(shortened);
     spisor_memory_release(branch);
     spisor_memory_release(root);
