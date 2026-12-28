@@ -60,35 +60,6 @@ void moment_said(char text[MOMENT_SIZE], int64_t moment, int64_t now) {
     }
 }
 
-static int days_in(int year) {
-    return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 366 : 365;
-}
-
-/** How many midnights lie between one and other, which is not before it; a year at most is counted. */
-static int days_between(const struct tm *one, const struct tm *other) {
-    int days = other->tm_yday - one->tm_yday;
-    return one->tm_year == other->tm_year ? days : days + days_in(one->tm_year + 1900) * (other->tm_year - one->tm_year);
-}
-
-void coming_said(char text[MOMENT_SIZE], int64_t moment, int64_t now) {
-    struct tm then;
-    struct tm today;
-    char time[MOMENT_SIZE];
-    text[0] = '\0';
-    if (!local_time(moment, &then) || !local_time(now, &today)) {
-        return;
-    }
-    int days = days_between(&today, &then);
-    time_said(time, moment);
-    if (days == 0 || days == 1) {
-        snprintf(text, MOMENT_SIZE, "%sat %.5s", days == 0 ? "" : "tomorrow ", time);
-    } else if (days > 1 && days < 7) {
-        snprintf(text, MOMENT_SIZE, "on %s %.5s", WEEK_DAYS[then.tm_wday], time);
-    } else {
-        snprintf(text, MOMENT_SIZE, "on %s %d at %.5s", MONTHS[then.tm_mon], then.tm_mday, time);
-    }
-}
-
 int day_said(char text[DAY_SIZE], const char *moment) {
     int year = 0;
     int month = 0;

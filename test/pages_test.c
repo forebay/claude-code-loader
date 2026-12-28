@@ -85,15 +85,6 @@ static spisor_status await_key(void *context, const char *words) {
     return SPISOR_OK;
 }
 
-static spisor_status take_bar(void *context, const terminal_bar *bar) {
-    char share[16] = "-";
-    if (bar->is_known) {
-        snprintf(share, sizeof share, "%u", (unsigned)bar->thousandths);
-    }
-    book_line(context, "bar", (const char *const[]){bar->label, share, bar->detail}, 3);
-    return SPISOR_OK;
-}
-
 /** Opens the pages of the scene laid out at page. */
 static void open_at(const char *page) {
     cJSON *refusal = NULL;
@@ -103,7 +94,6 @@ static void open_at(const char *page) {
     opened.book.writer.stand = keep_stand;
     opened.book.writer.title = begin_page;
     opened.book.writer.key = keep_key;
-    opened.book.writer.bar = take_bar;
     opened.book.writer.hand_over = hand_over;
     opened.book.writer.await_key = await_key;
     opened.hand_over_count = 0;
@@ -201,7 +191,7 @@ static void home_tells_what_the_files_know(void) {
                "row Providers | 2 on\n"
                "row spisor plugins | 3 on\n",
                "home");
-    check_text(opened.keys, "cmspvaltiogr", "the keys of the page");
+    check_text(opened.keys, "cmspvatiogr", "the keys of the page");
     end_book();
 }
 
@@ -260,7 +250,7 @@ static void a_start_the_settings_forbid_is_told_before_it(void) {
     book_expect(&opened.book, "CLAUDE_CODE_USE_BEDROCK");
     book_expect_not(&opened.book, "nothing was started");
     book_expect_keys(&opened.book, "start", "enter look again");
-    check_text(opened.keys, "mspvaltiogr", "no key continues");
+    check_text(opened.keys, "mspvatiogr", "no key continues");
     book_press(&opened.book, "start", "c");
     book_choose(&opened.book, "start");
     expect_started("nothing", "a start that is refused");
@@ -802,155 +792,6 @@ static void keep_tokens(void) {
 static void end_login(void) {
     end_book();
     remove_scene_file(SETTINGS_FOLDER_OF(ORCHARD), "settings.json");
-}
-
-/* The limits. */
-
-#define MINUTE 60000.0
-#define WHOSE_LIMITS "text Your Claude login, the one that answered last:\n"
-
-/** Has a week told minutes ago that is new again in an hour, or was an hour ago, and what is said of it as it is in `said`. */
-static void keep_week(double minutes, int is_over, char said[128]) {
-    char renewed[32];
-    char told[MOMENT_SIZE];
-    char coming[MOMENT_SIZE];
-    int64_t now = now_milliseconds();
-    int64_t renewal = (now / 1000 + (is_over ? -3600 : 3600)) * 1000;
-    int64_t then = now - (int64_t)(minutes * MINUTE);
-    snprintf(renewed, sizeof renewed, "%lld", (long long)(renewal / 1000));
-    keep_limits((const forebay_pair[]){{WEEK_HEADER "utilization", "0.62"}, {WEEK_HEADER "reset", renewed}}, 2, (double)then);
-    if (is_over) {
-        moment_said(told, renewal, now);
-        snprintf(said, 128, "bar Week | - | new since %s, no number came since\n", told);
-        return;
-    }
-    time_said(told, then);
-    coming_said(coming, renewal, now);
-    snprintf(said, 128, "bar Week | 620 | as of %s, new %s\n", told, coming);
-}
-
-static void keep_nothing_but_hours(void) {
-    remove_scene_file(SETTINGS_FOLDER, "limits.json");
-    keep_limits(&(forebay_pair){FIVE_HOURS_HEADER "utilization", "0.3"}, 1, (double)now_milliseconds());
-}
-
-/** said, of the login it is of, as Home has it. */
-static void expect_week_on_home(const char *said) {
-    char whole[256];
-    const char *detail = strrchr(said, '|') + 2;
-    snprintf(whole, sizeof whole, "%.*sthe login that answered last: %s", (int)(detail - said), said, detail);
-    book_expect(&opened.book, whole);
-}
-
-static void home_tells_the_week_only_while_a_claude_login_pays(void) {
-    static const char *const PROJECTS[] = {"{\"env\": {\"ANTHROPIC_API_KEY\": \"an-invented-key\"}}", "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"an-invented-token\"}}",
-                                           BEDROCK_SETTINGS};
-    char said[128];
-    for (size_t index = 0; index < sizeof PROJECTS / sizeof *PROJECTS; index++) {
-        lay_out_login(NULL, PROJECTS[index], SIGNED_IN);
-        sign_in(&opened.scene);
-        keep_week(0, 0, said);
-        open_home();
-        book_expect_not(&opened.book, "bar ");
-        end_login();
-    }
-    lay_out_login(NULL, NULL, SIGNED_OUT);
-    keep_week(0, 0, said);
-    open_home();
-    book_expect_not(&opened.book, "bar ");
-    end_login();
-}
-
-static void home_tells_the_week_once_it_is_known(void) {
-    char said[128];
-    lay_out(NULL);
-    sign_in(&opened.scene);
-    open_home();
-    book_expect_not(&opened.book, "bar ");
-    keep_week(0, 0, said);
-    book_press(&opened.book, "start", "r");
-    wait_for_claude();
-    expect_week_on_home(said);
-    remove_scene_file(SETTINGS_FOLDER, "limits.json");
-    keep_week(120, 1, said);
-    book_press(&opened.book, "start", "r");
-    wait_for_claude();
-    expect_week_on_home(said);
-    write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
-    book_press(&opened.book, "start", "r");
-    wait_for_claude();
-    book_expect(&opened.book, "bar Week | - | the kept numbers cannot be read\n");
-    keep_nothing_but_hours();
-    book_press(&opened.book, "start", "r");
-    wait_for_claude();
-    book_expect_not(&opened.book, "bar ");
-    end_book();
-}
-
-static void limits_tells_whose_words_the_numbers_are(void) {
-    char said[128];
-    lay_out(NULL);
-    keep_week(0, 0, said);
-    open_at(HOME_PAGE);
-    wait_for_claude();
-    book_press(&opened.book, "start", "l");
-    check_text(book_page(&opened.book), LIMITS_PAGE, "where the key leads");
-    book_expect(&opened.book, "title Limits\n" WHOSE_LIMITS);
-    book_expect(&opened.book, said);
-    book_expect(&opened.book, "text The numbers of `/usage`, as Anthropic told them with that answer. cc counts nothing itself and "
-                              "asks nobody for them: the next answer brings new ones.\n");
-    book_expect_not(&opened.book, "5 hours");
-    book_expect_not(&opened.book, "One model");
-    book_expect_not(&opened.book, "Claude does not tell which model");
-    check_text(opened.keys, "r", "the keys of the page");
-    book_choose(&opened.book, "accounts");
-    book_expect(&opened.book, "title forebay/accounts\n");
-    end_book();
-}
-
-static void limits_tells_the_window_and_the_model_that_came(void) {
-    lay_out(NULL);
-    keep_limits((const forebay_pair[]){{FIVE_HOURS_HEADER "utilization", "0.3"},
-                                       {MODELS_HEADER, "{\"others\": {\"a1b2\": {\"utilization\": 0.91}}}"}},
-                2, (double)now_milliseconds());
-    open_at(LIMITS_PAGE);
-    book_expect(&opened.book, "bar 5 hours | 300 | as of ");
-    book_expect(&opened.book, "bar One model, a week | 910 | as of ");
-    book_expect(&opened.book, "Claude does not tell which model has a week of its own.\n");
-    book_expect_not(&opened.book, "a1b2");
-    end_book();
-}
-
-static void no_number_an_unreadable_one_and_a_strange_one_are_three_sentences(void) {
-    lay_out(NULL);
-    open_at(LIMITS_PAGE);
-    book_expect(&opened.book, WHOSE_LIMITS "text No number yet. It comes with the first answer of a session.\n");
-    book_expect_not(&opened.book, "bar ");
-    write_scene_file(SETTINGS_FOLDER, "limits.json", "{ no json");
-    book_press(&opened.book, "accounts", "r");
-    book_expect(&opened.book, WHOSE_LIMITS "text The kept numbers are damaged. The next answer writes them anew.\n");
-    write_scene_file(SETTINGS_FOLDER, "limits.json", "{\"format\": 7, \"headers\": {}}");
-    book_press(&opened.book, "accounts", "r");
-    book_expect(&opened.book, WHOSE_LIMITS "text Another version of forebay wrote the kept numbers, so they cannot be read here.\n");
-    book_expect_not(&opened.book, "writes them anew");
-    book_expect_not(&opened.book, "bar ");
-    remove_scene_file(SETTINGS_FOLDER, "limits.json");
-    keep_limits(&(forebay_pair){WEEK_HEADER "utilization", "much"}, 1, (double)now_milliseconds());
-    book_press(&opened.book, "accounts", "r");
-    book_expect(&opened.book, "bar Week | - | told in a form cc does not know, as of ");
-    book_expect_not(&opened.book, "No number yet");
-    end_book();
-}
-
-static void looking_at_the_limits_again_asks_nobody(void) {
-    lay_out(NULL);
-    open_at(LIMITS_PAGE);
-    book_press(&opened.book, "accounts", "r");
-    book_press(&opened.book, "accounts", "r");
-    char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
-    CHECK(calls == NULL);
-    spisor_memory_release(calls);
-    end_book();
 }
 
 static void moments_are_told_as_people_say_them(void) {
@@ -1805,7 +1646,7 @@ static void settings_stand_beneath_the_starts_only_while_a_file_cannot_be_read(v
         open_home();
         expect_beneath_start("settings", PLACES[index]);
         book_expect(&opened.book, "row Auto mode | asks your Claude login\nrow Providers | ");
-        check_text(opened.keys, "mspvaltiogr", "the keys of a page that starts nothing");
+        check_text(opened.keys, "mspvatiogr", "the keys of a page that starts nothing");
         write_scene_file(PLACES[index], "settings.json", "{}");
         book_press(&opened.book, "start", "r");
         expect_beneath_start("nothing", "once it can be read");
@@ -2214,12 +2055,6 @@ static void where_claude_is_not_asked_the_files_tell_how(void) {
 
 int main(void) {
     cJSON *declared = declare_defaults();
-    home_tells_the_week_only_while_a_claude_login_pays();
-    home_tells_the_week_once_it_is_known();
-    limits_tells_whose_words_the_numbers_are();
-    limits_tells_the_window_and_the_model_that_came();
-    no_number_an_unreadable_one_and_a_strange_one_are_three_sentences();
-    looking_at_the_limits_again_asks_nobody();
     home_tells_what_the_files_know();
     with_nothing_chosen_the_login_answers_each();
     where_nobody_answers_a_provider_is_offered_first();

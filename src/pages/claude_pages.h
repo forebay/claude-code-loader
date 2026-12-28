@@ -7,7 +7,6 @@
 #include "forebay/routing.h"
 #include "runtime/config.h"
 #include "runtime/pages.h"
-#include "runtime/paths.h"
 #include "runtime/places.h"
 #include "runtime/processes.h"
 #include "runtime/ui.h"
@@ -21,7 +20,6 @@
 #define SERVERS_PAGE "servers"
 #define AUTO_MODE_PAGE "auto-mode"
 #define SETTINGS_PAGE "settings"
-#define LIMITS_PAGE "limits"
 #define PLUGIN_PAGES "spisor/"
 #define PROVIDER_PAGES "forebay/"
 
@@ -40,7 +38,6 @@ typedef struct claude_pages_place {
     const runtime_ui_definition *ui;
     const runtime_processes_definition *processes;
     const runtime_places_definition *places;
-    const runtime_paths_definition *paths;
     const runtime_pages_definition *plugin_pages;
     const forebay_pages_definition *provider_pages;
     void *context;
