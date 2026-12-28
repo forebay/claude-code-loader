@@ -60,7 +60,7 @@ typedef struct claude_start {
 /** @implNote A line that is not kept for want of memory was still said here. */
 static void say(void *context, const char *text) {
     launch_voice *voice = context;
-    spisor_program_say(voice->program, text);
+    spisor_program_say(voice->program, text, NULL);
     spisor_mutex_lock(&voice->telling);
     (void)add_text_to(voice->told, text);
     spisor_mutex_unlock(&voice->telling);
@@ -307,7 +307,7 @@ static void say_of_left(spisor_program *program, const cJSON *environment, const
     const char *elsewhere = told_elsewhere(arguments, count);
     const char *told = elsewhere != NULL || sessions == NULL ? elsewhere : told_of_woken_session(environment, sessions, arguments, count);
     if (told != NULL) {
-        spisor_program_say(program, told);
+        spisor_program_say(program, told, NULL);
     }
     spisor_memory_release(sessions);
 }
