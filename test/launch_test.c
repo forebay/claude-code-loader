@@ -901,6 +901,23 @@ static void expect_pages(const host_world *world, const char *expected, const ch
 #define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable sessions plugins servers auto-mode settings providers spisor-plugins\n"
 #define MODELS_TOLD "models: slot/opus slot/sonnet slot/haiku slot/fable\n"
 
+#define LOGIN_FILE "user/.claude/.credentials.json"
+
+/**
+ * Signs the user in with invented tokens, so that home tells the same rows before and after the providers were read: with
+ * nobody to answer it adds the first steps once they were, which a thread does whenever it comes to it.
+ */
+static void sign_in(const host_world *world) {
+    write_in(world->base.root, LOGIN_FILE,
+             "{\"claudeAiOauth\": {\"scopes\": [\"user:inference\"], \"accessToken\": \"a\", \"refreshToken\": \"r\"}}");
+}
+
+static void sign_out(const host_world *world) {
+    char *path = runtime_joined(world->base.root, LOGIN_FILE);
+    (void)runtime_remove_file_entry(path);
+    spisor_memory_release(path);
+}
+
 static void without_words_it_shows_its_pages(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
     static const char *const LOADER[] = {"open", "loader", NULL};
@@ -910,6 +927,7 @@ static void without_words_it_shows_its_pages(host_world *world) {
     static const char *const NOTHING[] = {NULL};
     started_loader started;
     write_in(world->base.root, ".claude/settings.json", "{}");
+    sign_in(world);
     show_pages(world, &started, BARE, "", "xterm", 0);
     expect_pages(world, HOME_TOLD "closed\n", "cc alone");
     CHECK(started.claude == NULL && !exists_in(world->signals, "layers.log"));
@@ -931,6 +949,7 @@ static void without_words_it_shows_its_pages(host_world *world) {
     show_pages(world, &started, BARE, "start c", "xterm", 0);
     expect_arguments(&started, CONTINUED, "Continue");
     forget(&started);
+    sign_out(world);
 }
 
 /** An earlier session is started in its own folder, and where that is gone nothing is. */
