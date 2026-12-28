@@ -42,7 +42,7 @@ const char *page_text_joined(page_texts *texts, ...) {
         parts[count++] = part;
     }
     va_end(given);
-    return page_text_taken(texts, joined_text(parts, count));
+    return page_text_taken(texts, spisor_joined_text(parts, count));
 }
 
 static const char *begun(page_texts *texts, const char *text, int (*letter)(int)) {

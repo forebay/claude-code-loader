@@ -18,7 +18,7 @@ int may_outrank_ours(const cJSON *layer) {
 }
 
 cJSON *refusal_with_fix(const char *const *message, size_t count, const char *const *fix, size_t fix_count) {
-    char *way_out = joined_text(fix, fix_count);
+    char *way_out = spisor_joined_text(fix, fix_count);
     cJSON *refusal = way_out == NULL ? NULL : cli_refusal(message, count, way_out);
     spisor_memory_release(way_out);
     return refusal;

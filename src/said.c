@@ -13,7 +13,7 @@
 static cJSON *refuse(const char *words, const char *what, const char *detail) {
     const char *message[4] = {CLAUDE_BINARY " ", words, what, detail};
     const char *fix[3] = {"run `" CLAUDE_BINARY " ", words, "` in a terminal of its own to see all it says"};
-    char *joined = joined_text(fix, 3);
+    char *joined = spisor_joined_text(fix, 3);
     cJSON *refusal = joined == NULL ? NULL : cli_refusal(message, 4, joined);
     spisor_memory_release(joined);
     return refusal;

@@ -1,5 +1,6 @@
 #include "asking.h"
 #include "settings_edit.h"
+#include "spisor/allocation.h"
 #include "start_settings.h"
 
 /** @file What a session starts with, read and changed in a settings.json that another program writes too. */
@@ -166,7 +167,7 @@ static settings_edit_outcome edit_beside(const void *context, const settings_tex
     char text[64];
     const char *parts[3] = {"{\"ours\":1,", now->bytes + 1, ""};
     (void)refusal;
-    edited->bytes = joined_text(parts, 3);
+    edited->bytes = spisor_joined_text(parts, 3);
     edited->length = strlen(edited->bytes);
     if (other->times > 0) {
         snprintf(text, sizeof text, "{\"theirs\":%d}", other->times--);
