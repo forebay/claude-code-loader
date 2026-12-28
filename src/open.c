@@ -48,7 +48,7 @@ static void say_without_pages(spisor_program *program, cJSON *refusal) {
     const char *parts[] = {"the pages of cc cannot be shown, so " CLAUDE_LABEL " starts without them: ",
                            message == NULL ? "out of memory" : message, fix == NULL ? "" : "; ", fix == NULL ? "" : fix};
     char *text = joined_text(parts, sizeof parts / sizeof *parts);
-    spisor_program_say(program, text == NULL ? parts[0] : text);
+    spisor_program_say(program, text == NULL ? parts[0] : text, NULL);
     spisor_memory_release(text);
     cJSON_Delete(refusal);
 }
@@ -57,11 +57,11 @@ static void say_without_pages(spisor_program *program, cJSON *refusal) {
 static int open_home(spisor_program *program) {
     pages_ending ending;
     cJSON *refusal = NULL;
-    pages_outcome outcome = claude_show_pages(program, HOME_PAGE, &ending, &refusal);
-    if (outcome == PAGES_SHOWN) {
+    spisor_program_pages_outcome outcome = claude_show_pages(program, HOME_PAGE, &ending, &refusal);
+    if (outcome == SPISOR_PROGRAM_PAGES_SHOWN) {
         return follow(program, &ending);
     }
-    if (outcome == PAGES_FAILED) {
+    if (outcome == SPISOR_PROGRAM_PAGES_FAILED) {
         say_without_pages(program, refusal);
     }
     return claude_launch(program, 0, NULL);
@@ -70,9 +70,9 @@ static int open_home(spisor_program *program) {
 static int open_page(spisor_program *program, const char *page) {
     pages_ending ending;
     cJSON *refusal = NULL;
-    pages_outcome outcome = claude_show_pages(program, page, &ending, &refusal);
-    return outcome == PAGES_SHOWN    ? follow(program, &ending)
-           : outcome == PAGES_FAILED ? cli_refuse_printably(refusal)
+    spisor_program_pages_outcome outcome = claude_show_pages(program, page, &ending, &refusal);
+    return outcome == SPISOR_PROGRAM_PAGES_SHOWN    ? follow(program, &ending)
+           : outcome == SPISOR_PROGRAM_PAGES_FAILED ? cli_refuse_printably(refusal)
                                      : cli_misuse(LOADER_WORD " shows pages, which needs a terminal that can be drawn on and a "
                                                               "library that draws");
 }

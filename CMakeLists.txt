@@ -103,7 +103,6 @@ add_library(claude_objects OBJECT
     src/pages/servers_page.c
     src/pages/session_rows.c
     src/pages/sessions_page.c
-    src/pages/table.c
     src/pages/texts.c
     src/path_in.c
     src/plugins.c
@@ -115,7 +114,6 @@ add_library(claude_objects OBJECT
     src/server_check.c
     src/server_sign_in.c
     src/servers.c
-    src/service_refusal.c
     src/sessions.c
     src/sessions_seen.c
     src/shown_address.c

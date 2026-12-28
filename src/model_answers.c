@@ -5,7 +5,7 @@
 
 #include "claude.h"
 #include "model_map/model_map.h"
-#include "service_refusal.h"
+#include "program/service_refusal.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
 #include "text.h"
@@ -318,7 +318,7 @@ cJSON *model_answers(const model_question *question, cJSON **refusal) {
     if (status == SPISOR_OK) {
         status = ask_tiers(question, &facts, &mapped, answers, &why);
     }
-    *refusal = status == SPISOR_OK ? NULL : service_refusal(status, &why);
+    *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(status, &why);
     flow->release_refusal(flow->context, &why);
     flow->release_model_map_answer(flow->context, &mapped);
     release_facts(&facts);
