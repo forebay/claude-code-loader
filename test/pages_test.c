@@ -1059,6 +1059,39 @@ static void plugins_that_are_not_told_are_asked_for_again(void) {
     end_book();
 }
 
+#define CALL_MILLISECONDS 10000
+
+/** How often Claude Code was called with words. */
+static int count_calls(const char *words) {
+    char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
+    int count = 0;
+    for (const char *call = calls == NULL ? NULL : strstr(calls, words); call != NULL; call = strstr(call + 1, words)) {
+        count++;
+    }
+    spisor_memory_release(calls);
+    return count;
+}
+
+/** What is being asked was begun before whatever the user wants to see now. */
+static void what_is_asked_anew_while_it_is_asked_is_asked_once_more(void) {
+    lay_out(NULL);
+    answer_claude("plugin-list.out", SOME_PLUGINS);
+    answer_claude("plugin-list.hang", "");
+    open_at(HOME_PAGE);
+    wait_for_text("row Sessions | none");
+    book_expect(&opened.book, "row Plugins | asking");
+    book_press(&opened.book, "start", "r");
+    CHECK(count_calls("plugin list") == 1);
+    answer_claude("plugin-list.go", "");
+    wait_for_claude();
+    book_expect(&opened.book, "row Plugins | 4 on, 1 with an error\n");
+    for (int waited = 0; waited < CALL_MILLISECONDS && count_calls("plugin list") < 2; waited += 10) {
+        wait_milliseconds(10);
+    }
+    CHECK(count_calls("plugin list") == 2);
+    end_book();
+}
+
 static void home_tells_how_a_change_ended_that_was_left(void) {
     lay_out(NULL);
     answer_claude("plugin-list.out", SOME_PLUGINS);
@@ -2102,6 +2135,7 @@ int main(void) {
     a_marketplace_is_added_by_what_was_typed();
     a_plugin_tells_all_there_is_to_it();
     plugins_that_are_not_told_are_asked_for_again();
+    what_is_asked_anew_while_it_is_asked_is_asked_once_more();
     home_tells_how_a_change_ended_that_was_left();
     a_change_is_waited_for_when_the_pages_close();
     servers_are_told_from_the_files_and_started_by_nobody();
