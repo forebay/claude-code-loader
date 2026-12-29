@@ -351,7 +351,7 @@ static inline void lay_out_scene(pages_scene *scene, const char *stored) {
     set_scene_variable(scene, "HOME", USER_FOLDER);
     set_scene_variable(scene, "USERPROFILE", USER_FOLDER);
     answer_as_claude();
-    set_scene_variable(scene, "FAKE_CLAUDE_FOLDER", CLAUDE_ANSWERS);
+    set_scene_variable(scene, "TOLD_APPLICATION_FOLDER", CLAUDE_ANSWERS);
     set_scene_variable(scene, "SPISOR_HOME", PORTABLE);
     set_scene_variable(scene, "SPISOR_STATE", WHOLE_SCENE "/state");
     set_scene_variable(scene, "SPISOR_CACHE", WHOLE_SCENE "/cache");

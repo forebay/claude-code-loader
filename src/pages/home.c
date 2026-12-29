@@ -210,8 +210,8 @@ static const char *sessions_said(const claude_pages *pages, page_texts *texts) {
 
 /** Why question has no answer, NULL where it did not fail. */
 static const char *failure_said(const claude_pages *pages, page_texts *texts, page_question question) {
-    const claude_answer *known = &pages->questions.known[question];
-    return known->state == CLAUDE_FAILED ? page_text_of_refusal(texts, known->refusal) : NULL;
+    const spisor_program_answer *known = &pages->questions.known[question];
+    return known->state == SPISOR_PROGRAM_ASKING_FAILED ? page_text_of_refusal(texts, known->refusal) : NULL;
 }
 
 static void tell_sessions(const claude_pages *pages, page_texts *texts) {

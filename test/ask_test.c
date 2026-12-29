@@ -6,8 +6,8 @@
 /** @file One question of a page: that its answer is never mixed up with an earlier one, and that it can be left. */
 
 static const char *const HUNG_WORDS[] = {"--version", NULL};
-static const claude_question IMPATIENT = {.words = HUNG_WORDS, .timeout_milliseconds = 1500};
-static const claude_question IMPATIENT_CHANGE = {.words = HUNG_WORDS, .timeout_milliseconds = 1500, .is_change = 1};
+static const spisor_program_question IMPATIENT = {.words = HUNG_WORDS, .timeout_milliseconds = 1500};
+static const spisor_program_question IMPATIENT_CHANGE = {.words = HUNG_WORDS, .timeout_milliseconds = 1500, .is_change = 1};
 
 typedef struct bell {
     spisor_mutex lock;
@@ -42,17 +42,17 @@ static void an_answer_comes_with_its_time(void) {
     page.place.changed = ring;
     page.place.context = &bell;
     write_text(page.folder, "version.out", "2.1.358 (Claude Code)\n");
-    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
-    claude_answer answer;
-    CHECK(claude_look(asker, &answer));
-    CHECK(answer.state == CLAUDE_NOT_ASKED && answer.value == NULL && answer.asked_at == 0);
-    CHECK(claude_ask(asker, NULL));
+    spisor_program_asker *asker = spisor_program_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    spisor_program_answer answer;
+    CHECK(spisor_program_look_at_answer(asker, &answer));
+    CHECK(answer.state == SPISOR_PROGRAM_NOT_ASKED && answer.value == NULL && answer.asked_at == 0);
+    CHECK(spisor_program_ask(asker, NULL));
     answer = settled(asker);
     expect_answered(&answer, "the first question");
     CHECK(answer.asked_at > 1700000000000 && answer.answered_at >= answer.asked_at);
     expect_json(answer.value, "{\"version\":\"2.1.358\",\"isSupported\":true}", "the version");
-    claude_free_answer(&answer);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_close_asker(asker);
     CHECK(times_rung(&bell) == 1);
     close_page(&page);
 }
@@ -61,25 +61,25 @@ static void a_failure_shows_no_earlier_value_as_new(void) {
     asking_page page;
     open_page(&page, "failed");
     write_text(page.folder, "version.out", "2.1.358 (Claude Code)\n");
-    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
-    CHECK(claude_ask(asker, NULL));
-    claude_answer first = settled(asker);
+    spisor_program_asker *asker = spisor_program_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    CHECK(spisor_program_ask(asker, NULL));
+    spisor_program_answer first = settled(asker);
     expect_answered(&first, "the answer before a failure");
     write_text(page.folder, "version.out", "");
     write_text(page.folder, "version.err", "warming up\nno disk space left\n");
     write_text(page.folder, "version.code", "1");
-    CHECK(claude_ask(asker, NULL));
-    claude_answer second = settled(asker);
+    CHECK(spisor_program_ask(asker, NULL));
+    spisor_program_answer second = settled(asker);
     expect_failure(&second, "claude --version failed: no disk space left", "after an answer");
     CHECK(second.answered_at == 0);
     CHECK(second.earlier != NULL && second.earlier_at == first.answered_at);
-    claude_free_answer(&second);
-    CHECK(claude_ask(asker, NULL));
+    spisor_program_free_answer(&second);
+    CHECK(spisor_program_ask(asker, NULL));
     second = settled(asker);
     CHECK(second.earlier != NULL && second.earlier_at == first.answered_at);
-    claude_free_answer(&second);
-    claude_free_answer(&first);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&second);
+    spisor_program_free_answer(&first);
+    spisor_program_close_asker(asker);
     close_page(&page);
 }
 
@@ -87,11 +87,11 @@ static void one_question_is_asked_once_at_a_time(void) {
     asking_page page;
     open_page(&page, "once");
     write_text(page.folder, "version.hang", "");
-    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
-    CHECK(claude_ask(asker, NULL));
+    spisor_program_asker *asker = spisor_program_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    CHECK(spisor_program_ask(asker, NULL));
     wait_for(&page, "version.started");
-    CHECK(!claude_ask(asker, NULL));
-    claude_close_asker(asker);
+    CHECK(!spisor_program_ask(asker, NULL));
+    spisor_program_close_asker(asker);
     char *calls = read_text(page.folder, "calls");
     check_text(calls, "--version\n", "the calls");
     spisor_memory_release(calls);
@@ -106,23 +106,23 @@ static void a_hung_command_is_left_and_asked_anew(void) {
     page.place.context = &bell;
     write_text(page.folder, "version.out", "2.1.358 (Claude Code)\n");
     write_text(page.folder, "version.hang", "");
-    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
-    claude_answer answer;
-    CHECK(claude_ask(asker, NULL));
+    spisor_program_asker *asker = spisor_program_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    spisor_program_answer answer;
+    CHECK(spisor_program_ask(asker, NULL));
     wait_for(&page, "version.started");
-    CHECK(claude_look(asker, &answer));
-    CHECK(answer.state == CLAUDE_ASKING && answer.value == NULL);
-    claude_free_answer(&answer);
-    claude_leave(asker);
-    CHECK(claude_look(asker, &answer));
-    CHECK(answer.state == CLAUDE_NOT_ASKED && answer.refusal == NULL);
+    CHECK(spisor_program_look_at_answer(asker, &answer));
+    CHECK(answer.state == SPISOR_PROGRAM_ASKING && answer.value == NULL);
+    spisor_program_free_answer(&answer);
+    spisor_program_leave_asker(asker);
+    CHECK(spisor_program_look_at_answer(asker, &answer));
+    CHECK(answer.state == SPISOR_PROGRAM_NOT_ASKED && answer.refusal == NULL);
     CHECK(times_rung(&bell) == 0);
     remove_text(page.folder, "version.hang");
-    CHECK(claude_ask(asker, NULL));
+    CHECK(spisor_program_ask(asker, NULL));
     answer = settled(asker);
     expect_answered(&answer, "asked anew");
-    claude_free_answer(&answer);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_close_asker(asker);
     close_page(&page);
 }
 
@@ -130,27 +130,27 @@ static void a_command_that_takes_too_long_is_a_failure(void) {
     asking_page page;
     open_page(&page, "slow");
     write_text(page.folder, "version.hang", "");
-    claude_answer answer = answer_to(&page, &IMPATIENT, NULL);
+    spisor_program_answer answer = answer_to(&page, &IMPATIENT, NULL);
     expect_failure(&answer, "took longer than 1500 ms", "a hung command");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
-static void expect_look_again(const claude_answer *answer, const char *said, const char *label) {
+static void expect_look_again(const spisor_program_answer *answer, const char *said, const char *label) {
     expect_failure(answer, said, label);
-    check_text_or_none(json_text(answer->refusal, "fix"), CLAUDE_LOOK_AGAIN, label);
+    check_text_or_none(json_text(answer->refusal, "fix"), SPISOR_PROGRAM_LOOK_AGAIN, label);
 }
 
 /** An asker whose change of a plugin runs until page has a `plugin-disable.go`. */
-static claude_asker *open_running_change(asking_page *page, bell *bell, const char *label) {
+static spisor_program_asker *open_running_change(asking_page *page, bell *bell, const char *label) {
     open_page(page, label);
     page->place.changed = ring;
     page->place.context = bell;
     answer_as_recorded(page, "plugin-disable.out", "plugin-disable.txt");
     write_text(page->folder, "plugin-disable.hang", "");
-    claude_asker *asker = claude_open_asker(&page->place, &CLAUDE_PLUGIN_CHANGE);
+    spisor_program_asker *asker = spisor_program_open_asker(&page->place, &CLAUDE_PLUGIN_CHANGE);
     cJSON *words = plugin_change_words(PLUGIN_SWITCH_OFF, "plum@orchard", NULL, NULL);
-    CHECK(claude_ask(asker, words));
+    CHECK(spisor_program_ask(asker, words));
     cJSON_Delete(words);
     wait_for(page, "plugin-disable.started");
     return asker;
@@ -159,61 +159,61 @@ static claude_asker *open_running_change(asking_page *page, bell *bell, const ch
 static void a_change_ends_beside_a_page_that_was_left(void) {
     asking_page page;
     bell bell = {SPISOR_MUTEX_INIT, 0};
-    claude_asker *asker = open_running_change(&page, &bell, "left-change");
-    claude_leave(asker);
-    CHECK(!claude_ask(asker, NULL));
-    CHECK(!claude_wait(asker, 100));
+    spisor_program_asker *asker = open_running_change(&page, &bell, "left-change");
+    spisor_program_leave_asker(asker);
+    CHECK(!spisor_program_ask(asker, NULL));
+    CHECK(!spisor_program_wait_for_asker(asker, 100));
     write_text(page.folder, "plugin-disable.go", "");
-    CHECK(claude_wait(asker, PATIENCE_MILLISECONDS));
-    claude_answer answer = settled(asker);
+    CHECK(spisor_program_wait_for_asker(asker, PATIENCE_MILLISECONDS));
+    spisor_program_answer answer = settled(asker);
     expect_answered(&answer, "a change beside a page that was left");
     CHECK(cJSON_IsTrue(member(answer.value, "isDone")));
-    claude_free_answer(&answer);
-    claude_stop(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_stop_asker(asker);
     CHECK(times_rung(&bell) == 1);
     answer = settled(asker);
     expect_answered(&answer, "a change");
-    claude_free_answer(&answer);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_close_asker(asker);
     close_page(&page);
 }
 
 static void a_change_cut_short_says_to_look_again(void) {
     asking_page page;
     bell bell = {SPISOR_MUTEX_INIT, 0};
-    claude_asker *asker = open_running_change(&page, &bell, "stopped-change");
-    claude_stop(asker);
-    CHECK(claude_wait(asker, 0));
-    claude_answer answer = settled(asker);
+    spisor_program_asker *asker = open_running_change(&page, &bell, "stopped-change");
+    spisor_program_stop_asker(asker);
+    CHECK(spisor_program_wait_for_asker(asker, 0));
+    spisor_program_answer answer = settled(asker);
     expect_look_again(&answer, "stopped", "a change that was stopped");
     CHECK(times_rung(&bell) == 1);
-    claude_free_answer(&answer);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_close_asker(asker);
     write_text(page.folder, "version.hang", "");
     answer = answer_to(&page, &IMPATIENT_CHANGE, NULL);
     expect_look_again(&answer, "took longer than 1500 ms", "a change that took too long");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
 static void a_change_leaves_nothing_for_the_next(void) {
     asking_page page;
     bell bell = {SPISOR_MUTEX_INIT, 0};
-    claude_asker *asker = open_running_change(&page, &bell, "next-change");
+    spisor_program_asker *asker = open_running_change(&page, &bell, "next-change");
     write_text(page.folder, "plugin-disable.go", "");
-    claude_answer answer = settled(asker);
+    spisor_program_answer answer = settled(asker);
     expect_answered(&answer, "a change");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     cJSON *words = plugin_change_words(PLUGIN_ADD, "pear@orchard", NULL, NULL);
-    CHECK(claude_ask(asker, words));
-    CHECK(claude_look(asker, &answer));
+    CHECK(spisor_program_ask(asker, words));
+    CHECK(spisor_program_look_at_answer(asker, &answer));
     CHECK(answer.earlier == NULL && answer.earlier_at == 0);
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     answer = settled(asker);
-    CHECK(answer.state == CLAUDE_FAILED && answer.earlier == NULL && answer.earlier_at == 0);
-    claude_free_answer(&answer);
+    CHECK(answer.state == SPISOR_PROGRAM_ASKING_FAILED && answer.earlier == NULL && answer.earlier_at == 0);
+    spisor_program_free_answer(&answer);
     cJSON_Delete(words);
-    claude_close_asker(asker);
+    spisor_program_close_asker(asker);
     close_page(&page);
 }
 
@@ -222,9 +222,9 @@ static void a_program_that_is_not_there_is_a_failure(void) {
     open_page(&page, "missing");
     char *nowhere = below(page.folder, "nowhere.exe");
     page.place.binary = nowhere;
-    claude_answer answer = answer_to(&page, &CLAUDE_VERSION_QUESTION, NULL);
+    spisor_program_answer answer = answer_to(&page, &CLAUDE_VERSION_QUESTION, NULL);
     expect_failure(&answer, "nowhere", "no program");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     spisor_memory_release(nowhere);
     close_page(&page);
 }
@@ -238,13 +238,13 @@ static void a_version_is_read_and_compared(void) {
     asking_page page;
     open_page(&page, "version");
     write_text(page.folder, "version.out", "2.1.99 (Claude Code)\r\n");
-    claude_answer answer = answer_to(&page, &CLAUDE_VERSION_QUESTION, NULL);
+    spisor_program_answer answer = answer_to(&page, &CLAUDE_VERSION_QUESTION, NULL);
     expect_json(answer.value, "{\"version\":\"2.1.99\",\"isSupported\":false}", "an old one");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "version.out", "clang 21\n");
     answer = answer_to(&page, &CLAUDE_VERSION_QUESTION, NULL);
     expect_failure(&answer, "did not answer with a version", "another program called claude");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 

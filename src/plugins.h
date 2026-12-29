@@ -1,7 +1,7 @@
 #ifndef PLUGINS_H
 #define PLUGINS_H
 
-#include "ask.h"
+#include "program/asker.h"
 
 /**
  * Asks for {installed, offered}. `installed` is an array of {id, name, marketplace, version, scope, isOn, isBuiltIn,
@@ -11,7 +11,7 @@
  * names the plugin to Claude Code. What Claude Code does not say is null. Nothing of a plugin's servers is in it, since their
  * settings may hold keys.
  */
-extern const claude_question CLAUDE_PLUGINS_QUESTION;
+extern const spisor_program_question CLAUDE_PLUGINS_QUESTION;
 
 typedef enum plugin_change {
     PLUGIN_SWITCH_ON,
@@ -30,7 +30,7 @@ typedef enum plugin_change {
  * which marketplace it is for, the command as it would run, and what a yes to exactly that is given as. What cannot be seen
  * in `plugin`, `marketplace`, `text` and `message` stands there as its number (visible_text.h).
  */
-extern const claude_question CLAUDE_PLUGIN_CHANGE;
+extern const spisor_program_question CLAUDE_PLUGIN_CHANGE;
 
 /**
  * The words of `change` for the plugin `id`, or for the address or folder of a marketplace, in the `scope` it is

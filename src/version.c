@@ -5,6 +5,7 @@
 
 #include "claude.h"
 #include "cli/refusal.h"
+#include "program/command_answer.h"
 #include "said.h"
 #include "spisor/allocation.h"
 
@@ -42,12 +43,12 @@ int claude_is_supported(const char *version) {
     return found[index] >= lowest[index];
 }
 
-static cJSON *read_said_version(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+static cJSON *read_said_version(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
     unsigned long numbers[VERSION_NUMBERS];
     size_t length = read_version(said->output, numbers);
     (void)place;
     if (said->exit_code != 0) {
-        *refusal = said_failure(said, "--version");
+        *refusal = spisor_program_said_failure(said, CLAUDE_BINARY " --version");
         return NULL;
     }
     if (length == 0) {
@@ -64,4 +65,4 @@ static cJSON *read_said_version(const claude_place *place, const cli_quiet_answe
 
 static const char *const WORDS[] = {"--version", NULL};
 
-const claude_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version, 0};
+const spisor_program_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version, 0};

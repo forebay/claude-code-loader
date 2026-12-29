@@ -6,6 +6,7 @@
 #include "cli/refusal.h"
 #include "environment/settings_layers.h"
 #include "model_words.h"
+#include "program/command_answer.h"
 #include "said.h"
 #include "spisor/allocation.h"
 #include "text.h"
@@ -96,8 +97,8 @@ static int has_rules(const cJSON *config) {
            cJSON_IsArray(member(config, "hard_deny")) && cJSON_IsArray(member(config, "environment"));
 }
 
-static cJSON *read_auto_mode(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
-    cJSON *config = said_json(said, "auto-mode config", refusal);
+static cJSON *read_auto_mode(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    cJSON *config = spisor_program_said_json(said, CLAUDE_BINARY " auto-mode config", refusal);
     (void)place;
     cJSON *rules = NULL;
     if (config != NULL && !has_rules(config)) {
@@ -117,7 +118,7 @@ static cJSON *read_auto_mode(const claude_place *place, const cli_quiet_answer *
 
 static const char *const WORDS[] = {"auto-mode", "config", NULL};
 
-const claude_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode, 0};
+const spisor_program_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode, 0};
 
 static const cJSON *check_slot(const cJSON *choices) {
     const cJSON *slot;

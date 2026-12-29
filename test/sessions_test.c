@@ -7,7 +7,7 @@
     "[{\"id\":\"afa945ce-4997-4193-90d7-ef987be04045\",\"name\":\"orchard-84\",\"folder\":\"/home/node/orchard\","    \
     "\"isBackground\":false,\"state\":\"idle\",\"waitsFor\":null,\"startedAt\":1798209912002,\"open\":null}]"
 
-static claude_answer ask_sessions(const asking_page *page) {
+static spisor_program_answer ask_sessions(const asking_page *page) {
     return answer_to(page, &CLAUDE_SESSIONS_QUESTION, NULL);
 }
 
@@ -15,14 +15,14 @@ static void a_session_open_elsewhere_tells_where(void) {
     asking_page page;
     open_page(&page, "sessions");
     answer_as_recorded(&page, "agents.out", "agents.json");
-    claude_answer answer = ask_sessions(&page);
+    spisor_program_answer answer = ask_sessions(&page);
     expect_json(answer.value, RECORDED, "an open session");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "agents.out", "[]\n");
     answer = ask_sessions(&page);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    CHECK(answer.state == SPISOR_PROGRAM_ANSWERED);
     expect_json(answer.value, "[]", "none");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     char *calls = read_text(page.folder, "calls");
     check_text(calls, "agents --json --all\nagents --json --all\n", "the command");
     spisor_memory_release(calls);
@@ -33,12 +33,12 @@ static void a_session_open_elsewhere_tells_where(void) {
 static void expect_session(const asking_page *page, const char *told, const char *state, const char *waits_for,
                            const char *open) {
     write_text(page->folder, "agents.out", told);
-    claude_answer answer = ask_sessions(page);
+    spisor_program_answer answer = ask_sessions(page);
     const cJSON *session = cJSON_GetArrayItem(answer.value, 0);
     expect_json(member(session, "state"), state, told);
     expect_json(member(session, "waitsFor"), waits_for, told);
     expect_json(member(session, "open"), open, told);
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
 }
 
 static void a_waiting_session_says_what_for_in_words(void) {
@@ -69,13 +69,13 @@ static void what_is_no_list_is_a_failure(void) {
     open_page(&page, "no-sessions");
     write_text(page.folder, "agents.err", "error: unknown option '--json'\n");
     write_text(page.folder, "agents.code", "1");
-    claude_answer answer = ask_sessions(&page);
+    spisor_program_answer answer = ask_sessions(&page);
     expect_failure(&answer, "unknown option '--json'", "a version without it");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "agents.out", "{}");
     answer = ask_sessions(&page);
     expect_failure(&answer, "did not answer with a list", "another form");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
