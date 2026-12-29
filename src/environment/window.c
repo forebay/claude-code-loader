@@ -47,6 +47,12 @@ static int warn_of_unlisted(cJSON *warnings, const char *id, const char *tokens)
     return add_line(warnings, parts, 5);
 }
 
+static int warn_of_other_case(cJSON *warnings, const char *id, const char *listed, const char *tokens) {
+    const char *parts[7] = {"the provider of ", id, " is listed as ", listed, ", so nobody answers for that model and a context of ", tokens,
+                            " tokens counts: write the provider in the model map as it is listed"};
+    return add_line(warnings, parts, 7);
+}
+
 static int warn_of_known(cJSON *warnings, const char *id, const char *tokens) {
     const char *parts[5] = {"no provider has listed ", id, " so far, so its context counts as the ", tokens,
                             " tokens it had at an earlier start"};
@@ -55,7 +61,7 @@ static int warn_of_known(cJSON *warnings, const char *id, const char *tokens) {
 
 smallest_model told_size(const model_sizes *sizes, const char *id) {
     const cJSON *listed = listed_model(sizes->listing, id);
-    const cJSON *known = listed == NULL ? known_size(sizes->known, id) : NULL;
+    const cJSON *known = has_provider_listed(sizes->listing, id) ? NULL : known_size(sizes->known, id);
     if (known != NULL) {
         return (smallest_model){id, count_of(known, WINDOW), count_of(known, OUTPUT)};
     }
@@ -76,9 +82,11 @@ static int size_of(const model_sizes *sizes, const char *id, smallest_model *siz
     if (sizes->listing == NULL) {
         return 1;
     }
-    return is_known ? warn_of_known(warnings, id, tokens)
-           : listed == NULL ? warn_of_unlisted(warnings, id, tokens)
-                            : warn_of_unstated(warnings, id, tokens);
+    const char *other_case = listed_in_another_case(sizes->listing, id);
+    return other_case != NULL ? warn_of_other_case(warnings, id, other_case, tokens)
+           : is_known         ? warn_of_known(warnings, id, tokens)
+           : listed == NULL   ? warn_of_unlisted(warnings, id, tokens)
+                              : warn_of_unstated(warnings, id, tokens);
 }
 
 int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_model *smallest, cJSON *warnings) {
@@ -116,7 +124,7 @@ int add_unlisted_known(const model_sizes *sizes, cJSON *ids) {
     int found = 0;
     const cJSON *known;
     cJSON_ArrayForEach(known, sizes->known) {
-        if (known_size(sizes->known, known->string) == NULL || listed_model(sizes->listing, known->string) != NULL) {
+        if (known_size(sizes->known, known->string) == NULL || has_provider_listed(sizes->listing, known->string)) {
             continue;
         }
         found++;
