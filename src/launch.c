@@ -20,7 +20,6 @@
 #include "fitting_lines.h"
 #include "launch_providers.h"
 #include "launch_settings.h"
-#include "layers.h"
 #include "loader_id.h"
 #include "managed_here.h"
 #include "nothing_started.h"
@@ -51,7 +50,7 @@ typedef struct claude_start {
     size_t count;
     const users_variables *users;
     launch_voice voice;
-    session_layers *layers;
+    spisor_program_layers *layers;
     launch_settings settings;
     launch_providers providers;
     char *folder;
@@ -67,8 +66,7 @@ static void keep_told(launch_voice *voice, const char *text, const char *fix) {
     spisor_memory_release(line);
 }
 
-static void say_entry(void *context, const char *text, const char *fix, int is_passing) {
-    launch_voice *voice = context;
+static void say_entry(launch_voice *voice, const char *text, const char *fix, int is_passing) {
     if (is_passing) {
         spisor_program_say_passing(voice->program, text, fix);
     } else {
@@ -81,18 +79,23 @@ static void say(launch_voice *voice, const char *text) {
     say_entry(voice, text, NULL, 0);
 }
 
-static int is_stop_asked(void *context, layers_moment moment) {
-    (void)context, (void)moment;
-    return cli_stop_code() != 0;
+static spisor_status hear_layers(void *context, const char *line, const char *fix, uint32_t is_passing) {
+    say_entry(context, line, fix, is_passing != 0);
+    return SPISOR_OK;
+}
+
+static spisor_status end_wait_when_stopped(void *context, uint32_t wait) {
+    (void)context, (void)wait;
+    return cli_stop_code() != 0 ? SPISOR_REFUSED : SPISOR_OK;
 }
 
 static void hold_layers(double pid, void *context) {
     const claude_start *start = context;
-    layers_hold_for(start->layers, pid);
+    spisor_program_layers_hold_for(start->layers, (int64_t)pid);
 }
 
 static claude_session session_of(const claude_start *start) {
-    const layers_front_door *door = layers_door(start->layers);
+    const runtime_layers_front_door *door = spisor_program_layers_door(start->layers);
     return (claude_session){.environment = start->users->found.variables,
                             .folder = start->folder,
                             .arguments = start->arguments,
@@ -100,7 +103,7 @@ static claude_session session_of(const claude_start *start) {
                             .managed = managed_place_here(),
                             .loader_id = LOADER_ID,
                             .door = {door->asked_address, door->authorization},
-                            .is_door_missing = door->is_missing,
+                            .is_door_missing = door->is_missing != 0,
                             .why_door_is_missing = door->why_missing,
                             .address = door->address,
                             .upstream = start->settings.upstream,
@@ -115,7 +118,7 @@ static claude_session session_of(const claude_start *start) {
 static int learn_session(claude_start *start, cJSON **refusal) {
     settings_sources sources;
     int is_read = settings_sources_find(start->voice.program, &sources, refusal) &&
-                  launch_settings_read(&sources, layers_door(start->layers), &start->settings, refusal);
+                  launch_settings_read(&sources, spisor_program_layers_door(start->layers), &start->settings, refusal);
     settings_sources_end(&sources);
     if (!is_read) {
         return 0;
@@ -160,7 +163,7 @@ static int refuse_unless_stopped(cJSON *refusal) {
  */
 static int run_unstopped(claude_start *start, const cJSON *arguments, const cJSON *environment, int *code) {
     cJSON *refusal = NULL;
-    const cli_child_watch watch = {hold_layers, NULL, 0, start};
+    const cli_child_watch watch = {hold_layers, start};
     cli_give_stops_back();
     *code = cli_stop_code();
     int is_stopped = *code != 0;
@@ -193,7 +196,7 @@ static cJSON *added_variables(const cJSON *before, const cJSON *after) {
     const cJSON *variable;
     cJSON_ArrayForEach(variable, after) {
         const char *earlier = spisor_program_variable(before, variable->string);
-        int is_added = layers_is_note(variable->string) || earlier == NULL || strcmp(earlier, variable->valuestring) != 0;
+        int is_added = spisor_program_is_launch_note(variable->string) || earlier == NULL || strcmp(earlier, variable->valuestring) != 0;
         if (is_added && cJSON_AddStringToObject(added, variable->string, variable->valuestring) == NULL) {
             cJSON_Delete(added);
             return NULL;
@@ -289,17 +292,18 @@ static int run_in_layers(claude_start *start) {
 }
 
 static int run_stoppable(claude_start *start) {
-    const layers_voice voice = {&start->voice, say_entry, is_stop_asked};
+    const runtime_layers_caller caller = {sizeof caller, &start->voice, hear_layers, end_wait_when_stopped};
+    spisor_program_layers_launch launch = own_launch(spisor_program_environment(start->voice.program));
     cJSON *refusal = NULL;
     cli_outlive_readers();
     cli_take_stops();
-    layers_outcome outcome = layers_open(start->voice.program, spisor_program_environment(start->voice.program), &voice,
-                                         &start->layers, &refusal);
-    int code = outcome == LAYERS_FAILED ? cli_refuse_printably(refusal) : cli_stop_code();
-    if (outcome == LAYERS_FORMED && code == 0) {
+    spisor_program_layers_outcome outcome = spisor_program_layers_open(start->voice.program, &launch, &caller, &start->layers,
+                                                                       &refusal);
+    int code = outcome == SPISOR_PROGRAM_LAYERS_FAILED ? cli_refuse_printably(refusal) : cli_stop_code();
+    if (outcome == SPISOR_PROGRAM_LAYERS_FORMED && code == 0) {
         code = run_in_layers(start);
     }
-    layers_close(start->layers);
+    spisor_program_layers_close(start->layers);
     cli_give_stops_back();
     return code;
 }
