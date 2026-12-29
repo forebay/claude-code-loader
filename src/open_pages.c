@@ -70,7 +70,7 @@ static int find_services(pages_run *run, cJSON **refusal) {
         const char *id;
         uint32_t revision;
         const void *found;
-    } services[] = {{"forebay.flow.0", 1, NULL}, {"config", 1, NULL}, {"ui", 1, NULL}, {"processes", 2, NULL},
+    } services[] = {{"forebay.flow.0", 1, NULL}, {"config", 1, NULL}, {"ui", 1, NULL}, {"processes.2", 1, NULL},
                     {"places", 1, NULL}, {"pages.0", 1, NULL}, {"forebay.pages.0", 1, NULL}};
     for (size_t index = 0; index < sizeof services / sizeof *services; index++) {
         services[index].found = spisor_program_service(run->program, services[index].id, services[index].revision, refusal);
