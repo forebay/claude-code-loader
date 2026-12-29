@@ -105,21 +105,22 @@ static int is_askable(const page_questions *questions, int index) {
     return questions->binary != NULL && (index == QUESTION_VERSION || page_questions_can_ask(questions));
 }
 
-/** Asks with `more` as spisor_program_ask; 0 when memory runs out. */
-static int ask(page_questions *questions, int index, const cJSON *more) {
+/** Asks with `more` as spisor_program_ask, *is_begun where it did not run already; 0 when memory runs out. */
+static int ask(page_questions *questions, int index, const cJSON *more, int *is_begun) {
     if (questions->askers[index] == NULL) {
         questions->askers[index] = spisor_program_open_asker(&questions->at, QUESTIONS[index]);
     }
     if (questions->askers[index] == NULL) {
         return 0;
     }
-    (void)spisor_program_ask(questions->askers[index], more);
+    *is_begun = spisor_program_ask(questions->askers[index], more);
     return 1;
 }
 
 /** @implNote What is known is set and not looked at, which takes memory: a change that was started runs whatever fails. */
 int page_questions_change(page_questions *questions, const cJSON *words) {
-    if (!ask(questions, QUESTION_PLUGIN_CHANGE, words)) {
+    int is_begun = 0;
+    if (!ask(questions, QUESTION_PLUGIN_CHANGE, words, &is_begun)) {
         return 0;
     }
     spisor_program_free_answer(&questions->known[QUESTION_PLUGIN_CHANGE]);
@@ -136,17 +137,22 @@ int page_questions_wait_for_change(page_questions *questions, unsigned milliseco
     return 1;
 }
 
-/** Asks what is due of `asks`; 0 when memory runs out. *is_any_asked is set where something was. */
+/**
+ * Asks what is due of `asks`; 0 when memory runs out. *is_any_asked is set where something was.
+ *
+ * @implNote What still runs stays due: it was begun before it was wanted anew, and may answer with what was true then.
+ */
 static int ask_due(page_questions *questions, unsigned asks, int *is_any_asked) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
         if (!questions->is_due[index] || (asks & ASKS(index)) == 0 || !is_askable(questions, index)) {
             continue;
         }
-        if (!ask(questions, index, NULL)) {
+        int is_begun = 0;
+        if (!ask(questions, index, NULL, &is_begun)) {
             return 0;
         }
-        questions->is_due[index] = 0;
-        *is_any_asked = 1;
+        questions->is_due[index] = !is_begun;
+        *is_any_asked |= is_begun;
     }
     return 1;
 }
