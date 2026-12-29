@@ -5,6 +5,6 @@ used spisor_joined_text src/address_text.c at feature/joined-library
 used forebay.pages.0 src/open_pages.c at feature/joined-library
 used forebay_pages_definition src/pages/claude_pages.c at feature/joined-library
 used forebay_pages_chooser src/pages/claude_pages.c at feature/joined-library
-used program/layers.h src/launch_providers.h at feature/joined-library
-used program/program.h src/main.c at feature/joined-library
+used program/layers.h src/launch_providers.h+src/launch.c at feature/joined-library
+used program/program.h src/register.h+src/register.c at feature/joined-library
 used program/pages.h src/open_pages.c at feature/joined-library
