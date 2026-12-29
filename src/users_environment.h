@@ -7,7 +7,10 @@
 
 /** @file What the user has in their environment, also inside a session, and what a launch notes for that. */
 
-/** The environment of the user, `found.variables`, and whether they had an address of their own that nobody knows any more. */
+/**
+ * The environment of the user, `found.variables`, and whether they had an address of their own that is left out as nobody
+ * knows it, or what they signed in with there, any more.
+ */
 typedef struct users_variables {
     spisor_program_users_environment found;
     int is_address_lost;
@@ -19,8 +22,11 @@ spisor_program_layers_launch own_launch(const cJSON *environment);
 /**
  * environment, what program was started in, as the user has it, for users_environment_end whatever comes back: as
  * spisor_program_find_users_environment answers it (program/layers.h), without the header a launch around this one added
- * (environment/own_header.h), and without the front door's address where that launch replaced one of the user's. 0 with
+ * (environment/own_header.h). Where that launch replaced an address of the user's, it is put back from that header beside the
+ * key or token the user has for it; without either, the address, the key, the token and the headers are all left out. 0 with
  * *refusal set, or with it NULL when memory runs out.
+ *
+ * @implNote A login without its address would go to Anthropic, and an address without its login would get another one.
  */
 int users_environment(spisor_program *program, const cJSON *environment, users_variables *users, cJSON **refusal);
 
