@@ -36,3 +36,4 @@ requireOneCommitOfEach();
 built(LIBRARY, LIBRARY_TARGETS, [`-DSPISOR_WEIVEL_TYPESCRIPT_DIR=${join(SIBLINGS, "typescript")}`]);
 built(FOREBAY_LIBRARY, ["forebay_library"]);
 built(CONNECTOR_STUB, ["connector_stub"]);
+built(REPOSITORY, ["loader_bundles"]);

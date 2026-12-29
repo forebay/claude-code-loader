@@ -3,9 +3,8 @@ import { join } from "node:path";
 import { describedLibrary } from "@weivel/typescript/testing";
 import type { BoundDefinition } from "@weivel/typescript/host";
 import { LIBRARY_BUNDLES, SIBLINGS } from "../scripts/library-build.ts";
+import { LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-
-export const LOADER = "claude-code-loader";
 
 const APPLICATION_LAYER = 1;
 

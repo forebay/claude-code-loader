@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bundlePlugin } from "@weivel/typescript/bundle";
 import {
@@ -8,15 +8,16 @@ import {
   FOREBAY_LIBRARY,
   FOREBAY_LIBRARY_BINARIES,
   LIBRARY_BUNDLES,
-  LOADER_BUNDLE,
   SIBLINGS,
   SPISOR_HOST,
   STAGE_BUNDLE,
+  TESTED_BUNDLES,
   sharedLibraryName,
 } from "../scripts/library-build.ts";
 
 const RUN_TIMEOUT_MILLISECONDS = 120000;
 
+export const LOADER = "claude-code-loader";
 export const PLUGINS = ["claude-code-proxy", "connector-stub"];
 
 /** Where a plugin is checked out when its repository goes by another name than it does. */
@@ -71,6 +72,19 @@ async function stagedPlugin(stage: string, plugin: string): Promise<string> {
   return directory;
 }
 
+/** Where an install puts the program of the loader, which the commands of the user start. */
+function installedLoader(world: World): string {
+  const versions = join(world.environment.SPISOR_CACHE as string, "bundles", LOADER);
+  const [version] = readdirSync(versions);
+  return join(versions, version as string, platformKey(), process.platform === "win32" ? `${LOADER}.exe` : LOADER);
+}
+
+/** Runs the installed loader with `words` in the world's environment, `variables` set over it, answering the whole run. */
+export function loader(world: World, words: string[], variables: Record<string, string> = {}): SpawnSyncReturns<string> {
+  const env = { ...world.environment, ...variables };
+  return spawnSync(installedLoader(world), words, { cwd: world.base, env, encoding: "utf8", timeout: RUN_TIMEOUT_MILLISECONDS });
+}
+
 function checked(run: SpawnSyncReturns<string>, what: string): string {
   if (run.status === 0) return run.stdout;
   throw new Error(`${what} answered ${run.status}: ${run.stdout}\n${run.stderr}${run.error === undefined ? "" : `\n${run.error.message}`}`);
@@ -88,7 +102,7 @@ export function checkedSpisorHost(world: World, arguments_: string[]): string {
 
 /**
  * Builds a local catalog of the library's spisor-host, runtime, c-host and typescript-host bundles, forebay-library,
- * this loader's bundle and the plugins it is tested with, answering its index.
+ * the terminal library, this loader and the plugins it is tested with, answering its index.
  */
 export async function builtCatalog(world: World): Promise<string> {
   const stage = join(world.base, "stage");
@@ -103,11 +117,13 @@ export async function builtCatalog(world: World): Promise<string> {
     ...plugins.flatMap((plugin) => ["--plugin", plugin]),
     ...["spisor-host", "c-host", "typescript-host"].flatMap((host) => ["--host", `${join(LIBRARY_BUNDLES, host)}@${platform}`]),
     "--host",
-    LOADER_BUNDLE,
+    `${join(TESTED_BUNDLES, LOADER)}@${platform}`,
     "--library",
     `runtime=${join(LIBRARY_BUNDLES, "runtime")}@${platform}`,
     "--library",
     `forebay-library=${stagedForebayLibrary(stage)}@${platform}`,
+    "--library",
+    `terminal-pages=${join(TESTED_BUNDLES, "terminal-pages")}@${platform}`,
     "--out",
     catalog,
   ]);
