@@ -4,6 +4,7 @@
 #include "check.h"
 #include "folder_names.h"
 #include "background_jobs.h"
+#include "process_alive.h"
 #include "session_file.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -79,6 +80,33 @@ static void what_nobody_holds_is_removed_by_the_next(void) {
 
 static void write_text(const char *path, const char *text) {
     CHECK(spisor_replace_file(path, (const uint8_t *)text, strlen(text)) == SPISOR_OK);
+}
+
+/** Leaves a file as a process that was killed does, read by the process pid that started at started; how many stay of it then. */
+static int count_left_with_reader(double pid, double started) {
+    char reader[128];
+    snprintf(reader, sizeof reader, "{\"pid\": %.0f, \"started\": %.17g}", pid, started);
+    write_text(FOLDER "/0a.json", "left");
+    write_text(FOLDER "/0a.reader", reader);
+    CHECK(!session_file_end(write("next")));
+    return count_files();
+}
+
+/** What a killed process started goes on with the file, and one that was given its id later does not. */
+static void what_its_reader_still_reads_stays(void) {
+    double own = runtime_own_process_id();
+    double started = runtime_process_start(own);
+    CHECK(started != 0);
+    CHECK(count_left_with_reader(own, started) == 2);
+    CHECK(count_left_with_reader(own, started + 4096) == 0);
+    CHECK(count_left_with_reader(own, 0) == 0);
+
+    session_file *file = write("read");
+    int count = count_files();
+    session_file_hold_for(file, own);
+    CHECK(count_files() == count + 1);
+    CHECK(!session_file_end(file));
+    CHECK(count_files() == 0);
 }
 
 /** Names file in what a background session is started with again, as Claude Code does. */
@@ -157,6 +185,7 @@ static void a_folder_that_cannot_be_written_to_is_named(void) {
 int main(void) {
     it_is_there_as_long_as_its_session();
     what_nobody_holds_is_removed_by_the_next();
+    what_its_reader_still_reads_stays();
     one_a_background_session_names_stays_until_that_is_gone();
     a_background_session_is_told_whose_window_is_closed();
     a_folder_that_cannot_be_written_to_is_named();
