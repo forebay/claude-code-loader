@@ -133,4 +133,4 @@ static cJSON *read_check(const spisor_program_asked_place *place, const cli_quie
 
 static const char *const WORDS[] = {"mcp", "list", NULL};
 
-const spisor_program_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check, 0};
+const spisor_program_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check, 0, 0};
