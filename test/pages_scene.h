@@ -394,7 +394,7 @@ static inline void make_pages(pages_scene *scene) {
                                         .flow = forebay_routing_definition_of(),
                                         .config = runtime_config_definition_of(),
                                         .ui = &ui,
-                                        .processes = runtime_service("processes"),
+                                        .processes = runtime_service("processes.2"),
                                         .places = runtime_places_definition_of(),
                                         .plugin_pages = runtime_service("pages.0"),
                                         .provider_pages = &providers,
