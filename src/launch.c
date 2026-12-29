@@ -53,6 +53,7 @@ typedef struct claude_start {
     spisor_program_layers *layers;
     launch_settings settings;
     launch_providers providers;
+    const session_file *settings_file;
     char *folder;
 } claude_start;
 
@@ -89,8 +90,10 @@ static spisor_status end_wait_when_stopped(void *context, uint32_t wait) {
     return cli_stop_code() != 0 ? SPISOR_REFUSED : SPISOR_OK;
 }
 
-static void hold_layers(double pid, void *context) {
+/** Has the layers and the settings last as long as Claude Code, the process pid. */
+static void hold_for_claude(double pid, void *context) {
     const claude_start *start = context;
+    session_file_hold_for(start->settings_file, pid);
     spisor_program_layers_hold_for(start->layers, (int64_t)pid);
 }
 
@@ -163,7 +166,7 @@ static int refuse_unless_stopped(cJSON *refusal) {
  */
 static int run_unstopped(claude_start *start, const cJSON *arguments, const cJSON *environment, int *code) {
     cJSON *refusal = NULL;
-    const cli_child_watch watch = {hold_layers, start};
+    const cli_child_watch watch = {hold_for_claude, start};
     cli_give_stops_back();
     *code = cli_stop_code();
     int is_stopped = *code != 0;
@@ -249,10 +252,12 @@ static int run_with_settings(claude_start *start, const claude_session *session,
     cJSON *settings = ours == NULL ? NULL : session_settings(session, models->given_settings, environment, ours, &refusal);
     session_file *file = settings == NULL ? NULL : write_settings(start, settings, &refusal);
     cJSON *arguments = file == NULL ? NULL : arguments_with_settings(start->arguments, start->count, session_file_path(file));
+    start->settings_file = file;
     int has_run = arguments != NULL && run_unstopped(start, arguments, environment, code);
     if (arguments == NULL) {
         *code = refuse_unless_stopped(refusal);
     }
+    start->settings_file = NULL;
     end_settings(start, file);
     cJSON_Delete(arguments);
     cJSON_Delete(settings);

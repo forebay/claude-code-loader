@@ -26,6 +26,7 @@ target_compile_definitions(entry_test PRIVATE
     WRITTEN_ENTRY_PATH="${PROJECT_SOURCE_DIR}/src/__snapshots__/entry.written.json")
 claude_test(fitting_lines_test)
 claude_test(session_file_test)
+target_include_directories(session_file_test PRIVATE ${spisor_library_SOURCE_DIR}/runtime/src)
 
 foreach(environment_part address awaited models other_ways own_header session_settings settings_layers uncounted_settings unheld_start users_address
     variables warnings window)
