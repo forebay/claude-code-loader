@@ -100,6 +100,13 @@ int has_key_helper(const cJSON *layers, int is_bare);
 /** The one of layers whose helper that is, borrowed; NULL for none. */
 const cJSON *key_helper_layer(const cJSON *layers, int is_bare);
 
+/**
+ * The first of layers with a key, a token or a helper that gives a key, borrowed; NULL for none.
+ *
+ * @implNote It counts also where Claude Code may not go by it, for whoever must be sure that no such login is sent.
+ */
+const cJSON *login_layer(const cJSON *layers);
+
 /** The one of layers that has Claude Code left without a token, borrowed; NULL for none. */
 const cJSON *token_emptying_layer(const cJSON *layers);
 
