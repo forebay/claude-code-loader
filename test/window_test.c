@@ -95,11 +95,12 @@ static void a_model_its_provider_no_longer_lists_counts_with_the_assumed_window(
                     "CLAUDE_CODE_MAX_CONTEXT_TOKENS");
 }
 
-/** It listed models under that name before, so it is slow and not misspelt. */
-static void a_slow_provider_stays_so_beside_one_named_alike(void) {
+/** What it had still counts, and that it is misspelt is what the user can mend. */
+static void a_provider_listed_in_another_case_since_is_named_with_the_size_it_had(void) {
     expect_smallest("{\"data\": [{\"provider\": \"LATE\", \"id\": \"slow\", \"max_input_tokens\": 500000}]}", "[\"late:slow\"]",
                     (smallest_model){"late:slow", 64000, 5000},
-                    "no provider has listed late:slow so far, so its context counts as the 64000 tokens it had at an earlier start");
+                    "the provider of late:slow is listed as LATE, so nobody answers for that model and a context of 64000 tokens "
+                    "counts: write the provider in the model map as it is listed");
 }
 
 /** The front door tells providers apart by case, so a prompt for such a model reaches nobody. */
@@ -182,7 +183,7 @@ static void a_listed_size_is_noted_one_no_longer_stated_forgotten_and_one_not_li
 }
 
 /** What a late provider offered before is what it is likely to offer once it joins. */
-static void what_is_known_but_not_listed_can_join_and_what_nobody_needs_is_forgotten(void) {
+static void what_is_known_of_a_provider_that_listed_nothing_can_join(void) {
     cJSON *listing = cJSON_Parse(LISTING);
     cJSON *known = cJSON_Parse(KNOWN);
     cJSON *ids = cJSON_Parse("[\"p:big\"]");
@@ -191,16 +192,37 @@ static void what_is_known_but_not_listed_can_join_and_what_nobody_needs_is_forgo
     CHECK(cJSON_GetArraySize(ids) == 2 && check_text(cJSON_GetStringValue(cJSON_GetArrayItem(ids, 1)), "late:slow", "joins"));
     CHECK(add_unlisted_known(&sizes, ids) == 1);
     CHECK(cJSON_GetArraySize(ids) == 2);
-    CHECK(forget_other_sizes(known, ids));
-    CHECK(cJSON_GetArraySize(known) == 1 && cJSON_GetObjectItemCaseSensitive(known, "late:slow") != NULL);
-    CHECK(!forget_other_sizes(known, ids));
     cJSON_Delete(ids);
     cJSON_Delete(known);
     cJSON_Delete(listing);
 }
 
+static void expect_left(const char *mapped_json, int is_any_absent, int expected_forgot, const char *expected_json) {
+    cJSON *listing = cJSON_Parse(LISTING);
+    cJSON *known = cJSON_Parse(KNOWN);
+    cJSON *mapped = cJSON_Parse(mapped_json);
+    int forgot = forget_gone_sizes(known, listing, mapped, is_any_absent);
+    cJSON *ids = ids_of_known(known);
+    char *left = cJSON_PrintUnformatted(ids);
+    CHECK(forgot == expected_forgot && !forget_gone_sizes(known, listing, mapped, is_any_absent));
+    check_text(left, expected_json, mapped_json);
+    cJSON_free(left);
+    cJSON_Delete(ids);
+    cJSON_Delete(mapped);
+    cJSON_Delete(known);
+    cJSON_Delete(listing);
+}
+
+/** A map of other models says nothing against a size, and a provider that is only slow none either. */
+static void only_the_size_of_a_model_that_is_gone_is_forgotten(void) {
+    expect_left("[]", 1, 1, "[\"late:slow\",\"p:silent\",\"p:middle\"]");
+    expect_left("[\"p:gone\", \"late:slow\"]", 0, 1, "[\"late:slow\",\"p:silent\",\"p:middle\"]");
+    expect_left("[\"p:big\"]", 0, 1, "[\"p:silent\",\"p:middle\"]");
+}
+
 int main(void) {
-    what_is_known_but_not_listed_can_join_and_what_nobody_needs_is_forgotten();
+    only_the_size_of_a_model_that_is_gone_is_forgotten();
+    what_is_known_of_a_provider_that_listed_nothing_can_join();
     a_known_size_no_model_can_have_is_as_good_as_none();
     a_told_size_is_the_listed_one_else_the_known_one();
     the_smallest_window_of_the_mapped_models_is_found();
@@ -208,7 +230,7 @@ int main(void) {
     a_model_nobody_listed_yet_counts_as_it_did_or_with_the_assumed_window_and_says_which();
     only_the_provider_named_says_how_large_its_model_is();
     a_model_its_provider_no_longer_lists_counts_with_the_assumed_window();
-    a_slow_provider_stays_so_beside_one_named_alike();
+    a_provider_listed_in_another_case_since_is_named_with_the_size_it_had();
     a_provider_mapped_in_another_case_is_named_as_it_is_listed();
     with_no_listing_every_model_counts_so_without_a_line_of_its_own();
     a_listed_size_is_noted_one_no_longer_stated_forgotten_and_one_not_listed_kept();
