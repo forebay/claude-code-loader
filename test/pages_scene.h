@@ -83,9 +83,7 @@ static inline spisor_status scene_session(void *context, const runtime_ui_sessio
     (void)context;
     check_text(argument->loader, "claude-code-loader", "whose plugins are asked for");
     if (stand_in.plugins_refusal != NULL) {
-        refusal->detail = spisor_memory_duplicate_text(stand_in.plugins_refusal);
-        refusal->fix = spisor_memory_duplicate_text("mend the file");
-        return SPISOR_REFUSED;
+        return spisor_refuse(refusal, stand_in.plugins_refusal, "mend the file");
     }
     for (size_t index = 0; index < MOST_PLUGINS; index++) {
         plugins[index].id = "another-plugin";
