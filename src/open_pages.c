@@ -21,7 +21,7 @@ typedef struct pages_run {
     spisor_program *program;
     claude_pages_place place;
     claude_session session;
-    cJSON *environment;
+    users_variables users;
     cJSON *start_refusal;
     char *folder;
     char *record;
@@ -92,14 +92,14 @@ static const terminal_program *prepare(void *context, cJSON **refusal) {
     pages_run *run = context;
     const char *segments[] = {spisor_program_state(run->program), "hosts", LOADER_ID};
     *refusal = NULL;
-    run->environment = users_environment(spisor_program_environment(run->program));
+    int is_known = users_environment(run->program, spisor_program_environment(run->program), &run->users, refusal);
     run->record = spisor_path_join(IS_WINDOWS, segments, sizeof segments / sizeof *segments);
     run->session_files = session_files_folder(spisor_program_state(run->program));
-    if (run->environment == NULL || run->record == NULL || run->session_files == NULL ||
+    if (!is_known || run->record == NULL || run->session_files == NULL ||
         !find_services(run, refusal) || !find_folder(run)) {
         return NULL;
     }
-    run->session = (claude_session){.environment = run->environment,
+    run->session = (claude_session){.environment = run->users.found.variables,
                                     .folder = run->folder,
                                     .managed = managed_place_here(),
                                     .loader_id = LOADER_ID,
@@ -126,7 +126,7 @@ static void end_run(void *context, int is_signalled) {
     pages_run *run = context;
     claude_pages_close(run->pages, is_signalled ? 0 : CHANGE_PATIENCE_MILLISECONDS);
     cJSON_Delete(run->start_refusal);
-    cJSON_Delete(run->environment);
+    users_environment_end(&run->users);
     spisor_memory_release(run->folder);
     spisor_memory_release(run->record);
     spisor_memory_release(run->session_files);
