@@ -100,7 +100,7 @@ terminal_cell claude_plugins_said(const claude_pages *pages, page_texts *texts) 
     int broken_count = 0;
     const cJSON *plugin;
     const cJSON *plugins = page_answer(&pages->questions, QUESTION_PLUGINS);
-    int has_failed = pages->questions.known[QUESTION_PLUGINS].state == CLAUDE_FAILED;
+    int has_failed = pages->questions.known[QUESTION_PLUGINS].state == SPISOR_PROGRAM_ASKING_FAILED;
     if (plugins == NULL || has_failed) {
         return (terminal_cell){claude_absence_said(pages, QUESTION_PLUGINS),
                                has_failed ? TERMINAL_ROLE_WARNING_TEXT : TERMINAL_ROLE_TEXT};

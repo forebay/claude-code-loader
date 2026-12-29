@@ -147,8 +147,8 @@ static void tell_marketplace(const claude_pages *pages, page_texts *texts) {
 
 /** Says in place of the plugins why they are not known. */
 static void tell_unknown(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_PLUGINS];
-    int has_failed = known->state == CLAUDE_FAILED;
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_PLUGINS];
+    int has_failed = known->state == SPISOR_PROGRAM_ASKING_FAILED;
     paint_plain_columns(pages->writer);
     paint_row(pages->writer, &(page_row){.id = has_failed ? AGAIN_ROW : NULL,
                                          .label = claude_absence_said(pages, QUESTION_PLUGINS),
@@ -162,7 +162,7 @@ static void tell(claude_pages *pages, page_texts *texts) {
     const cJSON *installed = member(plugins, "installed");
     const cJSON *offered = member(plugins, "offered");
     writer->title(writer->context, "Plugins of Claude Code", claude_asked_said(pages, texts, QUESTION_PLUGINS));
-    if (plugins == NULL || pages->questions.known[QUESTION_PLUGINS].state == CLAUDE_FAILED) {
+    if (plugins == NULL || pages->questions.known[QUESTION_PLUGINS].state == SPISOR_PROGRAM_ASKING_FAILED) {
         tell_unknown(pages, texts);
     } else {
         if (cJSON_GetArraySize(installed) + cJSON_GetArraySize(offered) == 0) {

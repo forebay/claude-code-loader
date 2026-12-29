@@ -1,15 +1,15 @@
 #ifndef ASKING_H
 #define ASKING_H
 
-/** @file A page that asks the stand-in for Claude Code (fake_claude.c), which answers from a scratch folder. */
+/** @file A page that asks the stand-in for Claude Code (fake_claude), which answers from a scratch folder. */
 
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "ask.h"
 #include "check.h"
 #include "now.h"
+#include "program/asker.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/path.h"
@@ -29,7 +29,7 @@
 typedef struct asking_page {
     char *folder;
     cJSON *environment;
-    claude_place place;
+    spisor_program_asked_place place;
 } asking_page;
 
 static inline char *below(const char *folder, const char *rest) {
@@ -92,7 +92,7 @@ static inline void open_page(asking_page *page, const char *label) {
     memset(page, 0, sizeof *page);
     page->folder = new_folder(label);
     page->environment = cJSON_CreateObject();
-    cJSON_AddStringToObject(page->environment, "FAKE_CLAUDE_FOLDER", page->folder);
+    cJSON_AddStringToObject(page->environment, "TOLD_APPLICATION_FOLDER", page->folder);
     page->place.binary = FAKE_CLAUDE_PATH;
     page->place.environment = page->environment;
     page->place.directory = page->folder;
@@ -111,16 +111,16 @@ static inline void answer_as_recorded(const asking_page *page, const char *name,
     spisor_memory_release(text);
 }
 
-/** What is known once the question is no longer asked, for claude_free_answer. */
-static inline claude_answer settled(claude_asker *asker) {
-    claude_answer answer;
+/** What is known once the question is no longer asked, for spisor_program_free_answer. */
+static inline spisor_program_answer settled(spisor_program_asker *asker) {
+    spisor_program_answer answer;
     memset(&answer, 0, sizeof answer);
     for (int waited = 0; waited < PATIENCE_MILLISECONDS; waited += 10) {
-        CHECK(claude_look(asker, &answer));
-        if (answer.state != CLAUDE_ASKING) {
+        CHECK(spisor_program_look_at_answer(asker, &answer));
+        if (answer.state != SPISOR_PROGRAM_ASKING) {
             return answer;
         }
-        claude_free_answer(&answer);
+        spisor_program_free_answer(&answer);
         wait_milliseconds(10);
     }
     CHECK(!"the question was answered in time");
@@ -128,11 +128,12 @@ static inline claude_answer settled(claude_asker *asker) {
 }
 
 /** The answer to question asked once, with more, NULL for none. */
-static inline claude_answer answer_to(const asking_page *page, const claude_question *question, const cJSON *more) {
-    claude_asker *asker = claude_open_asker(&page->place, question);
-    CHECK(claude_ask(asker, more));
-    claude_answer answer = settled(asker);
-    claude_close_asker(asker);
+static inline spisor_program_answer answer_to(const asking_page *page, const spisor_program_question *question,
+                                              const cJSON *more) {
+    spisor_program_asker *asker = spisor_program_open_asker(&page->place, question);
+    CHECK(spisor_program_ask(asker, more));
+    spisor_program_answer answer = settled(asker);
+    spisor_program_close_asker(asker);
     return answer;
 }
 
@@ -142,8 +143,8 @@ static inline void check_text_or_none(const char *text, const char *expected, co
 }
 
 /** Expects answer to hold a value, and tells what stands in its place. */
-static inline void expect_answered(const claude_answer *answer, const char *label) {
-    if (answer->state != CLAUDE_ANSWERED || answer->value == NULL) {
+static inline void expect_answered(const spisor_program_answer *answer, const char *label) {
+    if (answer->state != SPISOR_PROGRAM_ANSWERED || answer->value == NULL) {
         const char *message = json_text(answer->refusal, "message");
         fprintf(stderr, "%s: expected an answer, got state %d and \"%s\" after %lld ms\n", label, (int)answer->state,
                 message == NULL ? "(nothing)" : message, (long long)(now_milliseconds() - answer->asked_at));
@@ -152,10 +153,10 @@ static inline void expect_answered(const claude_answer *answer, const char *labe
 }
 
 /** Expects answer to be a failure whose message holds said. */
-static inline void expect_failure(const claude_answer *answer, const char *said, const char *label) {
+static inline void expect_failure(const spisor_program_answer *answer, const char *said, const char *label) {
     const char *message = json_text(answer->refusal, "message");
-    if (answer->state != CLAUDE_FAILED || answer->value != NULL || message == NULL || strstr(message, said) == NULL ||
-        json_text(answer->refusal, "fix") == NULL) {
+    if (answer->state != SPISOR_PROGRAM_ASKING_FAILED || answer->value != NULL || message == NULL ||
+        strstr(message, said) == NULL || json_text(answer->refusal, "fix") == NULL) {
         fprintf(stderr, "%s: expected a failure that says \"%s\", got state %d and \"%s\"\n", label, said,
                 (int)answer->state, message == NULL ? "(nothing)" : message);
         check_failures++;

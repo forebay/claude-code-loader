@@ -101,13 +101,13 @@ static int tell_open_group(const claude_pages *pages, page_texts *texts, const c
 
 /** Says in place of the open sessions why they are not known. */
 static int tell_unknown(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_SESSIONS];
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_SESSIONS];
     if (open_sessions(pages) != NULL) {
         return 0;
     }
     pages->writer->heading(pages->writer->context, "Open now");
     paint_plain_columns(pages->writer);
-    if (known->state != CLAUDE_FAILED) {
+    if (known->state != SPISOR_PROGRAM_ASKING_FAILED) {
         paint_row(pages->writer, &(page_row){.label = claude_absence_said(pages, QUESTION_SESSIONS)});
         return 1;
     }
@@ -126,7 +126,7 @@ static void tell_earlier_one(const claude_pages *pages, page_texts *texts, const
     }
     const char *place = page_text_joined(texts, "It goes on in ", session_folder(pages, texts, session), ".", NULL);
     const char *doubt = " It may still be open: take it up only when you know that it is closed.";
-    int is_known = pages->questions.known[QUESTION_SESSIONS].state == CLAUDE_ANSWERED;
+    int is_known = pages->questions.known[QUESTION_SESSIONS].state == SPISOR_PROGRAM_ANSWERED;
     paint_row(pages->writer, &(page_row){.id = is_first_called(session, "id")
                                                    ? page_text_joined(texts, EARLIER_ROW, json_text(session, "id"), NULL)
                                                    : NULL,

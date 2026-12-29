@@ -114,7 +114,8 @@ target_compile_definitions(stand-in-claude PRIVATE STAND_IN_CLAUDE_PATH="$<TARGE
 set_target_properties(stand-in-claude PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(stand-in-claude)
 
-add_executable(fake_claude fake_claude.c)
+# The stand-in for Claude Code: the application of the library that answers what a test wrote down, under its name.
+add_executable(fake_claude ${spisor_library_SOURCE_DIR}/program/test/told_application.c)
 set_target_properties(fake_claude PROPERTIES OUTPUT_NAME claude RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/fake
     SPISOR_TEST_ONLY TRUE)
 target_compile_definitions(fake_claude PRIVATE $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)

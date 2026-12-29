@@ -143,11 +143,11 @@ static const char *undone_said(const claude_pages *pages, page_texts *texts, con
 
 /** What came of the change that is known by now, in the terminal_role *role. */
 static const char *end_said(const claude_pages *pages, page_texts *texts, uint32_t *role) {
-    const claude_answer *known = &pages->questions.known[QUESTION_PLUGIN_CHANGE];
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_PLUGIN_CHANGE];
     int is_done = cJSON_IsTrue(member(known->value, "isDone"));
     *role = is_done ? TERMINAL_ROLE_TEXT : TERMINAL_ROLE_DANGER_TEXT;
-    return known->state == CLAUDE_FAILED     ? failure_said(pages, texts, known->refusal)
-           : known->state != CLAUDE_ANSWERED ? "What came of the change is not known. Look at the plugins again."
+    return known->state == SPISOR_PROGRAM_ASKING_FAILED     ? failure_said(pages, texts, known->refusal)
+           : known->state != SPISOR_PROGRAM_ANSWERED ? "What came of the change is not known. Look at the plugins again."
            : is_done                         ? done_said(pages, texts, known->value)
                                              : undone_said(pages, texts, known->value);
 }

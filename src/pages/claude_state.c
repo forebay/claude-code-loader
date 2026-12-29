@@ -18,14 +18,14 @@ static const char *signed_in_said(const claude_pages *pages, page_texts *texts) 
 
 /** @implNote While Claude Code cannot be asked, what the files know of a login is told, as they do where it is asked by nobody. */
 const char *claude_login_said(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_LOGIN];
-    int is_version_asked = pages->questions.known[QUESTION_VERSION].state == CLAUDE_ASKING;
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_LOGIN];
+    int is_version_asked = pages->questions.known[QUESTION_VERSION].state == SPISOR_PROGRAM_ASKING;
     switch (known->state) {
-    case CLAUDE_ANSWERED:
+    case SPISOR_PROGRAM_ANSWERED:
         return signed_in_said(pages, texts);
-    case CLAUDE_FAILED:
+    case SPISOR_PROGRAM_ASKING_FAILED:
         return LOGIN_SAID PAGE_NO_ANSWER;
-    case CLAUDE_ASKING:
+    case SPISOR_PROGRAM_ASKING:
         return known->earlier == NULL ? LOGIN_SAID PAGE_ASKING
                                       : page_text_joined(texts, signed_in_said(pages, texts), ", asked again", NULL);
     default:
@@ -36,7 +36,7 @@ const char *claude_login_said(const claude_pages *pages, page_texts *texts) {
 }
 
 const char *claude_version_said(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_VERSION];
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_VERSION];
     const char *version = json_text(known->value, "version");
     if (pages->facts.search_refusal != NULL) {
         return CLAUDE_LABEL ": not known";
@@ -47,25 +47,27 @@ const char *claude_version_said(const claude_pages *pages, page_texts *texts) {
     if (version != NULL) {
         return page_text_joined(texts, CLAUDE_LABEL " ", version, NULL);
     }
-    return known->state == CLAUDE_FAILED ? CLAUDE_LABEL ": no answer" : CLAUDE_LABEL ": " PAGE_ASKING;
+    return known->state == SPISOR_PROGRAM_ASKING_FAILED ? CLAUDE_LABEL ": no answer" : CLAUDE_LABEL ": " PAGE_ASKING;
 }
 
 const char *claude_absence_said(const claude_pages *pages, page_question question) {
-    claude_answer_state version = pages->questions.known[QUESTION_VERSION].state;
+    spisor_program_answer_state version = pages->questions.known[QUESTION_VERSION].state;
     switch (pages->questions.known[question].state) {
-    case CLAUDE_FAILED:
+    case SPISOR_PROGRAM_ASKING_FAILED:
         return PAGE_NO_ANSWER;
-    case CLAUDE_ASKING:
+    case SPISOR_PROGRAM_ASKING:
         return PAGE_ASKING;
     default:
-        return version == CLAUDE_ASKING ? PAGE_ASKING : version == CLAUDE_FAILED ? PAGE_NO_ANSWER : "not known";
+        return version == SPISOR_PROGRAM_ASKING          ? PAGE_ASKING
+               : version == SPISOR_PROGRAM_ASKING_FAILED ? PAGE_NO_ANSWER
+                                                         : "not known";
     }
 }
 
 const char *claude_asked_said(const claude_pages *pages, page_texts *texts, page_question question) {
     char time[MOMENT_SIZE];
-    const claude_answer *known = &pages->questions.known[question];
-    if (known->state == CLAUDE_FAILED || page_answer(&pages->questions, question) == NULL) {
+    const spisor_program_answer *known = &pages->questions.known[question];
+    if (known->state == SPISOR_PROGRAM_ASKING_FAILED || page_answer(&pages->questions, question) == NULL) {
         const char *absence = claude_absence_said(pages, question);
         return strcmp(absence, PAGE_ASKING) == 0 ? absence : "";
     }
@@ -74,9 +76,10 @@ const char *claude_asked_said(const claude_pages *pages, page_texts *texts, page
 }
 
 const char *claude_silence_said(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = pages->questions.known;
-    const claude_answer *failed = known[QUESTION_VERSION].state == CLAUDE_FAILED ? &known[QUESTION_VERSION] : &known[QUESTION_LOGIN];
-    return failed->state == CLAUDE_FAILED ? page_text_of_refusal(texts, failed->refusal) : NULL;
+    const spisor_program_answer *known = pages->questions.known;
+    int has_no_version = known[QUESTION_VERSION].state == SPISOR_PROGRAM_ASKING_FAILED;
+    const spisor_program_answer *failed = &known[has_no_version ? QUESTION_VERSION : QUESTION_LOGIN];
+    return failed->state == SPISOR_PROGRAM_ASKING_FAILED ? page_text_of_refusal(texts, failed->refusal) : NULL;
 }
 
 /** The words that sign in, NULL where they are not known. */

@@ -605,12 +605,12 @@ static void what_a_repository_calls_its_servers_hides_nothing(void) {
                    NULL, "what is not seen");
     write_text(page.folder, "mcp-list.out", "Checking\n\npe<U+202E>ar: seeds - \xE2\x9C\x98 Failed to connect\n"
                "pe\xE2\x80\xAE" "ar: https://mcp.example/ - \xE2\x9C\x94 Connected\n");
-    claude_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    spisor_program_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value,
                 "[{\"id\":\"pe<U+202E>ar\",\"name\":\"pe<U+202E>ar\",\"state\":\"failed\",\"why\":null},"
                 "{\"id\":\"pe\xE2\x80\xAE" "ar\",\"name\":\"pe<U+202E>ar\",\"state\":\"connected\",\"why\":null}]",
                 "two that are shown alike in a check");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
@@ -827,19 +827,19 @@ static void a_check_says_how_each_is_and_no_key(void) {
     asking_page page;
     open_page(&page, "check");
     answer_as_recorded(&page, "mcp-list.out", "servers.txt");
-    claude_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
+    spisor_program_answer answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value, CHECKED, "as recorded");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     answer_as_recorded(&page, "mcp-list.out", "servers-diagnosed.txt");
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value, DIAGNOSED, "with advice behind it");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     static const char *const ON_WINDOWS[] = {"servers-windows-console.txt", "servers-windows-terminal.txt"};
     for (size_t index = 0; index < 2; index++) {
         answer_as_recorded(&page, "mcp-list.out", ON_WINDOWS[index]);
         answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
         expect_json(answer.value, CHECKED_ON_WINDOWS, ON_WINDOWS[index]);
-        claude_free_answer(&answer);
+        spisor_program_free_answer(&answer);
     }
     write_text(page.folder, "mcp-list.out",
                "Checking\n\na: secret - - Not checked (x)\nb: c - \xE2\x9C\x94 Connected\nc: secret - ? New secret\n");
@@ -849,17 +849,17 @@ static void a_check_says_how_each_is_and_no_key(void) {
                 "{\"id\":\"b\",\"name\":\"b\",\"state\":\"connected\",\"why\":null},"
                 "{\"id\":\"c\",\"name\":\"c\",\"state\":null,\"why\":null}]",
                 "others");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "mcp-list.out", "No MCP servers configured. Use `claude mcp add` to add a server.\n");
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_json(answer.value, "[]", "none");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "mcp-list.err", "npx --key=secret failed\n");
     write_text(page.folder, "mcp-list.code", "1");
     answer = answer_to(&page, &CLAUDE_SERVER_CHECK, NULL);
     expect_failure(&answer, "claude mcp list ended with 1", "a check that fails");
     expect_no_key(answer.refusal, "a check that fails");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
