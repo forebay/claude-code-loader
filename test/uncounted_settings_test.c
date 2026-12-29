@@ -106,6 +106,7 @@ static void expect_refused(const char *settings, const char *variables, int is_b
 #define SET(name) "\"" name "\": \"" SECRET "\""
 #define EMPTIED(name) "\"" name "\": \"\""
 #define TOLD "CLAUDE_CODE_LOADER_TOLD"
+#define HANDED "CLAUDE_CODE_LOADER_ADDRESS"
 #define HOST "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
 
 static void what_does_not_count_is_listed_with_what_holds(void) {
@@ -113,6 +114,7 @@ static void what_does_not_count_is_listed_with_what_holds(void) {
     static const char *const PROXIED = "{\"HTTPS_PROXY\": \"http://proxy.example\"}";
     for (int is_before = 0; is_before <= 1; is_before++) {
         expect_uncounted("{}", of_project, SET(TOLD) ", " SET(HOST), is_before, TOLD ": what cc sets itself; " HOST ": what cc sets itself");
+        expect_uncounted("{}", of_project, SET(HANDED), is_before, HANDED ": what cc sets itself");
         expect_uncounted("{}", MANAGED, SET(HOST), is_before, HOST ": what cc sets itself");
         expect_uncounted("{}", USERS, SET("ANTHROPIC_MODEL") ", " SET("NO_PROXY") ", " SET("ANTHROPIC_CUSTOM_HEADERS"), is_before, "");
         expect_uncounted("{}", USERS, SET("HTTPS_PROXY"), is_before, "");
