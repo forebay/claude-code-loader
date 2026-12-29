@@ -384,6 +384,46 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
     cJSON_Delete(listed);
 }
 
+/**
+ * Starts with only the user's own login mapped and a size kept of a provider that was removed since, while another is awaited,
+ * which joined by the end when has_joined. Expects the sizes kept then.
+ */
+static void expect_kept_beside_login(int has_joined, const char *kept_json) {
+    static const char KEPT[] = "{\"gone:small\": {\"window\": 8000, \"output\": 0}, \"late:late-model\": {\"window\": 64000, \"output\": 8000}}";
+    cJSON *recorded = provider_listing();
+    cJSON *users = cJSON_CreateObject();
+    cJSON *sizes = cJSON_Parse(KEPT);
+    cJSON *expected = cJSON_Parse(kept_json);
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    cJSON_ReplaceItemInObjectCaseSensitive(recorded, "modelMap", cJSON_Parse("{\"opus\": [{\"ownLogin\": true}]}"));
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    keep_sizes(session.cache, LAUNCHED, sizes);
+    session.providers = (session_providers){.is_any_enabled = 1, .is_any_absent = 1, .awaited = "late"};
+    cJSON_Delete(claude_environment(&session, &models, &refusal));
+    CHECK(refusal == NULL);
+    session.providers = (session_providers){.is_any_enabled = 1, .is_any_ready = 1, .is_any_absent = !has_joined};
+    claude_learn_sizes(&session, &models);
+    cJSON *kept = known_sizes(session.cache, LAUNCHED);
+    expect_json(kept, expected, "the sizes kept", has_joined ? "all serve by the end" : "one is still away");
+    cJSON_Delete(kept);
+    claude_models_end(&models);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(expected);
+    cJSON_Delete(sizes);
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
+/** While a provider is awaited a size of a removed one counts as what it may offer, so it goes as soon as all are there. */
+static void a_size_of_a_removed_provider_goes_once_all_serve(void) {
+    expect_kept_beside_login(1, "{\"late:late-model\": {\"window\": 64000, \"output\": 8000}}");
+    expect_kept_beside_login(0, "{\"gone:small\": {\"window\": 8000, \"output\": 0}, "
+                                "\"late:late-model\": {\"window\": 64000, \"output\": 8000}}");
+}
+
 /** Expects a map the front door answers every tier from, with a model of 64000 tokens, to limit the session to that. */
 static void expect_limited_by(const char *slot) {
     char text[1024];
@@ -599,6 +639,7 @@ int main(void) {
     a_provider_renamed_in_case_is_named_though_a_size_is_kept();
     a_provider_mapped_in_another_case_is_said_to_be();
     what_a_late_provider_offers_is_learned_for_the_next_start();
+    a_size_of_a_removed_provider_goes_once_all_serve();
     a_slot_only_the_front_door_knows_limits_the_session();
     a_login_of_the_users_stays_the_only_one(launches);
     an_address_the_front_door_passes_on_to_gives_way_to_it(launches);
