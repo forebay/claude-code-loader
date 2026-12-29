@@ -52,7 +52,7 @@ describe.runIf(IS_DISPOSABLE)("an install on the user's own PATH and credentials
 
   async function installed(...options: string[]): Promise<LoaderReport> {
     isInstalled = true;
-    const printed = checkedSpisorHost(await machine(), ["install", "--catalog", catalog, ...options]);
+    const printed = checkedSpisorHost(await machine(), ["install", "--catalog", catalog, "--host", LOADER, ...options]);
     return (JSON.parse(printed) as { loaders: LoaderReport[] }).loaders.find(({ id }) => id === LOADER)!;
   }
 
