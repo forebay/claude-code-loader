@@ -16,7 +16,16 @@ cJSON *front_door_listing(const char *address, unsigned deadline_milliseconds);
 /** The model {id, ...} the same front door answers a request for the tier `name` with; NULL for none. */
 cJSON *front_door_model(const char *address, const char *name, unsigned deadline_milliseconds);
 
-/** The entry the listing holds for the model id, NULL for none or a NULL listing. */
-const cJSON *listed_model(const cJSON *listing, const char *id);
+/**
+ * The entry the listing holds for exactly the model full (environment/full_id.h) of its provider, NULL for none or a NULL
+ * listing. One that names no provider is of none.
+ */
+const cJSON *listed_model(const cJSON *listing, const char *full);
+
+/** Whether the provider of full has listed any model, so that one of its own it did not list is not offered. */
+int has_provider_listed(const cJSON *listing, const char *full);
+
+/** The provider that listed models and that full names in another case alone, borrowed; NULL for none. */
+const char *listed_in_another_case(const cJSON *listing, const char *full);
 
 #endif

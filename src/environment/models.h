@@ -4,8 +4,8 @@
 #include "cJSON.h"
 
 /**
- * What a launch learns of the user's model map: every model id of it that can be sent, each once, {slot: the model its
- * first entry names} for each slot handed, and {slot: the ids of the models beside it} for each slot that holds the
+ * What a launch learns of the user's model map, each model by its full id (environment/full_id.h): every one of it that
+ * can be sent, once, {slot: the model its first entry names} for each slot handed, and {slot: the models beside it} for each slot that holds the
  * user's own login, whose models are never handed. Made with mapped_models_init, ended with mapped_models_end.
  */
 typedef struct mapped_models {
@@ -39,7 +39,7 @@ const char *fallback_slot(const mapped_models *mapped);
  * serves it, and takes the first slot that holds something for whatever nobody mapped.
  *
  * A fault in the map never stops Claude Code starting: a map that is no object, a slot that is
- * there twice, a chain of any other shape, and a model or name that cannot be sent are each skipped with one line added to
+ * there twice, a chain of any other shape, and a provider, model or name that cannot be sent are each skipped with one line added to
  * `warnings`; 0 when memory runs out.
  */
 int hand_models(const cJSON *map, cJSON *models, mapped_models *mapped, cJSON *warnings);
