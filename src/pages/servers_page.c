@@ -84,8 +84,8 @@ static void tell_check(const claude_pages *pages, int has_servers) {
 
 /** Says beneath the page why there is no check. */
 static void tell_failure(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_SERVER_CHECK];
-    if (known->state == CLAUDE_FAILED) {
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_SERVER_CHECK];
+    if (known->state == SPISOR_PROGRAM_ASKING_FAILED) {
         const char *why = page_text_begun_small(texts, page_text_of_refusal(texts, known->refusal));
         pages->writer->status(pages->writer->context, page_text_joined(texts, "The check failed: ", why, NULL), TERMINAL_ROLE_DANGER_TEXT);
     }

@@ -1004,7 +1004,7 @@ static void expect_closed_without_keys(const char *out, const char *expected) {
     book_fill(&opened.book, "address", SECRET_ADDRESS);
     book_choose(&opened.book, "add");
     if (out != NULL) {
-        CHECK(claude_wait(opened.scene.pages->questions.askers[QUESTION_PLUGIN_CHANGE], 20000));
+        CHECK(spisor_program_wait_for_asker(opened.scene.pages->questions.askers[QUESTION_PLUGIN_CHANGE], 20000));
     }
     char *said = said_at_the_end();
     if (said == NULL || strstr(said, expected) == NULL || strstr(said, "s3cret") != NULL || strstr(said, "gardener") != NULL) {

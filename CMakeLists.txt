@@ -23,7 +23,6 @@ spisor_refuse_plain_allocation(${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_library(claude_objects OBJECT
     src/address_text.c
     src/application.c
-    src/ask.c
     src/auto_mode.c
     src/background_jobs.c
     src/checkout.c
@@ -133,8 +132,7 @@ target_link_libraries(claude_objects PUBLIC spisor_program naula download foreba
 spisor_strict_warnings(claude_objects)
 # The threads, the random source, the removal of a file and the JSON editor of runtime, and the reader of this process's
 # environment, which spisor_program holds and no public header offers yet.
-set_property(SOURCE src/ask.c src/hook_limit.c src/session_file.c src/start_settings.c
-    src/stoppable_fetch.c APPEND PROPERTY
+set_property(SOURCE src/hook_limit.c src/session_file.c src/start_settings.c src/stoppable_fetch.c APPEND PROPERTY
     INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/runtime/src)
 set_property(SOURCE src/hook.c APPEND PROPERTY INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/src)
 

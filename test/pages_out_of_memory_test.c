@@ -283,7 +283,7 @@ static void every_page_and_key_answers_whole_or_not(allocation_failure_mode mode
 
 /** Whether the change of the plugins that was asked for runs, or ran. */
 static int was_change_started(void) {
-    const claude_asker *asker = scene_now.pages->questions.askers[QUESTION_PLUGIN_CHANGE];
+    const spisor_program_asker *asker = scene_now.pages->questions.askers[QUESTION_PLUGIN_CHANGE];
     char *calls = read_scene_file(CLAUDE_ANSWERS, "calls");
     int was_started = asker != NULL && calls != NULL && strstr(calls, "plugin update") != NULL;
     spisor_memory_release(calls);

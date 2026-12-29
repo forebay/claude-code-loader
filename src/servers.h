@@ -1,8 +1,8 @@
 #ifndef SERVERS_H
 #define SERVERS_H
 
-#include "ask.h"
 #include "environment/session.h"
+#include "program/asker.h"
 
 /**
  * The MCP servers the user added for a session as `session` starts it, read from Claude Code's files without starting any:
@@ -45,6 +45,6 @@ cJSON *claude_servers(const claude_session *session, const char *binary, cJSON *
  * none of its words is handed on. One that needs a sign-in may be in no file, so whether it can be offered is asked of
  * server_sign_in.
  */
-extern const claude_question CLAUDE_SERVER_CHECK;
+extern const spisor_program_question CLAUDE_SERVER_CHECK;
 
 #endif

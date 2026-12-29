@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "claude.h"
 #include "cli/refusal.h"
+#include "program/command_answer.h"
 #include "said.h"
 #include "text.h"
 
@@ -10,9 +12,9 @@
 
 static const char *const WORDS[] = {"auth", "status", NULL};
 
-static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+static cJSON *read_login(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
     static const char *const SIGN_IN[2] = {"auth", "login"};
-    cJSON *status = said_json(said, "auth status", refusal);
+    cJSON *status = spisor_program_said_json(said, CLAUDE_BINARY " auth status", refusal);
     (void)place;
     if (status == NULL) {
         return NULL;
@@ -36,9 +38,9 @@ static cJSON *read_login(const claude_place *place, const cli_quiet_answer *said
     return login;
 }
 
-const claude_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0};
+const spisor_program_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0};
 
-int ask_login_of(claude_asker *asker, const cJSON *application) {
+int ask_login_of(spisor_program_asker *asker, const cJSON *application) {
     const char *state = json_text(application, "state");
-    return state != NULL && strcmp(state, "usable") == 0 && claude_ask(asker, NULL);
+    return state != NULL && strcmp(state, "usable") == 0 && spisor_program_ask(asker, NULL);
 }

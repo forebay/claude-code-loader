@@ -4,22 +4,13 @@
 #include "cJSON.h"
 #include "cli/quiet_run.h"
 
-/** @file What a command of Claude Code's said, read for a page. A refusal is a {message, fix}, NULL when memory ran out. */
+/** @file What a change said, and picking from the JSON of a command what a page needs. */
 
 /**
- * The JSON of `answer`'s standard output, freed by the caller; NULL with *refusal set to why there is none: what the
- * command, called `words`, said on standard error, that it said more than is kept, or that it is no JSON.
+ * spisor_program_said_json of the last line that is not blank alone, which is where a change that tells its progress first
+ * puts it. The way out of a refusal is SPISOR_PROGRAM_LOOK_AGAIN, since the change may be done whatever it said.
  */
-cJSON *said_json(const cli_quiet_answer *answer, const char *words, cJSON **refusal);
-
-/**
- * said_json of the last line that is not blank alone, which is where a change that tells its progress first puts it. The
- * way out of a refusal is CLAUDE_LOOK_AGAIN, since the change may be done whatever it said.
- */
-cJSON *said_of_change(const cli_quiet_answer *answer, const char *words, cJSON **refusal);
-
-/** Why the command called `words` failed: the last line it wrote on standard error, else its exit code. */
-cJSON *said_failure(const cli_quiet_answer *answer, const char *words);
+cJSON *said_of_change(const cli_quiet_answer *answer, const char *command, cJSON **refusal);
 
 /** value when it is an array, so its items can be gone through, else NULL. */
 const cJSON *items_of(const cJSON *value);

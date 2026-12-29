@@ -8,7 +8,8 @@
 #define SHORT_ID_LENGTH 6
 
 const cJSON *open_sessions(const claude_pages *pages) {
-    return pages->questions.known[QUESTION_SESSIONS].state == CLAUDE_FAILED ? NULL : page_answer(&pages->questions, QUESTION_SESSIONS);
+    int has_failed = pages->questions.known[QUESTION_SESSIONS].state == SPISOR_PROGRAM_ASKING_FAILED;
+    return has_failed ? NULL : page_answer(&pages->questions, QUESTION_SESSIONS);
 }
 
 const char *open_session_row(page_texts *texts, const cJSON *session) {
