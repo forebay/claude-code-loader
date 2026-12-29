@@ -223,7 +223,7 @@ static spisor_status get_all(void *context, const runtime_settings_scope *scope,
     return spisor_value_of_json(stored_routing, values);
 }
 
-static int read_settings_from(const layers_front_door *door, cJSON **refusal) {
+static int read_settings_from(const runtime_layers_front_door *door, cJSON **refusal) {
     launch_settings read;
     int is_read = launch_settings_read(&sources, door, &read, refusal);
     launch_settings_end(&read);
@@ -231,12 +231,12 @@ static int read_settings_from(const layers_front_door *door, cJSON **refusal) {
 }
 
 static int read_launch_settings(cJSON **refusal) {
-    const layers_front_door door = {.config = &door_defaults.root, .access = &door_access.root};
+    const runtime_layers_front_door door = {.config = &door_defaults.root, .access = &door_access.root};
     return read_settings_from(&door, refusal);
 }
 
 static int refuse_an_undescribed_door(cJSON **refusal) {
-    const layers_front_door door = {0};
+    const runtime_layers_front_door door = {0};
     CHECK(!read_settings_from(&door, refusal));
     int is_refused = is_answered(*refusal);
     *refusal = NULL;
@@ -250,16 +250,26 @@ static int find_folder(cJSON **refusal) {
     return is_there;
 }
 
-int layers_look(session_layers *looked_at, const char *capability, layers_offers *offers) {
-    static layers_offer OFFERS[] = {{"one", LAYERS_AWAITED}, {"two", LAYERS_AWAITED}, {"three", LAYERS_NOT_INSTALLED},
-                                    {"four", LAYERS_INSTALLED_SINCE}, {"five", LAYERS_SERVES}};
-    (void)looked_at, (void)capability;
-    *offers = (layers_offers){OFFERS, sizeof OFFERS / sizeof *OFFERS};
+int spisor_program_layers_look(spisor_program_layers *opened, runtime_layers_look_answer *looked) {
+    static const runtime_layers_plugin PLUGINS[] = {{.id = "one", .standing = RUNTIME_LAYERS_AWAITED},
+                                                    {.id = "two", .standing = RUNTIME_LAYERS_AWAITED},
+                                                    {.id = "three", .standing = RUNTIME_LAYERS_NOT_INSTALLED},
+                                                    {.id = "four", .standing = RUNTIME_LAYERS_INSTALLED_SINCE},
+                                                    {.id = "five", .standing = RUNTIME_LAYERS_SERVES}};
+    (void)opened;
+    *looked = (runtime_layers_look_answer)SPISOR_INIT(runtime_layers_look_answer);
+    looked->plugins = PLUGINS;
+    looked->plugin_count = sizeof PLUGINS / sizeof *PLUGINS;
     return 1;
 }
 
-void layers_free_offers(layers_offers *offers) {
-    (void)offers;
+void spisor_program_layers_release_look(spisor_program_layers *opened, runtime_layers_look_answer *looked) {
+    (void)opened, (void)looked;
+}
+
+int spisor_program_layers_may_offer(const runtime_layers_plugin *seen_plugin, const char *capability) {
+    (void)seen_plugin;
+    return strcmp(capability, "forebay.connector") == 0;
 }
 
 static int look_at_providers(cJSON **refusal) {
@@ -277,21 +287,23 @@ static int look_at_providers(cJSON **refusal) {
 }
 
 /** What the layers answer inside a launch that changed the user's address and proxy. */
-int layers_users_environment(spisor_program *program, const cJSON *environment, layers_environment *users, cJSON **refusal) {
+int spisor_program_find_users_environment(spisor_program *program, const spisor_program_layers_launch *launch,
+                                          spisor_program_users_environment *users, cJSON **refusal) {
     static const char *const KEPT[] = {"ANTHROPIC_BASE_URL", "HTTPS_PROXY", "ANTHROPIC_API_KEY"};
     (void)program;
     *refusal = NULL;
-    *users = (layers_environment){cJSON_Duplicate(environment, 1), cJSON_CreateStringArray(KEPT, 3), 0};
+    *users = (spisor_program_users_environment){cJSON_Duplicate(launch->environment, 1), cJSON_CreateStringArray(KEPT, 3), 0};
     return users->variables != NULL && users->kept != NULL;
 }
 
-void layers_free_environment(layers_environment *environment) {
-    cJSON_Delete(environment->variables);
-    cJSON_Delete(environment->kept);
+void spisor_program_free_users_environment(spisor_program_users_environment *users) {
+    cJSON_Delete(users->variables);
+    cJSON_Delete(users->kept);
 }
 
-int layers_add_note(spisor_program *program, cJSON *environment, const cJSON *users, const cJSON *secrets, cJSON **refusal) {
-    (void)program, (void)users;
+int spisor_program_add_launch_note(spisor_program *program, const spisor_program_layers_launch *launch, cJSON *environment,
+                                   const cJSON *users, const cJSON *secrets, cJSON **refusal) {
+    (void)program, (void)launch, (void)users;
     *refusal = NULL;
     char *text = cJSON_PrintUnformatted(secrets);
     int is_added = text != NULL && cJSON_AddStringToObject(environment, "NOTE", text) != NULL;

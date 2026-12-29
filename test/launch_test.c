@@ -240,7 +240,7 @@ static void it_starts_claude_code_with_what_was_typed(host_world *world) {
     char log[128];
     launch_with(world, &started, CONTINUE, NULL, NULL, 0);
     expect_arguments(&started, CONTINUE + 1, "one argument alone");
-    snprintf(log, sizeof log, "open\nforebay.connector looked for\nheld for %.0f\nforebay.connector looked for\nclosed\n",
+    snprintf(log, sizeof log, "open\nlooked at\nheld for %.0f\nlooked at\nclosed\n",
              cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(started.claude, "pid")));
     expect_log(world, log, "the layers last as long as Claude Code");
     check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "the front door");
@@ -744,14 +744,14 @@ static void leave_fixture(host_world *world, http_fixture *fixture) {
     set_whole_door(world);
 }
 
-/** Waits until the layers noted the providers looked for behind line, and a moment more, in which the front door is asked. */
+/** Waits until the layers noted a look behind line, and a moment more, in which the front door is asked. */
 static void await_question(const host_world *world, const char *line, long moment) {
     double since = runtime_now_milliseconds();
     int is_noted = 0;
     while (!is_noted && runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
         char *log = exists_in(world->signals, "layers.log") ? text_in(world->signals, "layers.log") : NULL;
         const char *behind = log == NULL ? NULL : strstr(log, line);
-        is_noted = behind != NULL && strstr(behind, "looked for\n") != NULL;
+        is_noted = behind != NULL && strstr(behind, "looked at\n") != NULL;
         spisor_memory_release(log);
         runtime_pause_milliseconds(20);
     }
@@ -773,7 +773,7 @@ static void a_stop_while_the_front_door_is_asked_starts_nothing(host_world *worl
     end(world, &started, STOPPED_CODE, "Ctrl+C while the front door is asked");
     CHECK(runtime_now_milliseconds() - since < STOPPED_MILLISECONDS);
     CHECK(started.claude == NULL);
-    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
+    expect_log(world, "open\nlooked at\nclosed\n", "the layers are given back");
     forget(&started);
     leave_fixture(world, fixture);
 }
@@ -789,7 +789,7 @@ static void a_stop_right_before_the_start_starts_nothing(host_world *world) {
     forget_signal(world, "layers.noting");
     end(world, &started, STOPPED_CODE, "Ctrl+C right before the start");
     CHECK(started.claude == NULL);
-    expect_log(world, "open\nforebay.connector looked for\nclosed\n", "the layers are given back");
+    expect_log(world, "open\nlooked at\nclosed\n", "the layers are given back");
     forget(&started);
 }
 
