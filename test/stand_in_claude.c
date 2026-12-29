@@ -14,6 +14,7 @@
 
 #include "cli/arguments.h"
 #else
+#include <stdio.h>
 #include <unistd.h>
 #endif
 
@@ -62,7 +63,9 @@ static double own_id(void) {
 }
 
 static void copy_itself(const char *target) {
-    (void)symlink(STAND_IN_CLAUDE_PATH, target);
+    if (symlink(STAND_IN_CLAUDE_PATH, target) != 0) {
+        perror(target);
+    }
 }
 
 static void own_folder(char *folder, int size) {
