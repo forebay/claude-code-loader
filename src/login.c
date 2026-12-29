@@ -38,7 +38,7 @@ static cJSON *read_login(const spisor_program_asked_place *place, const cli_quie
     return login;
 }
 
-const spisor_program_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0};
+const spisor_program_question CLAUDE_LOGIN_QUESTION = {WORDS, LOGIN_MILLISECONDS, read_login, 0, 0};
 
 int ask_login_of(spisor_program_asker *asker, const cJSON *application) {
     const char *state = json_text(application, "state");
