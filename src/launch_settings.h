@@ -2,7 +2,7 @@
 #define LAUNCH_SETTINGS_H
 
 #include "cJSON.h"
-#include "layers.h"
+#include "program/layers.h"
 #include "settings_sources.h"
 
 /** What the user set that a launch goes by. */
@@ -21,7 +21,7 @@ typedef struct launch_settings {
  * Reads them from sources, by what door says of its settings: 1, or 0 with *refusal set, or with it NULL when memory runs out.
  * For launch_settings_end whatever comes back.
  */
-int launch_settings_read(const settings_sources *sources, const layers_front_door *door, launch_settings *settings,
+int launch_settings_read(const settings_sources *sources, const runtime_layers_front_door *door, launch_settings *settings,
                          cJSON **refusal);
 
 void launch_settings_end(launch_settings *settings);
