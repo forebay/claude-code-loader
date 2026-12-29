@@ -42,7 +42,7 @@ static void expect_tiers(session_models models, const http_route *routes, size_t
     char address[64];
     http_fixture *front_door = started_front_door(routes, count, address, sizeof address);
     cJSON *environment = cJSON_Parse(given);
-    model_sizes sizes = {NULL, NULL};
+    model_sizes sizes = {NULL, NULL, NULL};
     int is_awaiting = models.awaited != NULL;
     int has_login = models.own_login != NULL;
     models.ids = cJSON_CreateArray();
@@ -91,7 +91,7 @@ static void expect_handed(const char *limits, const char *awaited, const char *m
                                  "{\"id\": \"larger\", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, {\"id\": \"narrow\", \"max_input_tokens\": 199999}, "
                                  "{\"id\": \"terse\", \"max_input_tokens\": 1000000, \"max_tokens\": 8191}, {\"id\": \"open\", \"max_input_tokens\": 1000000}, "
                                  "{\"id\": \"silent\"}, {\"id\": \"spare\", \"max_input_tokens\": 1000}]}");
-    model_sizes sizes = {listing, NULL};
+    model_sizes sizes = {listing, NULL, NULL};
     session_models models = {cJSON_Parse("[\"chosen\", \"spare\"]"), "chosen", 0, awaited, 0, 0, 0, NULL, "opus"};
     CHECK(add_unmapped_tiers(environment, address, &sizes, &models));
     const char *handed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ANTHROPIC_DEFAULT_SONNET_MODEL"));
@@ -149,7 +149,7 @@ static void a_tier_that_may_reach_the_own_login_is_left_to_claude_code(void) {
 
 static void with_no_provider_there_yet_every_tier_is_left_open_unasked(void) {
     cJSON *environment = cJSON_Parse("{" OPUS_SET "}");
-    model_sizes sizes = {NULL, NULL};
+    model_sizes sizes = {NULL, NULL, NULL};
     session_models models = {.ids = cJSON_CreateArray(), .awaited = "late"};
     CHECK(add_unmapped_tiers(environment, NULL, &sizes, &models));
     expect_json_equal(environment,

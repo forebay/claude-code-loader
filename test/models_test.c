@@ -32,7 +32,7 @@ static handed_map read_map_as_listed(const char *map_json, const model_sizes *si
 }
 
 static handed_map read_map(const char *map_json) {
-    model_sizes untold = {NULL, NULL};
+    model_sizes untold = {NULL, NULL, NULL};
     return read_map_as_listed(map_json, &untold);
 }
 
@@ -169,12 +169,16 @@ static void each_fault_of_the_map_is_skipped_with_a_line(void) {
                   "{\"opus\": [{\"provider\": \"p\", \"model\": \"m-opus\", \"name\": \"M Opus \"}]}", "{}", unsendable_name, 1);
 }
 
+#define SMALL "{\"window\": 64000, \"output\": 8000}"
+#define LARGE "{\"window\": 500000, \"output\": 8000}"
+#define ONE_LISTED "{\"data\": [{\"id\": \"twin\", \"max_input_tokens\": 500000}]}"
+
 /** What a map holding alpha's `twin`, beta's `twin` and alpha's `alone` counts, beside what is listed and known. */
 static void expect_named(const char *listing_json, const char *known_json, const char *ids, const char *primaries,
                          const char *beside, const char *label) {
     cJSON *listing = cJSON_Parse(listing_json);
     cJSON *known = cJSON_Parse(known_json);
-    model_sizes sizes = {listing, known};
+    model_sizes sizes = {listing, known, NULL};
     handed_map read = read_map_as_listed("{\"opus\": [{\"provider\": \"alpha\", \"model\": \"twin\"}], "
                                          "\"sonnet\": [{\"provider\": \"beta\", \"model\": \"twin\"}, {\"provider\": \"alpha\", \"model\": \"alone\"}], "
                                          "\"haiku\": [{\"ownLogin\": true}, {\"provider\": \"beta\", \"model\": \"twin\"}]}", &sizes);
@@ -191,9 +195,13 @@ static void a_mapped_model_counts_by_the_id_it_is_listed_by(void) {
     expect_named("{\"data\": [{\"id\": \"alpha:twin\"}, {\"id\": \"beta:twin\"}, {\"id\": \"alone\"}]}", "{}",
                  "[\"alpha:twin\", \"beta:twin\", \"alone\"]", "{\"opus\": \"alpha:twin\", \"sonnet\": \"beta:twin\"}",
                  "{\"haiku\": [\"beta:twin\"]}", "both offer it");
-    expect_named("{\"data\": [{\"id\": \"twin\"}]}", "{\"alpha:twin\": {}}", "[\"twin\", \"alone\"]",
-                 "{\"opus\": \"twin\", \"sonnet\": \"twin\"}", "{\"haiku\": [\"twin\"]}", "one offers it now");
-    expect_named("{\"data\": []}", "{\"beta:twin\": {}}", "[\"twin\", \"beta:twin\", \"alone\"]",
+    expect_named(ONE_LISTED, "{\"alpha:twin\": " SMALL "}", "[\"alpha:twin\", \"twin\", \"alone\"]",
+                 "{\"opus\": \"alpha:twin\", \"sonnet\": \"twin\"}", "{\"haiku\": [\"twin\"]}", "one offers it now, the known one is smaller");
+    expect_named(ONE_LISTED, "{\"alpha:twin\": {\"window\": 900000, \"output\": 1}, \"beta:twin\": " LARGE "}", "[\"twin\", \"alone\"]",
+                 "{\"opus\": \"twin\", \"sonnet\": \"twin\"}", "{\"haiku\": [\"twin\"]}", "one offers it now, the listed one is smaller");
+    expect_named("{\"data\": []}", "{\"twin\": " SMALL ", \"beta:twin\": " LARGE "}", "[\"twin\", \"alone\"]",
+                 "{\"opus\": \"twin\", \"sonnet\": \"twin\"}", "{\"haiku\": [\"twin\"]}", "both are only known");
+    expect_named("{\"data\": []}", "{\"beta:twin\": " SMALL "}", "[\"twin\", \"beta:twin\", \"alone\"]",
                  "{\"opus\": \"twin\", \"sonnet\": \"beta:twin\"}", "{\"haiku\": [\"beta:twin\"]}", "none is listed, one is known");
 }
 

@@ -5,7 +5,6 @@
 
 #include "claude.h"
 #include "environment/lines.h"
-#include "environment/listing.h"
 #include "front_door.h"
 #include "model_map/model_map.h"
 #include "spisor/allocation.h"
@@ -183,19 +182,11 @@ void mapped_models_end(mapped_models *mapped) {
     cJSON_Delete(mapped->own_login);
 }
 
-/** What the model of a full id is listed by, a part of that id. */
-static const char *listed_id(const model_sizes *sizes, const char *id) {
-    const char *own = strchr(id, ':') + 1;
-    int is_by_full = listed_model(sizes->listing, id) != NULL ||
-                     (listed_model(sizes->listing, own) == NULL && member(sizes->known, id) != NULL);
-    return is_by_full ? id : own;
-}
-
 static cJSON *named_as_listed(const cJSON *full_ids, const model_sizes *sizes) {
     cJSON *ids = cJSON_CreateArray();
     const cJSON *full;
     cJSON_ArrayForEach(full, full_ids) {
-        const char *id = listed_id(sizes, full->valuestring);
+        const char *id = counted_id(sizes, full->valuestring);
         if (ids == NULL || (!holds_text(ids, id) && !add_text_to(ids, id))) {
             cJSON_Delete(ids);
             return NULL;
@@ -220,7 +211,7 @@ static int name_slots(cJSON **slots, const model_sizes *sizes) {
     int is_whole = named != NULL;
     const cJSON *slot;
     cJSON_ArrayForEach(slot, *slots) {
-        cJSON *ids = cJSON_IsArray(slot) ? named_as_listed(slot, sizes) : cJSON_CreateString(listed_id(sizes, slot->valuestring));
+        cJSON *ids = cJSON_IsArray(slot) ? named_as_listed(slot, sizes) : cJSON_CreateString(counted_id(sizes, slot->valuestring));
         if (!is_whole || ids == NULL || !cJSON_AddItemToObject(named, slot->string, ids)) {
             cJSON_Delete(ids);
             is_whole = 0;

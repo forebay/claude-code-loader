@@ -1,5 +1,6 @@
 #include "environment/window.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,11 @@
 #define OUTPUT "output"
 #define SMALLEST_KNOWN_WINDOW 1000
 #define LARGEST_KNOWN_SIZE 1e9
+#define TOKENS_SIZE 32
+
+static void write_tokens(char *text, double count) {
+    snprintf(text, TOKENS_SIZE, "%.0f", count);
+}
 
 static double count_of(const cJSON *object, const char *name) {
     const cJSON *count = member(object, name);
@@ -62,23 +68,102 @@ smallest_model told_size(const model_sizes *sizes, const char *id) {
     return (smallest_model){id, count_of(listed, CLAUDE_LISTED_WINDOW), count_of(listed, CLAUDE_LISTED_REPLY)};
 }
 
+static const char *own_id(const char *full) {
+    return strchr(full, ':') + 1;
+}
+
+const char *counted_id(const model_sizes *sizes, const char *full) {
+    double own = told_size(sizes, own_id(full)).window;
+    int is_known = known_size(sizes->known, full) != NULL;
+    int is_by_full = listed_model(sizes->listing, full) != NULL || (is_known && (own == 0 || told_size(sizes, full).window < own));
+    return is_by_full ? full : own_id(full);
+}
+
+/** Whether the listing leaves open which of two sizes is that of the chosen model full. */
+static int is_open(const model_sizes *sizes, const char *full) {
+    double own = told_size(sizes, own_id(full)).window;
+    return listed_model(sizes->listing, full) == NULL && known_size(sizes->known, full) != NULL && own > 0 &&
+           told_size(sizes, full).window != own;
+}
+
+/** The id the listing holds that differs from full in the case of its provider alone; NULL for none. */
+static const char *listed_in_another_case(const model_sizes *sizes, const char *full) {
+    size_t length = (size_t)(own_id(full) - full);
+    const cJSON *model;
+    cJSON_ArrayForEach(model, member(sizes->listing, "data")) {
+        const char *id = json_text(model, "id");
+        size_t same = 0;
+        while (id != NULL && same < length && tolower((unsigned char)id[same]) == tolower((unsigned char)full[same])) {
+            same++;
+        }
+        if (same == length && strncmp(id, full, length) != 0 && strcmp(id + length, full + length) == 0) {
+            return id;
+        }
+    }
+    return NULL;
+}
+
+/** The first chosen model that counts by id and is_so, borrowed; NULL for none. */
+static const char *chosen_that(const model_sizes *sizes, const char *id, int (*is_so)(const model_sizes *, const char *)) {
+    const cJSON *full;
+    cJSON_ArrayForEach(full, sizes->chosen) {
+        if (strcmp(counted_id(sizes, full->valuestring), id) == 0 && is_so(sizes, full->valuestring)) {
+            return full->valuestring;
+        }
+    }
+    return NULL;
+}
+
+static int is_misspelt(const model_sizes *sizes, const char *full) {
+    return listed_model(sizes->listing, own_id(full)) == NULL && listed_model(sizes->listing, full) == NULL &&
+           listed_in_another_case(sizes, full) != NULL;
+}
+
+static int warn_of_open_size(cJSON *warnings, const model_sizes *sizes, const char *full) {
+    char known[TOKENS_SIZE];
+    char own[TOKENS_SIZE];
+    const char *parts[9] = {"no provider has listed ", full, " by that name so far: it had ", known,
+                            " tokens at an earlier start, and ", own_id(full), ", which may be the model of another provider, has ",
+                            own, ", so the smaller context counts"};
+    write_tokens(known, told_size(sizes, full).window);
+    write_tokens(own, told_size(sizes, own_id(full)).window);
+    return add_line(warnings, parts, 9);
+}
+
+static int warn_of_misspelt(cJSON *warnings, const model_sizes *sizes, const char *full, const char *tokens) {
+    const char *parts[7] = {"no provider of the name in ", full, " is on, but ", listed_in_another_case(sizes, full),
+                            " is listed, so a context of ", tokens,
+                            " tokens counts: write the provider in the model map as it is listed"};
+    return add_line(warnings, parts, 7);
+}
+
+/** Says why model `id`, which the listing holds in no size of its own, counts with tokens; 0 when memory runs out. */
+static int warn_of_size(cJSON *warnings, const model_sizes *sizes, const char *id, int is_known, const char *tokens) {
+    const char *misspelt = chosen_that(sizes, id, is_misspelt);
+    const char *open = chosen_that(sizes, id, is_open);
+    if (misspelt != NULL) {
+        return warn_of_misspelt(warnings, sizes, misspelt, tokens);
+    }
+    if (open != NULL) {
+        return warn_of_open_size(warnings, sizes, open);
+    }
+    return is_known                                     ? warn_of_known(warnings, id, tokens)
+           : listed_model(sizes->listing, id) == NULL ? warn_of_unlisted(warnings, id, tokens)
+                                                        : warn_of_unstated(warnings, id, tokens);
+}
+
 /** The size model `id` counts with, a line added for each that is not listed with one; 0 when memory runs out. */
 static int size_of(const model_sizes *sizes, const char *id, smallest_model *size, cJSON *warnings) {
-    const cJSON *listed = listed_model(sizes->listing, id);
-    char tokens[32];
+    char tokens[TOKENS_SIZE];
     *size = told_size(sizes, id);
-    int is_known = listed == NULL && size->window > 0;
-    if (size->window > 0 && !is_known) {
-        return 1;
+    int is_told = size->window > 0;
+    if (is_told && listed_model(sizes->listing, id) != NULL) {
+        const char *open = chosen_that(sizes, id, is_open);
+        return open == NULL || warn_of_open_size(warnings, sizes, open);
     }
-    size->window = is_known ? size->window : CLAUDE_ASSUMED_WINDOW;
-    snprintf(tokens, sizeof tokens, "%.0f", size->window);
-    if (sizes->listing == NULL) {
-        return 1;
-    }
-    return is_known ? warn_of_known(warnings, id, tokens)
-           : listed == NULL ? warn_of_unlisted(warnings, id, tokens)
-                            : warn_of_unstated(warnings, id, tokens);
+    size->window = is_told ? size->window : CLAUDE_ASSUMED_WINDOW;
+    write_tokens(tokens, size->window);
+    return sizes->listing == NULL || warn_of_size(warnings, sizes, id, is_told, tokens);
 }
 
 int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_model *smallest, cJSON *warnings) {
@@ -127,11 +212,11 @@ int add_unlisted_known(const model_sizes *sizes, cJSON *ids) {
     return found;
 }
 
-int forget_other_sizes(cJSON *known, const cJSON *ids) {
+int forget_other_sizes(cJSON *known, const cJSON *ids, const cJSON *chosen) {
     int forgot = 0;
     for (cJSON *size = known->child; size != NULL;) {
         cJSON *next = size->next;
-        if (!holds_text(ids, size->string)) {
+        if (!holds_text(ids, size->string) && !holds_text(chosen, size->string)) {
             cJSON_Delete(cJSON_DetachItemViaPointer(known, size));
             forgot = 1;
         }
