@@ -29,7 +29,7 @@ afterEach(() => {
 async function writtenEntry(application: Record<string, unknown> = STANDARD.application): Promise<void> {
   const runtime = describedLibrary(join(LIBRARY_BUNDLES, "runtime"));
   try {
-    await runtime.described.get("hosts")!.register_host!({
+    await runtime.described.get("hosts.2")!.register_host!({
       argument: {
         state: places.state,
         registration: {
