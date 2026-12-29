@@ -467,29 +467,6 @@ static void expect_told_inside(host_world *world, const started_loader *around, 
     forget(&inside);
 }
 
-/** An address the user gives inside a session is theirs, whatever the launch around replaced. */
-static void an_address_set_inside_a_session_is_the_users(host_world *world) {
-    static const char *const BARE[] = {"open", NULL};
-    static const char *const STATUS[] = {"open", "auth", "status", NULL};
-    started_loader around;
-    started_loader inside;
-    cJSON *users = world_environment(world);
-    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
-    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
-    begin_in(world, &around, BARE, users);
-    end(world, &around, 0, "the session");
-    cJSON *found = environment_inside(&around);
-    set_variable(found, "ANTHROPIC_BASE_URL", "https://other.example");
-    begin_in(world, &inside, STATUS, found);
-    end(world, &inside, 0, "inside it");
-    check_text(variable_of(&inside, "ANTHROPIC_BASE_URL"), "https://other.example", "the address given inside");
-    CHECK(strstr(inside.run.err, "around this one") == NULL);
-    cJSON_Delete(found);
-    cJSON_Delete(users);
-    forget(&inside);
-    forget(&around);
-}
-
 /** Every hook, server and command of the session can read the note, also where Claude Code keeps the variable itself back. */
 static void no_secret_of_the_user_is_in_the_note(host_world *world) {
 #define GATEWAY "https://gateway.example/hidden-path"
@@ -553,6 +530,28 @@ static void expect_login_at(host_world *world, const cJSON *environment, const c
     }
 }
 
+/** An address the user gives inside a session is theirs, also one on this computer, whatever the launch around replaced. */
+static void an_address_set_inside_a_session_is_the_users(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const ADDRESSES[] = {"https://other.example", "http://127.0.0.1:4000"};
+    started_loader around;
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    set_variable(users, "ANTHROPIC_AUTH_TOKEN", "of-the-gateway");
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "the session");
+    for (size_t index = 0; index < sizeof ADDRESSES / sizeof *ADDRESSES; index++) {
+        cJSON *found = environment_inside(&around);
+        set_variable(found, "ANTHROPIC_BASE_URL", ADDRESSES[index]);
+        set_variable(found, "ANTHROPIC_AUTH_TOKEN", "of-the-other");
+        expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "of-the-other", ADDRESSES[index], NULL);
+        cJSON_Delete(found);
+    }
+    cJSON_Delete(users);
+    forget(&around);
+}
+
 /** What the user signs in with at a gateway goes to that gateway or nowhere, also past the front door of the session around. */
 static void a_login_for_a_gateway_goes_nowhere_else(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
@@ -607,6 +606,30 @@ static void expect_no_login_sent(host_world *world, const cJSON *environment, co
     }
 }
 
+/** Claude Code goes by an address in the settings before any variable, but by a project's only once the user trusts it. */
+static void a_login_of_the_settings_may_have_its_address_beside_it(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const ADDRESSED = "{\"env\": {\"ANTHROPIC_BASE_URL\": \"https://own.example\"}}";
+    started_loader around;
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "an address in a variable");
+    cJSON *found = environment_inside(&around);
+    set_variable(found, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1");
+    write_in(world->base.root, "user/.claude/settings.json",
+             "{\"apiKeyHelper\": \"none\", \"env\": {\"ANTHROPIC_BASE_URL\": \"https://own.example\"}}");
+    expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "unset", "unset", "does not use your ANTHROPIC_BASE_URL, nor");
+    write_in(world->base.root, "user/.claude/settings.json", "{\"apiKeyHelper\": \"none\"}");
+    write_in(world->base.root, ".claude/settings.json", ADDRESSED);
+    expect_no_login_sent(world, found, "could go to Anthropic");
+    write_in(world->base.root, ".claude/settings.json", "{}");
+    write_in(world->base.root, "user/.claude/settings.json", "{}");
+    cJSON_Delete(found);
+    cJSON_Delete(users);
+    forget(&around);
+}
+
 /** This program can take no login out of a settings file, so without the address it is for nothing may start. */
 static void a_login_of_the_settings_goes_to_the_users_address_or_nowhere(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
@@ -626,7 +649,7 @@ static void a_login_of_the_settings_goes_to_the_users_address_or_nowhere(host_wo
         expect_no_login_sent(world, found, "settings.json");
         write_in(world->base.root, OWN, SETTINGS[index]);
         set_variable(found, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1");
-        expect_no_login_sent(world, found, "would go to Anthropic");
+        expect_no_login_sent(world, found, "could go to Anthropic");
         write_in(world->base.root, OWN, "{");
         expect_no_login_sent(world, found, "settings.json");
         write_in(world->base.root, OWN, "{}");
@@ -1309,6 +1332,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     a_login_for_a_gateway_goes_nowhere_else(&world);
     an_address_is_not_used_without_the_login_for_it(&world);
     a_login_of_the_settings_goes_to_the_users_address_or_nowhere(&world);
+    a_login_of_the_settings_may_have_its_address_beside_it(&world);
     the_token_of_the_front_door_goes_to_no_address_of_the_users(&world);
     an_address_set_inside_a_session_is_the_users(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);

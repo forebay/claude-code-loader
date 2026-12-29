@@ -518,7 +518,7 @@ static void open_session(void) {
     write_text(MANAGED "/managed-settings.d/a.json", "{}");
     variables = cJSON_CreateObject();
     cJSON_AddStringToObject(variables, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
-    handed_environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\":\"\",\"ANTHROPIC_BASE_URL\":\"" DOOR "\",\"HTTPS_PROXY\":\"p\","
+    handed_environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\":\"\",\"ANTHROPIC_BASE_URL\":\"" DOOR "\",\"CLAUDE_CODE_LOADER_ADDRESS\":\"" DOOR "\",\"HTTPS_PROXY\":\"p\","
                            "\"ANTHROPIC_CUSTOM_HEADERS\":\"x-mine: 1\\nx-claude-code-proxy-upstream: u\"}");
     environment_with_token = cJSON_Duplicate(handed_environment, 1);
     cJSON_AddStringToObject(environment_with_token, "ANTHROPIC_AUTH_TOKEN", "t");

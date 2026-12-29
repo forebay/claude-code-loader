@@ -21,8 +21,8 @@ to repair.
 Inside a session of `cc`, commands that go past your providers, such as `cc doctor` or `cc --cloud`, use that address with
 whatever you sign in with, an `apiKeyHelper` included. Where the address is not known there any more, `cc` leaves it out with
 your key, your token and your own headers, and says so. It starts nothing then if a settings file holds a key, a token or a
-helper, since Claude Code would send that to Anthropic, or if it cannot read a settings file. Run the command in a window
-outside the session in both cases.
+helper and no address, since Claude Code would send that to Anthropic, or if it cannot read a settings file. Run the
+command in a window outside the session in both cases.
 
 ## What goes to Anthropic past your provider
 

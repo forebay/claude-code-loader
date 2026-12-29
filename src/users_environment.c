@@ -11,7 +11,7 @@
 #include "environment/own_proxy.h"
 #include "environment/settings_layers.h"
 #include "environment/variable_names.h"
-#include "front_door.h"
+#include "handed_address.h"
 #include "loader_id.h"
 #include "nothing_started.h"
 #include "own_login.h"
@@ -25,12 +25,6 @@
     ", and a key or a token in it may be for your " CLAUDE_ADDRESS_VARIABLE ", which " AROUND " replaced" NOTHING_STARTED
 
 static const char *const LOGINS[] = {CLAUDE_KEY_VARIABLE, CLAUDE_TOKEN_VARIABLE};
-
-/** Whether address is one a launch hands over, and none the user set since. */
-static int is_of_a_launch(const char *address) {
-    static const char OURS[] = "http://" FRONT_DOOR_HOST ":";
-    return address != NULL && strncmp(address, OURS, sizeof OURS - 1) == 0;
-}
 
 static int is_kept(const cJSON *kept, const char *name) {
     const cJSON *held;
@@ -91,15 +85,16 @@ static int find_users(spisor_program *program, const cJSON *environment, users_v
     return spisor_program_find_users_environment(program, &launch, &users->found, refusal);
 }
 
-/** Whether the launch around this one put the front door's address in place of one of the user's. */
-static int is_address_replaced(const users_variables *users) {
-    return is_kept(users->found.kept, CLAUDE_ADDRESS_VARIABLE) &&
-           is_of_a_launch(spisor_program_variable(users->found.variables, CLAUDE_ADDRESS_VARIABLE));
+/** Whether the launch around this one put the front door's address in environment in place of one of the user's, who set none since. */
+static int is_address_replaced(const cJSON *environment, const users_variables *users) {
+    const char *address = spisor_program_variable(environment, CLAUDE_ADDRESS_VARIABLE);
+    const char *handed = spisor_program_variable(environment, HANDED_ADDRESS_VARIABLE);
+    return is_kept(users->found.kept, CLAUDE_ADDRESS_VARIABLE) && address != NULL && handed != NULL && strcmp(address, handed) == 0;
 }
 
 int users_environment(spisor_program *program, const cJSON *environment, users_variables *users, cJSON **refusal) {
-    return find_users(program, environment, users, refusal) && (!is_address_replaced(users) || put_address_back(users)) &&
-           forget_upstream(users->found.variables);
+    return find_users(program, environment, users, refusal) &&
+           (!is_address_replaced(environment, users) || put_address_back(users)) && forget_upstream(users->found.variables);
 }
 
 /** Takes out the key and the token the launch around this one set. */
@@ -114,11 +109,11 @@ static void forget_handed_login(users_variables *users) {
 
 static cJSON *login_without_address_refusal(const cJSON *layer) {
     const char *message[] = {AROUND " replaced your " CLAUDE_ADDRESS_VARIABLE " and nobody here knows it any more, and what ",
-                             json_text(layer, "name"), " has " CLAUDE_LABEL " sign in with there would go to Anthropic", NOTHING_STARTED};
+                             json_text(layer, "name"), " has " CLAUDE_LABEL " sign in with there could go to Anthropic", NOTHING_STARTED};
     return cli_refusal(message, sizeof message / sizeof *message, RUN_OUTSIDE);
 }
 
-/** Sets *has_login to whether the settings hold a login, which is refused without is_address_known; 0 as users_environment. */
+/** Sets *has_login to whether the settings hold a login for the user's address, refused where that is not known; 0 as users_environment. */
 static int find_login_of_settings(const claude_session *session, int is_address_known, int *has_login, cJSON **refusal) {
     cJSON *layers = claude_settings_layers(session, refusal);
     if (layers == NULL) {
@@ -126,9 +121,9 @@ static int find_login_of_settings(const claude_session *session, int is_address_
         return 0;
     }
     const cJSON *layer = login_layer(layers);
-    int may_start = layer == NULL || is_address_known;
+    int may_start = layer == NULL || is_address_known || is_address_settled(layers);
     *refusal = may_start ? NULL : login_without_address_refusal(layer);
-    *has_login = layer != NULL;
+    *has_login = layer != NULL && is_address_known;
     cJSON_Delete(layers);
     return may_start;
 }
@@ -165,7 +160,8 @@ static int settle_address(const claude_session *session, users_variables *users,
 
 int users_environment_past_door(spisor_program *program, const claude_session *session, users_variables *users, cJSON **refusal) {
     return find_users(program, session->environment, users, refusal) &&
-           (!is_address_replaced(users) || settle_address(session, users, refusal)) && forget_upstream(users->found.variables);
+           (!is_address_replaced(session->environment, users) || settle_address(session, users, refusal)) &&
+           forget_upstream(users->found.variables);
 }
 
 void users_environment_end(users_variables *users) {
@@ -196,9 +192,11 @@ int add_note_without_secrets(spisor_program *program, cJSON *environment, const 
     const cJSON *variables = users->found.variables;
     spisor_program_layers_launch launch = own_launch(environment);
     int had_address = users->is_address_lost || spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE) != NULL;
+    const char *handed = spisor_program_variable(environment, CLAUDE_ADDRESS_VARIABLE);
+    int is_handed = !had_address || handed == NULL || spisor_program_set_variable(environment, HANDED_ADDRESS_VARIABLE, handed);
     cJSON *secrets = cJSON_CreateArray();
     *refusal = NULL;
-    int is_added = secrets != NULL && add_secrets_of(environment, secrets) && add_secrets_of(variables, secrets) &&
+    int is_added = is_handed && secrets != NULL && add_secrets_of(environment, secrets) && add_secrets_of(variables, secrets) &&
                    (!had_address || add_text_to(secrets, CLAUDE_ADDRESS_VARIABLE)) &&
                    spisor_program_add_launch_note(program, &launch, environment, variables, secrets, refusal);
     cJSON_Delete(secrets);

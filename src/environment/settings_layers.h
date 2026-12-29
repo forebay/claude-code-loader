@@ -85,6 +85,15 @@ cJSON *environment_with_logins_of(const cJSON *environment, const cJSON *layers)
  */
 const char *variable_in_force(const cJSON *environment, const cJSON *layers, const char *name, const cJSON **setter);
 
+/**
+ * Whether Claude Code goes by an address in layers wherever it is started, whatever its variables say: not by that of a
+ * project, which it reads only once the user trusts it.
+ *
+ * @implNote Measured with Claude Code 2.1.358: with one in the user's file and another in the variable, a helper's key goes to
+ * the first alone.
+ */
+int is_address_settled(const cJSON *layers);
+
 /** Adds to said where a value comes from: {variable, file, isManaged}, both texts null for none; 0 when memory runs out. */
 int add_setter(cJSON *said, const char *variable, const cJSON *setter);
 
