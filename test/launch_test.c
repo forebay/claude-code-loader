@@ -6,6 +6,7 @@
 #endif
 
 #include <ctype.h>
+#include <math.h>
 
 #include "native_host_fixture.h"
 
@@ -39,6 +40,8 @@
 #define HELD_MILLISECONDS 12000
 /** Less than the 3 seconds the front door has to tell sizes, 300 milliseconds of them gone. */
 #define LEARNING_MILLISECONDS 2400
+/** The front door is started again after each of three ends, at once, after 2 and after 8 seconds. */
+#define ENDS_UNTIL_GIVEN_UP 4
 #define ADDRESS "http://127.0.0.1:1"
 #define ASKED_ADDRESS ADDRESS "/an-entry-nobody-is-told"
 #define FOREIGN "https://gateway.example"
@@ -1231,6 +1234,57 @@ static void the_loader_as_it_is_built_opens_the_layers(void) {
     finish_world(&world);
 }
 
+/** The process of a front door that is another one than ended, once it runs; 0 when none comes. */
+static long next_front_door(const host_world *world, long ended) {
+    double since = runtime_now_milliseconds();
+    while (runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
+        double running = process_of_front_door(world);
+        if (!isnan(running) && (long)running != ended && runtime_process_is_alive(running)) {
+            return (long)running;
+        }
+        runtime_pause_milliseconds(50);
+    }
+    return 0;
+}
+
+static int is_said_within(const started_loader *started, const char *text, double milliseconds) {
+    double since = runtime_now_milliseconds();
+    int is_said = 0;
+    while (!is_said && runtime_now_milliseconds() - since < milliseconds) {
+        char *said = whole_file(started->run.err_path);
+        is_said = said != NULL && strstr(said, text) != NULL;
+        spisor_memory_release(said);
+        runtime_pause_milliseconds(50);
+    }
+    return is_said;
+}
+
+/** Claude Code goes on beside a front door that ends time and again, and its user is told once nobody starts it any more. */
+static void a_front_door_given_up_is_said_beside_claude_code(void) {
+    static const char *const BARE[] = {"open", NULL};
+    host_world world;
+    started_loader started;
+    long door = 0;
+    start_built_world(&world, "given up", DOOR(", \"address\": \"" ADDRESS "\""));
+    write_in(world.signals, "claude.running", "");
+    begin(&world, &started, BARE, NULL, NULL);
+    await_signal(&world, "claude.running.reached");
+    for (int ends = 0; ends < ENDS_UNTIL_GIVEN_UP; ends++) {
+        door = next_front_door(&world, door);
+        CHECK(door > 0);
+        if (door > 0) {
+            meet_process(door);
+            kill_pid(door);
+        }
+    }
+    CHECK(is_said_within(&started, "so this application lost its plugins", WAIT_MILLISECONDS));
+    forget_signal(&world, "claude.running");
+    end(&world, &started, 0, "beside a front door that was given up");
+    expect_contains(started.run.err, "fix: close the application and start it again", "what to do about it");
+    forget(&started);
+    finish_world(&world);
+}
+
 static void a_front_door_that_refuses_is_said_with_its_reason(void) {
     static const char *const BARE[] = {"open", NULL};
     host_world world;
@@ -1352,6 +1406,7 @@ int main(void) {
     claude_code_installed_from_the_page_is_registered();
     the_loader_as_it_is_built_opens_the_layers();
     a_front_door_that_refuses_is_said_with_its_reason();
+    a_front_door_given_up_is_said_beside_claude_code();
     a_start_finishes_what_an_install_left();
     expect_user_path_unchanged(&guard);
     return check_summary("launch_test");
