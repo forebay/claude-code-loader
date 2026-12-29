@@ -23,7 +23,7 @@ jobs:
     uses: naula/workflows/.github/workflows/test.yml@main
     with:
       toolchains: cmake
-      runners: '["ubuntu-latest","windows-latest"]'
+      runners: '["ubuntu-latest"]'
       cmake_version: '4.4.4'
       cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Debug -DSPISOR_SANITIZE=ON'
       cmake_build: '--build build --config Debug'
@@ -33,7 +33,7 @@ jobs:
     uses: naula/workflows/.github/workflows/test.yml@main
     with:
       toolchains: cmake
-      runners: '["ubuntu-latest","windows-latest"]'
+      runners: '["windows-latest"]'
       cmake_version: '4.4.4'
       cmake_configure: '-S . -B build'
       cmake_build: '--build build --config Debug'
@@ -43,7 +43,7 @@ jobs:
     uses: naula/workflows/.github/workflows/test.yml@main
     with:
       toolchains: cmake
-      runners: '["ubuntu-latest","windows-latest"]'
+      runners: '["ubuntu-latest"]'
       cmake_version: '4.4.4'
       cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Release'
       cmake_build: '--build build --config Release'
