@@ -42,11 +42,18 @@ static int begins_as_waiting(const char *name) {
            strncmp(number + 2 * NUMBER_LENGTH + 1, END, sizeof END - 1) == 0;
 }
 
+/** Whether the time name was begun at is more than a minute from now, before or after it. */
+static int is_begun_long_from(const char *name, int64_t now) {
+    uint64_t begun = strtoull(name + sizeof BEGIN - 1, NULL, 16);
+    uint64_t then = (uint64_t)now;
+    return (begun > then ? begun - then : then - begun) > ABANDONED_MILLISECONDS;
+}
+
 int is_abandoned_waiting(const char *name, int64_t now) {
     size_t length = strlen(name);
     return begins_as_waiting(name) && length > NAME_LENGTH &&
            strcmp(name + length - (sizeof UNFINISHED_END - 1), UNFINISHED_END) == 0 &&
-           llabs((int64_t)strtoull(name + sizeof BEGIN - 1, NULL, 16) - now) > ABANDONED_MILLISECONDS;
+           is_begun_long_from(name, now);
 }
 
 /** @implNote The time and the session name the file, so two hooks write one only when they were told the same. */
@@ -63,11 +70,12 @@ void leave_session(const char *folder, const cJSON *session, int64_t seen_at) {
     cJSON_free(text);
 }
 
-/** The session text holds, or null when it is damaged; NULL when memory runs out. */
+/** The session text holds, or null when it is damaged or says no time; NULL when memory runs out. */
 static cJSON *session_in(const uint8_t *text, size_t length) {
     spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
     cJSON *session = text == NULL ? NULL : spisor_parse_json_text(text, length, &state);
-    if (state == SPISOR_JSON_FILE_OUT_OF_MEMORY || filled_text(json_text(session, "id")) != NULL) {
+    int is_session = filled_text(json_text(session, "id")) != NULL && cJSON_IsNumber(member(session, "seenAt"));
+    if (state == SPISOR_JSON_FILE_OUT_OF_MEMORY || is_session) {
         return session;
     }
     cJSON_Delete(session);

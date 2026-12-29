@@ -5,6 +5,7 @@
 #include "plain_file.h"
 
 #include "spisor/allocation.h"
+#include "wide_path.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -23,12 +24,10 @@ typedef HANDLE plain_file;
 /** Opens the file at path without a wait, its size in *size. */
 static plain_file_state open_plain(const char *path, plain_file *file, uint64_t *size) {
     LARGE_INTEGER found = {0};
-    int length = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
-    wchar_t *wide = length <= 0 ? NULL : spisor_memory_allocate((size_t)length * sizeof *wide);
+    wchar_t *wide = spisor_wide_path(path);
     if (wide == NULL) {
-        return length <= 0 ? PLAIN_FILE_PASSED_OVER : PLAIN_FILE_OUT_OF_MEMORY;
+        return spisor_is_convertible_path(path) ? PLAIN_FILE_OUT_OF_MEMORY : PLAIN_FILE_PASSED_OVER;
     }
-    (void)MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, length);
     *file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                         FILE_ATTRIBUTE_NORMAL, NULL);
     spisor_memory_release(wide);
