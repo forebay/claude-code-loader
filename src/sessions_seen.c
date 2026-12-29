@@ -138,29 +138,30 @@ static int put_session(cJSON *sessions, const cJSON *session) {
     return 1;
 }
 
-/** Has the sessions of a time later than `seen_at`, which a clock that was wrong told, count as seen just before it. */
-static void set_back(cJSON *sessions, double seen_at) {
+/** Has the sessions of a time later than now, which a clock that was wrong told, count as seen just before `seen_at`. */
+static void set_back(cJSON *sessions, double now, double seen_at) {
     cJSON *session;
     cJSON_ArrayForEach(session, sessions) {
-        if (when_seen(session) > seen_at) {
+        if (when_seen(session) > now) {
             cJSON_SetNumberValue(cJSON_GetObjectItemCaseSensitive(session, "seenAt"), seen_at - 1);
         }
     }
 }
 
 /**
- * The newest sessions of record and of those that wait, the last started first, none of them later than `seen_at`; NULL when
- * memory runs out.
+ * The newest sessions of record and of those that wait, the last started first, one ahead of the clock as if it was seen just
+ * before `seen_at`; NULL when memory runs out.
  *
  * @implNote The record is gone through from its end, so those of one time keep their order.
  */
 static cJSON *sorted_sessions(cJSON *record, cJSON *waiting, int64_t seen_at) {
+    double now = (double)now_milliseconds();
     cJSON *sessions = cJSON_CreateArray();
     int is_whole = sessions != NULL;
     const cJSON *first = items_of(record) == NULL ? NULL : items_of(record)->child;
     const cJSON *session;
-    set_back(record, (double)seen_at);
-    set_back(waiting, (double)seen_at);
+    set_back(record, now, (double)seen_at);
+    set_back(waiting, now, (double)seen_at);
     for (session = first == NULL ? NULL : first->prev; session != NULL; session = session == first ? NULL : session->prev) {
         is_whole = is_whole && (filled_member(session, "id") == NULL || put_session(sessions, session));
     }

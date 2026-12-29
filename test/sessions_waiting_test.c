@@ -207,6 +207,17 @@ static void sessions_stand_by_their_time_once_one_was_ahead(void) {
     spisor_memory_release(folder);
 }
 
+/** Of two hooks at once the later one may be the first to record its session, or to note it, with no clock wrong. */
+static void a_session_that_started_later_stays_the_last(void) {
+    char *folder = new_folder("overtaken");
+    int64_t now = now_milliseconds();
+    see(folder, "later", now - 10);
+    note_session(folder, NOTE("05", "aa"), "noted", now - 20);
+    see(folder, "earlier", now - 500);
+    expect_ids(folder, "later,noted,earlier,", "two hooks at once");
+    spisor_memory_release(folder);
+}
+
 static void a_note_without_a_time_is_passed_over(void) {
     char *folder = new_folder("timeless");
     int64_t now = now_milliseconds();
@@ -273,6 +284,7 @@ int main(void) {
     sessions_ahead_of_the_clock_push_no_new_one_out();
     notes_ahead_of_the_clock_push_no_new_one_out();
     sessions_stand_by_their_time_once_one_was_ahead();
+    a_session_that_started_later_stays_the_last();
     a_note_without_a_time_is_passed_over();
     notes_are_read_where_the_path_is_long();
     an_unfinished_note_of_an_impossible_time_is_removed();
