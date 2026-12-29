@@ -1,19 +1,52 @@
 #include "users_environment.h"
 
+#include <string.h>
+
 #include "claude.h"
+#include "environment/lines.h"
 #include "environment/own_header.h"
 #include "environment/own_proxy.h"
 #include "environment/variable_names.h"
-#include "layers.h"
+#include "front_door.h"
+#include "loader_id.h"
 #include "program/environment.h"
+#include "spisor/allocation.h"
+#include "text.h"
 
-cJSON *users_environment(const cJSON *environment) {
-    cJSON *users = layers_users_environment(environment);
-    if (users != NULL && !forget_upstream(users)) {
-        cJSON_Delete(users);
-        return NULL;
+#define AROUND "the " LOADER_COMMAND " around this one"
+
+/** Whether address is one a launch hands over, and none the user set since. */
+static int is_of_a_launch(const char *address) {
+    static const char OURS[] = "http://" FRONT_DOOR_HOST ":";
+    return address != NULL && strncmp(address, OURS, sizeof OURS - 1) == 0;
+}
+
+static int is_kept(const cJSON *kept, const char *name) {
+    const cJSON *held;
+    cJSON_ArrayForEach(held, kept) {
+        if (is_variable(held->valuestring, name)) {
+            return 1;
+        }
     }
-    return users;
+    return 0;
+}
+
+int users_environment(spisor_program *program, const cJSON *environment, users_variables *users, cJSON **refusal) {
+    *users = (users_variables){{NULL, NULL, 0}, 0};
+    if (!layers_users_environment(program, environment, &users->found, refusal)) {
+        return 0;
+    }
+    cJSON *variables = users->found.variables;
+    users->is_address_lost = is_kept(users->found.kept, CLAUDE_ADDRESS_VARIABLE) &&
+                             is_of_a_launch(spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE));
+    if (users->is_address_lost) {
+        forget_variable(variables, CLAUDE_ADDRESS_VARIABLE);
+    }
+    return forget_upstream(variables);
+}
+
+void users_environment_end(users_variables *users) {
+    layers_free_environment(&users->found);
 }
 
 /** Whether what a launch puts under name, or finds there, may be a secret. */
@@ -26,26 +59,68 @@ static int may_hold_secret(const char *name) {
     return is_secret;
 }
 
-/** users as the note may tell of them, freed: with every secret as environment has it, which is then no difference; NULL when memory runs out. */
-static cJSON *tellable_of(const cJSON *users, const cJSON *environment) {
-    cJSON *tellable = cJSON_Duplicate(users, 1);
-    int is_whole = tellable != NULL;
+static int add_secrets_of(const cJSON *variables, cJSON *secrets) {
     const cJSON *variable;
-    cJSON_ArrayForEach(variable, environment) {
-        is_whole = is_whole && (!may_hold_secret(variable->string) ||
-                                spisor_program_set_variable(tellable, variable->string, variable->valuestring));
+    cJSON_ArrayForEach(variable, variables) {
+        if (may_hold_secret(variable->string) && !add_text_to(secrets, variable->string)) {
+            return 0;
+        }
     }
-    if (!is_whole) {
-        cJSON_Delete(tellable);
-        return NULL;
-    }
-    forget_variable(tellable, CLAUDE_ADDRESS_VARIABLE);
-    return tellable;
+    return 1;
 }
 
-int add_note_without_secrets(cJSON *environment, const cJSON *users) {
-    cJSON *tellable = tellable_of(users, environment);
-    int is_added = tellable != NULL && layers_add_note(environment, tellable);
-    cJSON_Delete(tellable);
+int add_note_without_secrets(spisor_program *program, cJSON *environment, const users_variables *users, cJSON **refusal) {
+    const cJSON *variables = users->found.variables;
+    int had_address = users->is_address_lost || spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE) != NULL;
+    cJSON *secrets = cJSON_CreateArray();
+    *refusal = NULL;
+    int is_added = secrets != NULL && add_secrets_of(environment, secrets) && add_secrets_of(variables, secrets) &&
+                   (!had_address || add_text_to(secrets, CLAUDE_ADDRESS_VARIABLE)) &&
+                   layers_add_note(program, environment, variables, secrets, refusal);
+    cJSON_Delete(secrets);
     return is_added;
+}
+
+/** Whether name, which a launch around this one changed, has the user do without what they had: given says what is handed on. */
+static int is_left_changed(const users_variables *users, const cJSON *given, int is_token_ours, const char *name) {
+    const char *before = spisor_program_variable(users->found.variables, name);
+    const char *after = spisor_program_variable(given, name);
+    int is_same = before == NULL || after == NULL ? before == after : strcmp(before, after) == 0;
+    return is_same && !is_variable(name, CLAUDE_ADDRESS_VARIABLE) && !is_variable(name, CLAUDE_HEADERS_VARIABLE) &&
+           !(is_token_ours && is_variable(name, CLAUDE_TOKEN_VARIABLE));
+}
+
+/** The names left changed, joined, "" for none; NULL when memory runs out. */
+static char *changed_names(const users_variables *users, const cJSON *given, int is_token_ours) {
+    char *names = spisor_memory_duplicate_text("");
+    const cJSON *name;
+    cJSON_ArrayForEach(name, users->found.kept) {
+        if (names != NULL && is_left_changed(users, given, is_token_ours, name->valuestring)) {
+            const char *parts[3] = {names, *names == '\0' ? "" : ", ", name->valuestring};
+            char *longer = spisor_joined_text(parts, 3);
+            spisor_memory_release(names);
+            names = longer;
+        }
+    }
+    return names;
+}
+
+/** Adds the line that tells of names and of an address that is lost; 0 when memory runs out. */
+static int add_changed(const char *names, int is_address_lost, cJSON *lines) {
+    int has_names = *names != '\0';
+    const char *parts[] = {AROUND " changed what you had and noted only the names, since a secret may be in it: ", names,
+                           has_names ? " as it left it" : "", has_names && is_address_lost ? "; " : "",
+                           is_address_lost ? CLAUDE_ADDRESS_VARIABLE ", which this " LOADER_COMMAND " does not use" : ""};
+    return add_line(lines, parts, sizeof parts / sizeof *parts);
+}
+
+int tell_users_environment(const users_variables *users, const cJSON *given, int is_token_ours, cJSON *lines) {
+    static const char *const UNREADABLE = "what " AROUND " changed in your variables cannot be read, so each stays as it is now";
+    if (users->found.is_note_unreadable) {
+        return add_line(lines, &UNREADABLE, 1);
+    }
+    char *names = changed_names(users, given, is_token_ours);
+    int is_told = names != NULL && ((*names == '\0' && !users->is_address_lost) || add_changed(names, users->is_address_lost, lines));
+    spisor_memory_release(names);
+    return is_told;
 }

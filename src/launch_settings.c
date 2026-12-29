@@ -6,9 +6,7 @@
 #include "nothing_started.h"
 #include "program/service_refusal.h"
 #include "spisor/allocation.h"
-#include "spisor/json_file.h"
 #include "spisor/json_value.h"
-#include "text.h"
 
 static int read_own(const settings_sources *sources, cJSON **own, cJSON **refusal) {
     const runtime_settings_definition *service = sources->settings;
@@ -25,24 +23,13 @@ static int read_own(const settings_sources *sources, cJSON **own, cJSON **refusa
     return status == SPISOR_OK;
 }
 
-static cJSON *read_manifest(const char *path, cJSON **refusal) {
-    spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
-    cJSON *manifest = path == NULL ? NULL : spisor_read_json_file(path, &state);
-    if (manifest == NULL && state != SPISOR_JSON_FILE_OUT_OF_MEMORY) {
-        const char *parts[3] = {"the description of " FRONT_DOOR_PLUGIN " cannot be read", path == NULL ? "" : " at ",
-                                path == NULL ? "" : path};
-        char *message = spisor_joined_text(parts, 3);
-        const char *whole[2] = {message, NOTHING_STARTED};
-        *refusal = message == NULL ? NULL : cli_refusal(whole, 2, "install " FRONT_DOOR_PLUGIN " again");
-        spisor_memory_release(message);
+/** Whether door says which settings it has; 0 with *refusal set. */
+static int is_door_described(const layers_front_door *door, cJSON **refusal) {
+    static const char *const MISSING = "what " FRONT_DOOR_PLUGIN " says of its settings cannot be read" NOTHING_STARTED;
+    if (door->config == NULL) {
+        *refusal = cli_refusal(&MISSING, 1, "install " FRONT_DOOR_PLUGIN " again");
     }
-    return manifest;
-}
-
-/** The tree of what manifest holds under name, empty for nothing; 0 when memory runs out. */
-static int read_member(const cJSON *manifest, const char *name, spisor_value_tree *tree) {
-    const cJSON *held = member(manifest, name);
-    return held == NULL || spisor_value_of_json(held, tree) == SPISOR_OK;
+    return door->config != NULL;
 }
 
 static spisor_status read_setting(const runtime_config_definition *config, const runtime_config_plugin *plugin,
@@ -90,35 +77,27 @@ static spisor_status read_choices(const runtime_config_definition *config, const
     return status == SPISOR_OK ? read_upstream(config, plugin, &settings->upstream, why) : status;
 }
 
-/** Reads the front door's settings, declared in manifest. */
-static int read_front_door(const settings_sources *sources, const cJSON *manifest, launch_settings *settings, cJSON **refusal) {
+static int read_front_door(const settings_sources *sources, const layers_front_door *door, launch_settings *settings,
+                           cJSON **refusal) {
     static const runtime_setting_declaration MAP = {.key = FRONT_DOOR_MODEL_MAP_SETTING, .type = "structured",
                                                     .layer = RUNTIME_SETTINGS_LAYER_PORTABLE, .remembered = 1};
     const runtime_config_definition *config = sources->config;
-    spisor_value_tree defaults = SPISOR_INIT(spisor_value_tree);
-    spisor_value_tree access = SPISOR_INIT(spisor_value_tree);
     spisor_refusal why = SPISOR_INIT(spisor_refusal);
-    int is_known = read_member(manifest, "config", &defaults) && read_member(manifest, "access", &access);
     runtime_config_plugin plugin = {.size = sizeof plugin, .home = sources->home, .portable = sources->portable,
-                                    .plugin = FRONT_DOOR_PLUGIN, .config = member(manifest, "config") == NULL ? NULL : &defaults.root,
-                                    .settings = &MAP, .setting_count = 1,
-                                    .access = member(manifest, "access") == NULL ? NULL : &access.root};
-    spisor_status status = is_known ? read_choices(config, &plugin, settings, &why) : SPISOR_OUT_OF_MEMORY;
+                                    .plugin = FRONT_DOOR_PLUGIN, .config = door->config, .settings = &MAP, .setting_count = 1,
+                                    .access = door->access};
+    spisor_status status = read_choices(config, &plugin, settings, &why);
     *refusal = status == SPISOR_OK ? NULL : spisor_program_service_refusal(LOADER_COMMAND, status, &why);
     config->release_refusal(config->context, &why);
-    spisor_value_release(&defaults);
-    spisor_value_release(&access);
     return status == SPISOR_OK;
 }
 
-int launch_settings_read(const settings_sources *sources, const char *manifest, launch_settings *settings, cJSON **refusal) {
+int launch_settings_read(const settings_sources *sources, const layers_front_door *door, launch_settings *settings,
+                         cJSON **refusal) {
     *settings = (launch_settings){NULL, NULL, NULL, NULL};
     *refusal = NULL;
-    cJSON *described = read_manifest(manifest, refusal);
-    int is_read = described != NULL && read_own(sources, &settings->own, refusal) &&
-                  read_front_door(sources, described, settings, refusal);
-    cJSON_Delete(described);
-    return is_read;
+    return is_door_described(door, refusal) && read_own(sources, &settings->own, refusal) &&
+           read_front_door(sources, door, settings, refusal);
 }
 
 void launch_settings_end(launch_settings *settings) {

@@ -23,6 +23,9 @@ typedef struct settings_sources {
  */
 int settings_sources_find(spisor_program *program, settings_sources *sources, cJSON **refusal);
 
+/** The folder that goes with the user, freed by the caller; 0 as settings_sources_find. */
+int find_portable_folder(spisor_program *program, char **portable, cJSON **refusal);
+
 void settings_sources_end(settings_sources *sources);
 
 #endif
