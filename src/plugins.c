@@ -133,7 +133,7 @@ static cJSON *read_plugins(const spisor_program_asked_place *place, const cli_qu
 
 static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--available", NULL};
 
-const spisor_program_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
+const spisor_program_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0, 0};
 
 static int add_command_text(cJSON *command, const char *text) {
     char *visible = visible_command(text);
@@ -186,7 +186,7 @@ static cJSON *read_change(const spisor_program_asked_place *place, const cli_qui
 
 static const char *const CHANGE_WORDS[] = {"plugin", NULL};
 
-const spisor_program_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change, 1};
+const spisor_program_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change, 1, 0};
 
 static int add_change(cJSON *words, plugin_change change) {
     static const char *const WORDS[] = {"enable", "disable", "update", "install", "uninstall"};

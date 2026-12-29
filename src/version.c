@@ -65,4 +65,4 @@ static cJSON *read_said_version(const spisor_program_asked_place *place, const c
 
 static const char *const WORDS[] = {"--version", NULL};
 
-const spisor_program_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version, 0};
+const spisor_program_question CLAUDE_VERSION_QUESTION = {WORDS, VERSION_MILLISECONDS, read_said_version, 0, 0};
