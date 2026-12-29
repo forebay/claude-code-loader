@@ -83,10 +83,10 @@ static int size_of(const model_sizes *sizes, const char *id, smallest_model *siz
         return 1;
     }
     const char *other_case = listed_in_another_case(sizes->listing, id);
-    return other_case != NULL ? warn_of_other_case(warnings, id, other_case, tokens)
-           : is_known         ? warn_of_known(warnings, id, tokens)
-           : listed == NULL   ? warn_of_unlisted(warnings, id, tokens)
-                              : warn_of_unstated(warnings, id, tokens);
+    return is_known             ? warn_of_known(warnings, id, tokens)
+           : other_case != NULL ? warn_of_other_case(warnings, id, other_case, tokens)
+           : listed == NULL     ? warn_of_unlisted(warnings, id, tokens)
+                                : warn_of_unstated(warnings, id, tokens);
 }
 
 int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_model *smallest, cJSON *warnings) {
