@@ -62,12 +62,20 @@ static int keep_listed(const claude_session *session, const cJSON *listing, clau
     return 1;
 }
 
+/** Has the limits count what an awaited provider may offer, the last of the ids of *models then; 0 when memory runs out. */
+static int count_awaited(const session_facts *facts, session_models *answering, claude_models *models) {
+    int sure_count = cJSON_GetArraySize(models->mapped.ids);
+    int is_counted = count_awaited_models(&facts->sizes, answering);
+    models->awaited_count = cJSON_GetArraySize(models->mapped.ids) - sure_count;
+    return is_counted;
+}
+
 /** Adds the tiers left out, whose models set the limits, and then those limits. */
 static int add_tiers_first(const session_facts *facts, const char *asked_address, session_models *answering,
-                           cJSON *environment, cJSON *lines) {
+                           claude_models *models, cJSON *environment) {
     return (facts->sizes.listing == NULL || (add_unmapped_tiers(environment, asked_address, &facts->sizes, answering) &&
-                                             count_awaited_models(&facts->sizes, answering))) &&
-           add_session_variables(environment, facts, lines);
+                                             count_awaited(facts, answering, models))) &&
+           add_session_variables(environment, facts, models->lines);
 }
 
 /** Adds the limits, which only what the user mapped sets, and then the tiers left out, weighed against them. */
@@ -91,7 +99,7 @@ static int add_asked(const claude_session *session, claude_models *models, cJSON
     session_facts facts = {&answering, {listing, models->known}, session->address, 1, session->settings,
                            is_handed_placeholder(environment, &session->door)};
     int is_added = (answering.fallback == NULL
-                        ? add_tiers_first(&facts, asked_address, &answering, environment, models->lines)
+                        ? add_tiers_first(&facts, asked_address, &answering, models, environment)
                         : add_limits_first(&facts, asked_address, &answering, environment, models->lines)) &&
                    warn_of_awaited(environment, &answering, models->lines) && keep_listed(session, listing, models);
     models->is_open = answering.is_open;
@@ -191,7 +199,7 @@ static cJSON *layers_to_start_with(const claude_session *session, cJSON **refusa
 
 cJSON *claude_environment(const claude_session *session, claude_models *models, cJSON **refusal) {
     *refusal = NULL;
-    *models = (claude_models){{NULL, NULL, NULL}, known_sizes(session->cache, session->loader_id), cJSON_CreateArray(), 1, 0, 0, NULL};
+    *models = (claude_models){{NULL, NULL, NULL}, known_sizes(session->cache, session->loader_id), cJSON_CreateArray(), 1, 0, 0, 0, NULL};
     int is_ready = mapped_models_init(&models->mapped) && models->known != NULL && models->lines != NULL;
     if (!is_ready) {
         return NULL;
@@ -225,6 +233,13 @@ static int ask_tiers_again(const claude_session *session, const cJSON *listing, 
     return is_asked;
 }
 
+/** Has the ids of *models be without those an awaited provider only might have offered, as it now says what it offers. */
+static void leave_out_awaited(claude_models *models) {
+    for (; models->awaited_count > 0; models->awaited_count--) {
+        cJSON_DeleteItemFromArray(models->mapped.ids, cJSON_GetArraySize(models->mapped.ids) - 1);
+    }
+}
+
 /** @implNote With no provider there the front door would pass the question on, so there is nobody to ask. */
 void claude_learn_sizes(const claude_session *session, claude_models *models) {
     int is_known = models->is_whole && !models->is_open;
@@ -232,6 +247,7 @@ void claude_learn_sizes(const claude_session *session, claude_models *models) {
         return;
     }
     cJSON *listing = front_door_listing(session->door.asked_address, LEARNING_DEADLINE_MILLISECONDS);
+    leave_out_awaited(models);
     if (listing != NULL && (!models->is_open || ask_tiers_again(session, listing, models))) {
         (void)keep_listed(session, listing, models);
     }

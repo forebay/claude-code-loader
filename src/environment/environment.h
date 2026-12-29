@@ -7,7 +7,8 @@
 
 /**
  * The models that can answer a session, made by claude_environment and ended with claude_models_end: those of `mapped`,
- * whose ids hold the ones that answer the tiers when the user mapped none, the sizes `known` of them, the `lines` the user
+ * whose ids hold the ones that answer the tiers when the user mapped none, and as the last `awaited_count` those only known of
+ * earlier starts that an awaited provider may offer, the sizes `known` of them, the `lines` the user
  * is to be told, whether the front door had listed every one of them, and whether tiers were left to it as a provider was
  * awaited, whose models are then known only once it joined (environment/tiers.h), whether Claude Code is in bare mode, and all that the
  * `--settings` of the user holds, NULL for none, which Claude Code is to get in session_settings.
@@ -18,6 +19,7 @@ typedef struct claude_models {
     cJSON *lines;
     int is_whole;
     int is_open;
+    int awaited_count;
     int is_bare;
     cJSON *given_settings;
 } claude_models;
@@ -39,7 +41,8 @@ cJSON *claude_environment(const claude_session *session, claude_models *models, 
 
 /**
  * Asks the front door once more, while session still holds it and with its providers as they are by now, for the size of a
- * model it had not listed when Claude Code started, and keeps it for the next start; nothing when it had listed them all.
+ * model it had not listed when Claude Code started, and keeps it for the next start, without the sizes of models that
+ * are gone; nothing when it had listed them all.
  */
 void claude_learn_sizes(const claude_session *session, claude_models *models);
 
