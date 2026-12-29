@@ -21,6 +21,9 @@ int is_header_left_to_us(const cJSON *layers, cJSON **refusal);
  */
 int tell_upstream(cJSON *environment, const char *upstream);
 
+/** Sets *upstream to what tell_upstream told in environment, freed, NULL for nothing; 0 when memory runs out. */
+int find_told_upstream(const cJSON *environment, char **upstream);
+
 /** Takes what tell_upstream added out of environment again, and the variable with it where no other header is left; 0 when memory runs out. */
 int forget_upstream(cJSON *environment);
 

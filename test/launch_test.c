@@ -513,8 +513,7 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
     expect_contains(variable_of(&around, "ANTHROPIC_CUSTOM_HEADERS"), "x-claude-code-proxy-upstream", "where that login may go");
     expect_inside(world, &around, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: hidden-header");
     expect_inside(world, &around, "ANTHROPIC_API_KEY", "hidden-key");
-    expect_inside(world, &around, "ANTHROPIC_BASE_URL", "unset");
-    expect_told_inside(world, &around, NULL, "a secret may be in it; this cc does not use your ANTHROPIC_BASE_URL", "a lost address");
+    expect_inside(world, &around, "ANTHROPIC_BASE_URL", GATEWAY);
     expect_told_inside(world, &around, "", "each stays as it is now", "a note nobody can read");
     forget(&around);
     expect_no_secret_noted(world, users,
@@ -528,11 +527,72 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
                            "\"ANTHROPIC_CUSTOM_HEADERS\": \"x-of-settings: hidden-too\"}}",
                            &around, "a proxy and headers of the settings");
     expect_inside(world, &around, "HTTPS_PROXY", "http://user:hidden-other@127.0.0.1:9");
-    expect_told_inside(world, &around, NULL, "left in HTTPS_PROXY, ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN and does not use your ANTHROPIC_BASE_URL", "a proxy too");
+    expect_told_inside(world, &around, NULL, "left in HTTPS_PROXY, CLAUDE_CODE_OAUTH_TOKEN and does not use your ANTHROPIC_BASE_URL, nor", "a proxy too");
     forget(&around);
     write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
     cJSON_Delete(users);
 #undef GATEWAY
+}
+
+/** Expects Claude Code, started past the front door in environment, to be given address and what is under name, "unset" for none. */
+static void expect_login_at(host_world *world, const cJSON *environment, const char *name, const char *login, const char *address,
+                            const char *told) {
+    static const char *const PAST[][4] = {{"open", "doctor", NULL}, {"open", "self-hosted-runner", "doctor", NULL}, {"open", "--cloud", "x", NULL}};
+    for (size_t index = 0; index < sizeof PAST / sizeof *PAST; index++) {
+        started_loader inside;
+        begin_in(world, &inside, PAST[index], environment);
+        end(world, &inside, 0, PAST[index][1]);
+        const char *handed_login = variable_of(&inside, name);
+        const char *handed_address = variable_of(&inside, "ANTHROPIC_BASE_URL");
+        check_text(handed_login == NULL ? "unset" : handed_login, login, name);
+        check_text(handed_address == NULL ? "unset" : handed_address, address, "where that goes");
+        CHECK(address[0] == 'h' || variable_of(&inside, "ANTHROPIC_CUSTOM_HEADERS") == NULL);
+        CHECK(told != NULL || strstr(inside.run.err, "around this one") == NULL);
+        expect_contains(inside.run.err, told == NULL ? "" : told, PAST[index][1]);
+        forget(&inside);
+    }
+}
+
+/** What the user signs in with at a gateway goes to that gateway or nowhere, also past the front door of the session around. */
+static void a_login_for_a_gateway_goes_nowhere_else(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const LOGINS[] = {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"};
+    static const char *const LOST = "does not use your ANTHROPIC_BASE_URL, nor a key, a token or headers you had for it: "
+                                    "for these, run it in a window outside this session";
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
+    for (size_t index = 0; index < sizeof LOGINS / sizeof *LOGINS; index++) {
+        started_loader around;
+        cJSON *users = world_environment(world);
+        set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+        set_variable(users, LOGINS[index], "of-the-gateway");
+        begin_in(world, &around, BARE, users);
+        end(world, &around, 0, LOGINS[index]);
+        cJSON *found = environment_inside(&around);
+        expect_login_at(world, found, LOGINS[index], "of-the-gateway", FOREIGN, NULL);
+        set_variable(found, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1");
+        expect_login_at(world, found, LOGINS[index], "unset", "unset", LOST);
+        cJSON_Delete(found);
+        cJSON_Delete(users);
+        forget(&around);
+    }
+}
+
+/** A session keeps the token it was handed from what runs in it, so nobody there knows whether the user had one for their address. */
+static void an_address_is_not_used_without_the_login_for_it(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader around;
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    write_in(world->signals, "offers.json", "[{\"id\": \"one\", \"standing\": 0}]");
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "an address alone, with a provider");
+    forget_signal(world, "offers.json");
+    check_text(variable_of(&around, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"), "1", "what keeps the token back");
+    cJSON *found = environment_inside(&around);
+    expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "unset", "unset", "does not use your ANTHROPIC_BASE_URL, nor");
+    cJSON_Delete(found);
+    cJSON_Delete(users);
+    forget(&around);
 }
 
 /** Killed, the loader can remove nothing, so the next one does. */
@@ -1178,6 +1238,8 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     what_is_ours_alone_no_settings_replace(&world);
     inside_a_session_the_users_own_login_is_asked_for(&world);
     no_secret_of_the_user_is_in_the_note(&world);
+    a_login_for_a_gateway_goes_nowhere_else(&world);
+    an_address_is_not_used_without_the_login_for_it(&world);
     an_address_set_inside_a_session_is_the_users(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);
