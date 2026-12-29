@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include "download/fetch.h"
 #include "process_environment.h"
 #include "spisor/allocation.h"
 #include "stand_in_signals.h"
@@ -22,6 +23,7 @@
  * @file
  * Stands in for Claude Code: writes {pid, folder, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
  * tells in `claude.address` whom it would ask then, notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
+ * Where `claude.asks` holds {path, body}, it posts body to path at the address it goes by and adds {status, reply} to what it writes.
  * Where `claude.installs` names a path it stands in for the vendor's installer, and puts itself there as Claude Code instead.
  */
 
@@ -96,6 +98,81 @@ static void note_address(int count, char **arguments) {
     spisor_memory_release(address);
 }
 
+typedef struct heard_reply {
+    char *text;
+    size_t length;
+} heard_reply;
+
+static download_verdict hear_reply(void *context, const uint8_t *bytes, size_t length) {
+    heard_reply *heard = context;
+    char *longer = spisor_memory_reallocate(heard->text, heard->length + length + 1);
+    if (longer == NULL) {
+        return DOWNLOAD_STOP;
+    }
+    memcpy(longer + heard->length, bytes, length);
+    heard->text = longer;
+    heard->length += length;
+    longer[heard->length] = '\0';
+    return DOWNLOAD_CONTINUE;
+}
+
+/** What name is for Claude Code: by its settings, else by the environment; "" for unset. */
+static const char *known_as(const cJSON *started, const char *name) {
+    const cJSON *settings = cJSON_GetObjectItemCaseSensitive(started, "settings");
+    const char *set = cJSON_GetStringValue(
+        cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(settings, "env"), name));
+    const char *found = cJSON_GetStringValue(
+        cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(started, "environment"), name));
+    return set != NULL ? set : found != NULL ? found : "";
+}
+
+static void post(const char *url, const char *authorization, const char *body, cJSON *started) {
+    static const char *const LINES[] = {"anthropic-version: 2023-06-01", NULL};
+    heard_reply heard = {NULL, 0};
+    download_request request;
+    download_answer answer;
+    download_stream stream;
+    memset(&request, 0, sizeof request);
+    memset(&answer, 0, sizeof answer);
+    memset(&stream, 0, sizeof stream);
+    request.size = sizeof request;
+    answer.size = sizeof answer;
+    stream.size = sizeof stream;
+    request.url = url;
+    request.method = "POST";
+    request.body = (const uint8_t *)body;
+    request.body_length = strlen(body);
+    request.content_type = "application/json";
+    request.header_lines = LINES;
+    request.authorization = authorization;
+    request.deadline_milliseconds = LONGEST_HOLD_MILLISECONDS;
+    stream.context = &heard;
+    stream.bytes = hear_reply;
+    download_fetch_streamed(&request, &stream, &answer);
+    cJSON_AddNumberToObject(started, "status", (double)answer.status);
+    cJSON_AddStringToObject(started, "reply", heard.text != NULL ? heard.text : answer.detail);
+    download_answer_release(&answer);
+    spisor_memory_release(heard.text);
+}
+
+static void ask_front_door(cJSON *started) {
+    cJSON *question = signalled_json("claude.asks");
+    if (question == NULL) {
+        return;
+    }
+    const char *parts[2] = {known_as(started, "ANTHROPIC_BASE_URL"),
+                            cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(question, "path"))};
+    const char *words[2] = {"Bearer ", known_as(started, "ANTHROPIC_AUTH_TOKEN")};
+    char *url = spisor_joined_text(parts, 2);
+    char *authorization = spisor_joined_text(words, 2);
+    char *body = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(question, "body"));
+    post(url, authorization, body, started);
+    cJSON_free(body);
+    spisor_memory_release(authorization);
+    spisor_memory_release(url);
+    cJSON_Delete(question);
+}
+
 static void record_start(int count, char **arguments) {
     char folder[FOLDER_SIZE * 4];
     own_folder(folder, (int)sizeof folder);
@@ -111,6 +188,7 @@ static void record_start(int count, char **arguments) {
         spisor_json_file_state state;
         cJSON_AddItemToObject(started, "settings", spisor_read_json_file(arguments[2], &state));
     }
+    ask_front_door(started);
     char *text = cJSON_PrintUnformatted(started);
     signal_text("claude.json", text);
     cJSON_free(text);

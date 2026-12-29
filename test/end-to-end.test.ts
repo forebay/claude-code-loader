@@ -1,17 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPOSITORY, SIBLINGS } from "../scripts/library-build.ts";
-import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
+import { REPOSITORY, SIBLINGS, TESTED_BUNDLES } from "../scripts/library-build.ts";
+import { builtCatalog, checkedSpisorHost, loader, LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-import { LOADER, pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
+import { pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userEnvironment } from "./user-environment.js";
 
-const IS_WINDOWS = process.platform === "win32";
 const SETTING_TARGET = "setting:";
 const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
 const CONNECTOR_STUB_TEXT = "Hello from connector-stub: the provider pipeline works end to end.";
@@ -25,7 +24,9 @@ const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
 const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY"];
 /** What the loader takes for a login of the user's own, by which it hands claude no placeholder. */
 const OWN_LOGIN = { ANTHROPIC_API_KEY: "sk-test-own" };
-const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
+const START = ["open", "--continue"];
+/** What the stand-in for Claude Code asks the front door (test/stand_in_claude.c). */
+const QUESTION = { path: "/v1/messages", body: { model: "claude-sonnet-4-5", max_tokens: 16, messages: [{ role: "user", content: "hi" }] } };
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
 /**
@@ -37,7 +38,7 @@ const REMOVE_RETRY_MILLISECONDS = 1000;
 const HOST_END_MILLISECONDS = 60000;
 const HOST_END_POLL_MILLISECONDS = 250;
 
-/** What the fake claude printed: its environment and the proxy's answer to one messages request. */
+/** What the stand-in for Claude Code wrote down: its environment and the proxy's answer to one messages request. */
 interface FakeClaudeReport {
   environment: Record<string, string>;
   status: number | null;
@@ -69,11 +70,10 @@ function systemPath(): string[] {
   return systemRoot === undefined ? ["/usr/bin", "/bin"] : [join(systemRoot, "System32"), systemRoot];
 }
 
-/** The fake claude: a copy of this node under the application's binary name, in a folder of its own on the PATH. */
-function fakeClaudeFolder(base: string): string {
-  const folder = join(base, "application");
+function signalsUnder(base: string): string {
+  const folder = join(base, "signals");
   mkdirSync(folder, { recursive: true });
-  copyFileSync(process.execPath, join(folder, IS_WINDOWS ? "claude.exe" : "claude"));
+  writeFileSync(join(folder, "claude.asks"), JSON.stringify(QUESTION));
   return folder;
 }
 
@@ -82,7 +82,7 @@ function environmentUnder(base: string): Record<string, string> {
   const systemRoot = process.env.SystemRoot;
   const pathExtensions = process.env.PATHEXT;
   return {
-    PATH: [fakeClaudeFolder(base), dirname(process.execPath), ...systemPath()].join(delimiter),
+    PATH: [join(TESTED_BUNDLES, "application"), dirname(process.execPath), ...systemPath()].join(delimiter),
     ...(systemRoot === undefined ? {} : { SystemRoot: systemRoot }),
     ...(pathExtensions === undefined ? {} : { PATHEXT: pathExtensions }),
     HOME: user,
@@ -98,6 +98,7 @@ function environmentUnder(base: string): Record<string, string> {
     SPISOR_SECRETS: join(base, "secrets"),
     SPISOR_PATH_ENTRIES: join(base, "path-entries"),
     CLAUDE_CONFIG_DIR: join(user, ".claude"),
+    FAKE_APPLICATION_SIGNALS: signalsUnder(base),
   };
 }
 
@@ -179,17 +180,15 @@ function installedBundles(): string[] {
   return existsSync(bundles) ? readdirSync(bundles) : [];
 }
 
-/**
- * Launches the loader as `cc` does, its application the fake claude, from the world's environment with `variables`
- * set over it, and reads the line the fake printed.
- */
+/** Starts Claude Code as `cc` does, from the world's environment with `variables` set over it, and reads what it wrote down. */
 function launched(variables: Record<string, string> = {}): FakeClaudeReport {
-  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["open", LOADER, FAKE_CLAUDE]);
+  const written = join(world.environment.FAKE_APPLICATION_SIGNALS as string, "claude.json");
+  rmSync(written, { force: true });
+  const run = loader(world, START, variables);
   const output = `${run.stdout}\n${run.stderr}`;
-  if (run.status !== 0) throw new Error(`spisor-host open answered ${run.status}: ${output}`);
-  const line = run.stdout.split(/\r?\n/).find((candidate) => candidate.startsWith("{\"environment\""));
-  if (line === undefined) throw new Error(`the fake claude printed no report: ${output}`);
-  return JSON.parse(line) as FakeClaudeReport;
+  if (run.status !== 0) throw new Error(`the loader answered ${run.status}: ${output}`);
+  if (!existsSync(written)) throw new Error(`Claude Code was not started: ${output}`);
+  return JSON.parse(readFileSync(written, "utf8")) as FakeClaudeReport;
 }
 
 beforeAll(async () => {
@@ -380,7 +379,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
 
   it("refuses naming the setting once claude-code-proxy is disabled", async () => {
     await setLoaderSetting(world, "plugins.claude-code-proxy.enabled", false);
-    const run = spisorHost(world, ["launch", LOADER, FAKE_CLAUDE]);
+    const run = loader(world, START);
     expect(run.status).not.toBe(0);
     expect(`${run.stdout}${run.stderr}`).toContain("plugins.claude-code-proxy.enabled");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
