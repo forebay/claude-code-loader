@@ -24,7 +24,7 @@ static int read_own(const settings_sources *sources, cJSON **own, cJSON **refusa
 }
 
 /** Whether door says which settings it has; 0 with *refusal set. */
-static int is_door_described(const layers_front_door *door, cJSON **refusal) {
+static int is_door_described(const runtime_layers_front_door *door, cJSON **refusal) {
     static const char *const MISSING = "what " FRONT_DOOR_PLUGIN " says of its settings cannot be read" NOTHING_STARTED;
     if (door->config == NULL) {
         *refusal = cli_refusal(&MISSING, 1, "install " FRONT_DOOR_PLUGIN " again");
@@ -77,7 +77,7 @@ static spisor_status read_choices(const runtime_config_definition *config, const
     return status == SPISOR_OK ? read_upstream(config, plugin, &settings->upstream, why) : status;
 }
 
-static int read_front_door(const settings_sources *sources, const layers_front_door *door, launch_settings *settings,
+static int read_front_door(const settings_sources *sources, const runtime_layers_front_door *door, launch_settings *settings,
                            cJSON **refusal) {
     static const runtime_setting_declaration MAP = {.key = FRONT_DOOR_MODEL_MAP_SETTING, .type = "structured",
                                                     .layer = RUNTIME_SETTINGS_LAYER_PORTABLE, .remembered = 1};
@@ -92,7 +92,7 @@ static int read_front_door(const settings_sources *sources, const layers_front_d
     return status == SPISOR_OK;
 }
 
-int launch_settings_read(const settings_sources *sources, const layers_front_door *door, launch_settings *settings,
+int launch_settings_read(const settings_sources *sources, const runtime_layers_front_door *door, launch_settings *settings,
                          cJSON **refusal) {
     *settings = (launch_settings){NULL, NULL, NULL, NULL};
     *refusal = NULL;

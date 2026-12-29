@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include "layers.h"
+#include "program/layers.h"
 
 #include "environment/managed_settings.h"
 #include "managed_here.h"
@@ -27,12 +27,12 @@
  */
 #define NOTE "STAND_IN_NOTE"
 
-struct session_layers {
-    const layers_voice *voice;
+struct spisor_program_layers {
+    runtime_layers_caller caller;
     cJSON *door_json;
     spisor_value_tree config;
     spisor_value_tree access;
-    layers_front_door door;
+    runtime_layers_front_door door;
 };
 
 static void note(const char *line) {
@@ -49,13 +49,13 @@ static void remove_variable(cJSON *environment, const char *name) {
 }
 
 static int is_stopped_opening(void *context) {
-    const layers_voice *voice = context;
-    return voice->asks_to_stop(voice->context, LAYERS_OPENING);
+    const runtime_layers_caller *caller = context;
+    return caller->asks_to_stop(caller->context, RUNTIME_LAYERS_WAIT_OPENING) == SPISOR_REFUSED;
 }
 
 static int is_stopped_leaving(void *context) {
-    const layers_voice *voice = context;
-    return voice->asks_to_stop(voice->context, LAYERS_LEAVING);
+    const runtime_layers_caller *caller = context;
+    return caller->asks_to_stop(caller->context, RUNTIME_LAYERS_WAIT_LEAVING) == SPISOR_REFUSED;
 }
 
 /** Has users hold what they had under the name of noted, unless it was changed since. */
@@ -71,13 +71,15 @@ static void take_back(cJSON *users, const cJSON *noted) {
     }
 }
 
-int layers_users_environment(spisor_program *program, const cJSON *environment, layers_environment *users, cJSON **refusal) {
-    const char *text = spisor_program_variable(environment, NOTE);
+int spisor_program_find_users_environment(spisor_program *program, const spisor_program_layers_launch *launch,
+                                          spisor_program_users_environment *users, cJSON **refusal) {
+    const char *text = spisor_program_variable(launch->environment, NOTE);
     cJSON *note_of_outer = text == NULL ? NULL : cJSON_Parse(text);
     const cJSON *noted;
     (void)program;
     *refusal = NULL;
-    *users = (layers_environment){cJSON_Duplicate(environment, 1), cJSON_CreateArray(), text != NULL && note_of_outer == NULL};
+    *users = (spisor_program_users_environment){cJSON_Duplicate(launch->environment, 1), cJSON_CreateArray(),
+                                                text != NULL && note_of_outer == NULL};
     cJSON_ArrayForEach(noted, note_of_outer) {
         take_back(users->variables, noted);
         if (noted->child == NULL) {
@@ -88,9 +90,9 @@ int layers_users_environment(spisor_program *program, const cJSON *environment, 
     return 1;
 }
 
-void layers_free_environment(layers_environment *environment) {
-    cJSON_Delete(environment->variables);
-    cJSON_Delete(environment->kept);
+void spisor_program_free_users_environment(spisor_program_users_environment *users) {
+    cJSON_Delete(users->variables);
+    cJSON_Delete(users->kept);
 }
 
 /** What door says of its settings under name, in tree; NULL for nothing. */
@@ -100,46 +102,48 @@ static const spisor_value *described(const cJSON *door, const char *name, spisor
     return said != NULL && spisor_value_of_json(said, tree) == SPISOR_OK ? &tree->root : NULL;
 }
 
-layers_outcome layers_open(spisor_program *program, const cJSON *environment, const layers_voice *voice, session_layers **layers,
-                           cJSON **refusal) {
+spisor_program_layers_outcome spisor_program_layers_open(spisor_program *program,
+                                                         const spisor_program_layers_launch *launch,
+                                                         const runtime_layers_caller *caller,
+                                                         spisor_program_layers **layers, cJSON **refusal) {
     static const char *const FAILED = "the layers do not form";
-    (void)program, (void)environment;
+    (void)program, (void)launch;
     *layers = NULL;
     *refusal = NULL;
     note("open\n");
-    if (!hold_while_signalled("layers.opening", is_stopped_opening, (void *)voice)) {
+    if (!hold_while_signalled("layers.opening", is_stopped_opening, (void *)caller)) {
         note("stopped\n");
-        return LAYERS_STOPPED;
+        return SPISOR_PROGRAM_LAYERS_STOPPED;
     }
     if (is_signalled("layers.fail")) {
         *refusal = cli_refusal(&FAILED, 1, "try again");
-        return LAYERS_FAILED;
+        return SPISOR_PROGRAM_LAYERS_FAILED;
     }
-    session_layers *opened = spisor_memory_allocate(sizeof *opened);
+    spisor_program_layers *opened = spisor_memory_allocate(sizeof *opened);
     cJSON *door = signalled_json("door.json");
-    opened->voice = voice;
+    opened->caller = *caller;
     opened->door_json = door;
-    opened->door = (layers_front_door){.is_missing = cJSON_IsTrue(member(door, "isMissing")),
+    opened->door = (runtime_layers_front_door){.is_missing = (uint32_t)cJSON_IsTrue(member(door, "isMissing")),
                                        .why_missing = json_text(door, "whyMissing"),
                                        .address = json_text(door, "address"),
                                        .asked_address = json_text(door, "askedAddress"),
                                        .authorization = json_text(door, "authorization"),
                                        .config = described(door, "config", &opened->config),
                                        .access = described(door, "access", &opened->access)};
-    voice->say(voice->context, "a line of the layers", "what to do about it", 0);
-    voice->say(voice->context, "a line that passes", NULL, 1);
+    caller->say(caller->context, "a line of the layers", "what to do about it", 0);
+    caller->say(caller->context, "a line that passes", NULL, 1);
     *layers = opened;
-    return LAYERS_FORMED;
+    return SPISOR_PROGRAM_LAYERS_FORMED;
 }
 
-const layers_front_door *layers_door(const session_layers *layers) {
+const runtime_layers_front_door *spisor_program_layers_door(const spisor_program_layers *layers) {
     return &layers->door;
 }
 
-void layers_hold_for(session_layers *layers, double pid) {
+void spisor_program_layers_hold_for(spisor_program_layers *layers, int64_t pid) {
     char line[64];
     (void)layers;
-    snprintf(line, sizeof line, "held for %.0f\n", pid);
+    snprintf(line, sizeof line, "held for %lld\n", (long long)pid);
     note(line);
 }
 
@@ -148,27 +152,34 @@ static char *copy_of(const char *text) {
     return strcpy(copy, text);
 }
 
-int layers_look(session_layers *layers, const char *capability, layers_offers *offers) {
+int spisor_program_layers_look(spisor_program_layers *layers, runtime_layers_look_answer *looked) {
     cJSON *told = signalled_json("offers.json");
     size_t count = (size_t)cJSON_GetArraySize(told);
+    runtime_layers_plugin *plugins = spisor_memory_allocate_zeroed(count + 1, sizeof *plugins);
     (void)layers;
-    *offers = (layers_offers){count == 0 ? NULL : spisor_memory_allocate(count * sizeof(layers_offer)), 0};
+    *looked = (runtime_layers_look_answer)SPISOR_INIT(runtime_layers_look_answer);
+    looked->plugins = plugins;
     const cJSON *offer;
     cJSON_ArrayForEach(offer, told) {
-        offers->list[offers->count++] = (layers_offer){copy_of(json_text(offer, "id")),
-                                                       (layers_standing)member(offer, "standing")->valueint};
+        plugins[looked->plugin_count++] = (runtime_layers_plugin){.id = copy_of(json_text(offer, "id")),
+                                                                  .standing = (uint32_t)member(offer, "standing")->valueint};
     }
-    note(capability);
-    note(" looked for\n");
+    note("looked at\n");
     cJSON_Delete(told);
     return 1;
 }
 
-void layers_free_offers(layers_offers *offers) {
-    for (size_t index = 0; index < offers->count; index++) {
-        spisor_memory_release(offers->list[index].id);
+void spisor_program_layers_release_look(spisor_program_layers *layers, runtime_layers_look_answer *looked) {
+    (void)layers;
+    for (size_t index = 0; index < looked->plugin_count; index++) {
+        spisor_memory_release((char *)looked->plugins[index].id);
     }
-    spisor_memory_release(offers->list);
+    spisor_memory_release((runtime_layers_plugin *)looked->plugins);
+}
+
+int spisor_program_layers_may_offer(const runtime_layers_plugin *plugin, const char *capability) {
+    (void)plugin;
+    return strcmp(capability, "forebay.connector") == 0;
 }
 
 /** Notes variable, which `before` holds as earlier, NULL for not at all. */
@@ -183,10 +194,11 @@ static void add_noted(cJSON *noted, const cJSON *variable, const char *earlier, 
     }
 }
 
-int layers_add_note(spisor_program *program, cJSON *environment, const cJSON *users, const cJSON *secrets, cJSON **refusal) {
+int spisor_program_add_launch_note(spisor_program *program, const spisor_program_layers_launch *launch, cJSON *environment,
+                                   const cJSON *users, const cJSON *secrets, cJSON **refusal) {
     cJSON *noted = cJSON_CreateObject();
     const cJSON *variable;
-    (void)program;
+    (void)program, (void)launch;
     *refusal = NULL;
     remove_variable(environment, NOTE);
     (void)hold_while_signalled("layers.noting", NULL, NULL);
@@ -203,15 +215,15 @@ int layers_add_note(spisor_program *program, cJSON *environment, const cJSON *us
     return is_added;
 }
 
-int layers_is_note(const char *name) {
+int spisor_program_is_launch_note(const char *name) {
     return strcmp(name, NOTE) == 0;
 }
 
-void layers_close(session_layers *layers) {
+void spisor_program_layers_close(spisor_program_layers *layers) {
     if (layers == NULL) {
         return;
     }
-    int had_time = hold_while_signalled("layers.leaving", is_stopped_leaving, (void *)layers->voice);
+    int had_time = hold_while_signalled("layers.leaving", is_stopped_leaving, &layers->caller);
     note(had_time ? "closed\n" : "closed at once\n");
     spisor_value_release(&layers->config);
     spisor_value_release(&layers->access);
