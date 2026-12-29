@@ -21,6 +21,7 @@
 
 #define NOTE(time, number) "sessions.waiting.00000000000000" time "-00000000000000" number ".json"
 #define TOO_LARGE ((size_t)2 * 1024 * 1024)
+#define LARGE "{\"id\":\"large\",\"seenAt\":3}"
 #define DAY_MILLISECONDS 86400000
 
 static void see(const char *folder, const char *id, int64_t seen_at) {
@@ -118,7 +119,7 @@ static void a_folder_is_passed_over_and_what_is_too_large_removed(void) {
     char *large = spisor_memory_allocate(TOO_LARGE + 1);
     CHECK(spisor_make_directories(inner) == SPISOR_OK && large != NULL);
     memset(large, ' ', TOO_LARGE);
-    memcpy(large, "{\"id\":\"large\"}", 14);
+    memcpy(large, LARGE, sizeof LARGE - 1);
     large[TOO_LARGE] = '\0';
     write_text(folder, NOTE("03", "ab"), large);
     expect_ids(folder, "", "what is too large");
@@ -130,33 +131,135 @@ static void a_folder_is_passed_over_and_what_is_too_large_removed(void) {
     spisor_memory_release(folder);
 }
 
-/** The clock ran a year ahead for as long as 200 sessions, and was then put right. */
-static void sessions_ahead_of_the_clock_push_no_new_one_out(void) {
-    char *folder = new_folder("ahead");
-    int64_t now = now_milliseconds();
+/** Writes a list of the sessions `id0` and so on into the record of folder, the first at `newest` and each a millisecond older. */
+static void record_sessions(const char *folder, const char *id, int count, int64_t newest) {
     cJSON *record = cJSON_CreateArray();
-    for (int index = 0; index < 200; index++) {
-        char id[16];
+    for (int index = 0; index < count; index++) {
+        char name[16];
         cJSON *session = cJSON_CreateObject();
-        snprintf(id, sizeof id, "ahead%d", index);
-        cJSON_AddStringToObject(session, "id", id);
-        cJSON_AddNumberToObject(session, "seenAt", (double)(now + (int64_t)365 * DAY_MILLISECONDS - index));
+        snprintf(name, sizeof name, "%s%d", id, index);
+        cJSON_AddStringToObject(session, "id", name);
+        cJSON_AddNumberToObject(session, "seenAt", (double)(newest - index));
         cJSON_AddItemToArray(record, session);
     }
     char *text = cJSON_PrintUnformatted(record);
     write_text(folder, "sessions.json", text);
-    write_text(folder, NOTE("05", "aa"), "{\"id\":\"noted\",\"seenAt\":5}");
-    see(folder, "new", now);
+    cJSON_free(text);
+    cJSON_Delete(record);
+}
+
+static void note_session(const char *folder, const char *name, const char *id, int64_t seen_at) {
+    char text[64];
+    snprintf(text, sizeof text, "{\"id\":\"%s\",\"seenAt\":%lld}", id, (long long)seen_at);
+    write_text(folder, name, text);
+}
+
+/** Expects 200 sessions in folder, the first two of these ids. */
+static void expect_full(const char *folder, const char *first, const char *second, const char *label) {
     cJSON *refusal = NULL;
     cJSON *sessions = sessions_seen(folder, &refusal);
     CHECK(cJSON_GetArraySize(sessions) == 200);
-    check_text(json_text(cJSON_GetArrayItem(sessions, 0), "id"), "new", "the newest");
-    check_text(json_text(cJSON_GetArrayItem(sessions, 1), "id"), "noted", "the one that waited");
-    check_text(json_text(cJSON_GetArrayItem(sessions, 2), "id"), "ahead0", "the first ahead of the clock");
-    CHECK(member(cJSON_GetArrayItem(sessions, 2), "seenAt")->valuedouble <= (double)now_milliseconds());
+    check_text(json_text(cJSON_GetArrayItem(sessions, 0), "id"), first, label);
+    check_text(json_text(cJSON_GetArrayItem(sessions, 1), "id"), second, label);
+    cJSON_Delete(refusal);
     cJSON_Delete(sessions);
-    cJSON_free(text);
-    cJSON_Delete(record);
+}
+
+/** The clock ran a year ahead for as long as 200 sessions, and was then put right. */
+static void sessions_ahead_of_the_clock_push_no_new_one_out(void) {
+    char *folder = new_folder("ahead");
+    int64_t now = now_milliseconds();
+    record_sessions(folder, "ahead", 200, now + (int64_t)365 * DAY_MILLISECONDS);
+    see(folder, "new", now);
+    expect_full(folder, "new", "ahead0", "a record ahead of the clock");
+    see(folder, "newer", now + 1);
+    expect_full(folder, "newer", "new", "the next one");
+    spisor_memory_release(folder);
+}
+
+static void notes_ahead_of_the_clock_push_no_new_one_out(void) {
+    char *folder = new_folder("notes-ahead");
+    int64_t now = now_milliseconds();
+    for (int index = 0; index < 200; index++) {
+        char name[64];
+        char id[16];
+        snprintf(name, sizeof name, "sessions.waiting.7000000000000000-%016x.json", (unsigned)index);
+        snprintf(id, sizeof id, "ahead%d", index);
+        note_session(folder, name, id, now + DAY_MILLISECONDS);
+    }
+    see(folder, "new", now);
+    expect_full(folder, "new", "ahead199", "notes ahead of the clock");
+    spisor_memory_release(folder);
+}
+
+/** A time that is taken back changes where a session stands, and those behind it stand by theirs. */
+static void sessions_stand_by_their_time_once_one_was_ahead(void) {
+    char *folder = new_folder("ahead-order");
+    char record[160];
+    int64_t now = now_milliseconds();
+    snprintf(record, sizeof record, "[{\"id\":\"ahead\",\"seenAt\":%lld},{\"id\":\"hour\",\"seenAt\":%lld}]",
+             (long long)(now + DAY_MILLISECONDS), (long long)(now - 3600000));
+    write_text(folder, "sessions.json", record);
+    note_session(folder, NOTE("05", "aa"), "days", now - (int64_t)3 * DAY_MILLISECONDS);
+    expect_ids(folder, "ahead,hour,days,", "one ahead, before a hook");
+    see(folder, "new", now);
+    expect_ids(folder, "new,ahead,hour,days,", "one ahead, after a hook");
+    spisor_memory_release(folder);
+}
+
+static void a_note_without_a_time_is_passed_over(void) {
+    char *folder = new_folder("timeless");
+    int64_t now = now_milliseconds();
+    record_sessions(folder, "ahead", 1, now + DAY_MILLISECONDS);
+    write_text(folder, NOTE("05", "aa"), "{\"id\":\"timeless\"}");
+    see(folder, "new", now);
+    expect_ids(folder, "new,ahead0,", "beside a note without a time");
+    CHECK(!has_file(folder, NOTE("05", "aa")));
+    spisor_memory_release(folder);
+}
+
+/** The path of a folder below parent that is `length` characters long, freed; no name on it is longer than any system takes. */
+static char *folder_of_length(const char *parent, size_t length) {
+    char *path = spisor_memory_allocate(length + 1);
+    size_t begin = strlen(parent);
+    CHECK(path != NULL && begin + 1 < length);
+    memcpy(path, parent, begin);
+    for (size_t index = begin; index < length; index++) {
+        path[index] = (index - begin) % 100 == 0 && index + 1 < length ? '/' : 'd';
+    }
+    path[length] = '\0';
+    return path;
+}
+
+/** Expects a note in a folder below parent whose path has `length` characters to be read and taken in. */
+static void expect_noted_below(const char *parent, size_t length) {
+    char *folder = folder_of_length(parent, length);
+    CHECK(spisor_make_directories(folder) == SPISOR_OK);
+    note_session(folder, NOTE("02", "aa"), "noted", 2);
+    expect_ids(folder, "noted,", "a long path");
+    see(folder, "new", 4);
+    expect_ids(folder, "new,noted,", "taken in at a long path");
+    CHECK(!has_file(folder, NOTE("02", "aa")));
+    spisor_memory_release(folder);
+}
+
+/** Windows takes a path of 260 characters and more only in a form of its own. */
+static void notes_are_read_where_the_path_is_long(void) {
+    char *parent = new_folder("long");
+    expect_noted_below(parent, 230);
+    expect_noted_below(parent, 300);
+    spisor_memory_release(parent);
+}
+
+/** An unfinished note of a time no clock has told is of no hook that is still at work. */
+static void an_unfinished_note_of_an_impossible_time_is_removed(void) {
+    static const char *const LEFT[] = {"sessions.waiting.8000000000000000-00000000000000aa.json.0000abcd00000001.tmp",
+                                       "sessions.waiting.ffffffffffffffff-00000000000000aa.json.0000abcd00000001.tmp"};
+    char *folder = new_folder("impossible");
+    write_text(folder, LEFT[0], "{");
+    write_text(folder, LEFT[1], "{");
+    see(folder, "a", now_milliseconds());
+    CHECK(!has_file(folder, LEFT[0]) && !has_file(folder, LEFT[1]));
     spisor_memory_release(folder);
 }
 
@@ -168,5 +271,10 @@ int main(void) {
 #endif
     a_folder_is_passed_over_and_what_is_too_large_removed();
     sessions_ahead_of_the_clock_push_no_new_one_out();
+    notes_ahead_of_the_clock_push_no_new_one_out();
+    sessions_stand_by_their_time_once_one_was_ahead();
+    a_note_without_a_time_is_passed_over();
+    notes_are_read_where_the_path_is_long();
+    an_unfinished_note_of_an_impossible_time_is_removed();
     return check_summary("sessions_waiting_test");
 }
