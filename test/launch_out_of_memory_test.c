@@ -384,7 +384,7 @@ static int tell_of_users(cJSON **refusal) {
 }
 
 static int add_note(cJSON **refusal) {
-    const users_variables users = {{variables, NULL, 0}, 1};
+    const users_variables users = {{variables, NULL, 0}, 1, 1};
     cJSON *environment = cJSON_Duplicate(handed_environment, 1);
     int is_added = environment != NULL && add_note_without_secrets(NULL, environment, &users, refusal);
     if (is_added) {
