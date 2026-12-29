@@ -4,6 +4,7 @@
 
 #include "cli/refusal.h"
 #include "folder_names.h"
+#include "now.h"
 #include "path_in.h"
 #include "said.h"
 #include "sessions_waiting.h"
@@ -161,11 +162,39 @@ static int put_session(cJSON *sessions, const cJSON *session) {
     return 1;
 }
 
-/** The sessions of record with those that wait; NULL when memory runs out. */
-static cJSON *with_waiting(const cJSON *record, const cJSON *waiting) {
+/** Has the sessions seen after `now`, by a clock that was wrong, count as seen at `instead`. */
+static void set_back(cJSON *sessions, double now, double instead) {
+    cJSON *session;
+    cJSON_ArrayForEach(session, sessions) {
+        if (when_seen(session) > now) {
+            cJSON_SetNumberValue(cJSON_GetObjectItemCaseSensitive(session, "seenAt"), instead);
+        }
+    }
+}
+
+/** When the first of those that wait was seen, `now` for none. */
+static double earliest_of(const cJSON *waiting, double now) {
+    double earliest = now;
+    const cJSON *session;
+    cJSON_ArrayForEach(session, waiting) {
+        earliest = !cJSON_IsNull(session) && when_seen(session) < earliest ? when_seen(session) : earliest;
+    }
+    return earliest;
+}
+
+/**
+ * The sessions of record with those that wait; NULL when memory runs out.
+ *
+ * @implNote Those the record has ahead of the clock count as seen no later than any that waits, or enough of them would push
+ * it out.
+ */
+static cJSON *with_waiting(const cJSON *record, cJSON *waiting) {
+    double now = (double)now_milliseconds();
     cJSON *sessions = cJSON_CreateArray();
     int is_whole = sessions != NULL && add_recorded(sessions, record);
     const cJSON *session;
+    set_back(waiting, now, now);
+    set_back(sessions, now, earliest_of(waiting, now));
     cJSON_ArrayForEach(session, waiting) {
         is_whole = is_whole && (cJSON_IsNull(session) || put_session(sessions, session));
     }
@@ -194,21 +223,19 @@ static int write_record(const char *folder, const cJSON *sessions) {
     return is_written;
 }
 
-/** Puts those that wait and session into the record, under its lock; 0 when it stays as it was. */
-static int renew_record(const char *folder, const cJSON *session) {
+/** Puts those that wait and session, which may not wait for want of room, into the record, under its lock. */
+static void renew_record(const char *folder, const cJSON *session) {
     cJSON *waiting = waiting_sessions(folder);
     cJSON *record = NULL;
     record_state state = read_record(folder, &record);
     int is_usable = waiting != NULL && (state == RECORD_READ || state == RECORD_DAMAGED);
     cJSON *sessions = is_usable ? with_waiting(record, waiting) : NULL;
-    int is_renewed = sessions != NULL && put_session(sessions, session) && write_record(folder, sessions);
-    if (is_renewed) {
+    if (sessions != NULL && put_session(sessions, session) && write_record(folder, sessions)) {
         remove_waiting(folder, waiting);
     }
     cJSON_Delete(sessions);
     cJSON_Delete(record);
     cJSON_Delete(waiting);
-    return is_renewed;
 }
 
 /** Whether name is one spisor_replace_private_file writes a record under before it takes the record's place. */
@@ -251,14 +278,14 @@ void see_session(const char *folder, const cJSON *told, int64_t seen_at) {
         return;
     }
     cJSON *session = told_session(told, seen_at);
+    if (session != NULL) {
+        leave_session(folder, session, seen_at);
+    }
     spisor_lock *lock = session == NULL ? NULL : lock_record(folder);
-    int is_renewed = lock != NULL && renew_record(folder, session);
     if (lock != NULL) {
+        renew_record(folder, session);
         remove_unfinished(folder, seen_at);
         spisor_unlock(lock);
-    }
-    if (session != NULL && !is_renewed) {
-        leave_session(folder, session, seen_at);
     }
     cJSON_Delete(session);
 }
