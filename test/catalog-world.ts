@@ -79,10 +79,11 @@ function installedLoader(world: World): string {
   return join(versions, version as string, platformKey(), process.platform === "win32" ? `${LOADER}.exe` : LOADER);
 }
 
-/** Runs the installed loader with `words` in the world's environment, `variables` set over it, answering the whole run. */
-export function loader(world: World, words: string[], variables: Record<string, string> = {}): SpawnSyncReturns<string> {
+/** Runs the installed loader with `words` in the world's environment, `variables` set over it, answering the whole run; `around` is a command to run it in. */
+export function loader(world: World, words: string[], variables: Record<string, string> = {}, around: string[] = []): SpawnSyncReturns<string> {
   const env = { ...world.environment, ...variables };
-  return spawnSync(installedLoader(world), words, { cwd: world.base, env, encoding: "utf8", timeout: RUN_TIMEOUT_MILLISECONDS });
+  const [program, ...rest] = [...around, installedLoader(world), ...words];
+  return spawnSync(program as string, rest, { cwd: world.base, env, encoding: "utf8", timeout: RUN_TIMEOUT_MILLISECONDS });
 }
 
 function checked(run: SpawnSyncReturns<string>, what: string): string {
