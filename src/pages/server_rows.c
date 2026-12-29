@@ -48,11 +48,11 @@ static int is_in_state(const cJSON *server, const char *state) {
 }
 
 int are_servers_checked(const claude_pages *pages) {
-    return pages->questions.known[QUESTION_SERVER_CHECK].state == CLAUDE_ANSWERED;
+    return pages->questions.known[QUESTION_SERVER_CHECK].state == SPISOR_PROGRAM_ANSWERED;
 }
 
 int are_servers_being_checked(const claude_pages *pages) {
-    return pages->questions.known[QUESTION_SERVER_CHECK].state == CLAUDE_ASKING;
+    return pages->questions.known[QUESTION_SERVER_CHECK].state == SPISOR_PROGRAM_ASKING;
 }
 
 /* The servers there are. */

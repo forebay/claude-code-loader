@@ -168,7 +168,7 @@ static void tell_kind(const claude_pages *pages, page_texts *texts, const rule_k
 
 /** What stands in place of rules that are not known. */
 static void tell_no_rules(const claude_pages *pages, page_texts *texts) {
-    const claude_answer *known = &pages->questions.known[QUESTION_AUTO_MODE];
+    const spisor_program_answer *known = &pages->questions.known[QUESTION_AUTO_MODE];
     const char *absence = claude_absence_said(pages, QUESTION_AUTO_MODE);
     int is_asking = strcmp(absence, PAGE_ASKING) == 0;
     paint_gap(pages->writer);
@@ -176,7 +176,9 @@ static void tell_no_rules(const claude_pages *pages, page_texts *texts) {
     paint_row(pages->writer, &(page_row){.id = is_asking ? NULL : RULES_ROW,
                                          .label = "The rules",
                                          .cells = {{absence, is_asking ? TERMINAL_ROLE_TEXT_MUTED : TERMINAL_ROLE_WARNING_TEXT}},
-                                         .about = known->state == CLAUDE_FAILED ? page_text_of_refusal(texts, known->refusal) : NULL,
+                                         .about = known->state == SPISOR_PROGRAM_ASKING_FAILED
+                                                      ? page_text_of_refusal(texts, known->refusal)
+                                                      : NULL,
                                          .keys = {{PAGE_ENTER, "ask again"}}});
 }
 

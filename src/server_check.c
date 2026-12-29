@@ -119,7 +119,7 @@ static cJSON *read_lines(char *text) {
 }
 
 /** @implNote What a check that failed wrote may hold a key as well, so only its exit code is told. */
-static cJSON *read_check(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+static cJSON *read_check(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
     (void)place;
     if (said->exit_code == 0 && !said->is_output_cut) {
         return read_lines(said->output);
@@ -133,4 +133,4 @@ static cJSON *read_check(const claude_place *place, const cli_quiet_answer *said
 
 static const char *const WORDS[] = {"mcp", "list", NULL};
 
-const claude_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check, 0};
+const spisor_program_question CLAUDE_SERVER_CHECK = {WORDS, CHECK_MILLISECONDS, read_check, 0};

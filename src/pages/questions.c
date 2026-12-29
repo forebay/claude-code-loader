@@ -12,7 +12,7 @@
 #include "text.h"
 #include "version.h"
 
-static const claude_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
+static const spisor_program_question *const QUESTIONS[PAGE_QUESTION_COUNT] = {&CLAUDE_VERSION_QUESTION, &CLAUDE_LOGIN_QUESTION,
                                                                     &CLAUDE_SESSIONS_QUESTION, &CLAUDE_PLUGINS_QUESTION,
                                                                     &CLAUDE_AUTO_MODE_QUESTION, &CLAUDE_PLUGIN_CHANGE,
                                                                     &CLAUDE_SERVER_CHECK};
@@ -25,14 +25,16 @@ static void have_all_due(page_questions *questions) {
 
 void page_questions_start(page_questions *questions, const claude_session *session, void *context, void (*changed)(void *context)) {
     memset(questions, 0, sizeof *questions);
-    questions->at = (claude_place){.environment = session->environment, .directory = session->folder, .context = context,
-                                   .changed = changed};
+    questions->at = (spisor_program_asked_place){.environment = session->environment,
+                                                 .directory = session->folder,
+                                                 .context = context,
+                                                 .changed = changed};
     have_all_due(questions);
 }
 
 static void forget_known(page_questions *questions) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
-        claude_free_answer(&questions->known[index]);
+        spisor_program_free_answer(&questions->known[index]);
     }
     cJSON_Delete(questions->application);
     questions->application = NULL;
@@ -40,7 +42,7 @@ static void forget_known(page_questions *questions) {
 
 static void close_askers(page_questions *questions) {
     for (int index = 0; index < PAGE_QUESTION_COUNT; index++) {
-        claude_close_asker(questions->askers[index]);
+        spisor_program_close_asker(questions->askers[index]);
         questions->askers[index] = NULL;
     }
 }
@@ -50,13 +52,13 @@ static int is_same_text(const char *one, const char *other) {
 }
 
 int is_plugin_changing(const page_questions *questions) {
-    return questions->known[QUESTION_PLUGIN_CHANGE].state == CLAUDE_ASKING;
+    return questions->known[QUESTION_PLUGIN_CHANGE].state == SPISOR_PROGRAM_ASKING;
 }
 
 /** Whether a change runs, also where what is known of it was lost for want of memory. */
 static int does_change_run(const page_questions *questions) {
-    claude_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
-    return is_plugin_changing(questions) || (asker != NULL && !claude_wait(asker, 0));
+    spisor_program_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
+    return is_plugin_changing(questions) || (asker != NULL && !spisor_program_wait_for_asker(asker, 0));
 }
 
 static int take_binary(page_questions *questions, const char *binary) {
@@ -77,9 +79,9 @@ static int take_binary(page_questions *questions, const char *binary) {
 }
 
 static int look_at(page_questions *questions, int index) {
-    claude_answer *known = &questions->known[index];
-    claude_free_answer(known);
-    return questions->askers[index] == NULL || claude_look(questions->askers[index], known);
+    spisor_program_answer *known = &questions->known[index];
+    spisor_program_free_answer(known);
+    return questions->askers[index] == NULL || spisor_program_look_at_answer(questions->askers[index], known);
 }
 
 static int look(page_questions *questions) {
@@ -103,15 +105,15 @@ static int is_askable(const page_questions *questions, int index) {
     return questions->binary != NULL && (index == QUESTION_VERSION || page_questions_can_ask(questions));
 }
 
-/** Asks with `more` as claude_ask; 0 when memory runs out. */
+/** Asks with `more` as spisor_program_ask; 0 when memory runs out. */
 static int ask(page_questions *questions, int index, const cJSON *more) {
     if (questions->askers[index] == NULL) {
-        questions->askers[index] = claude_open_asker(&questions->at, QUESTIONS[index]);
+        questions->askers[index] = spisor_program_open_asker(&questions->at, QUESTIONS[index]);
     }
     if (questions->askers[index] == NULL) {
         return 0;
     }
-    (void)claude_ask(questions->askers[index], more);
+    (void)spisor_program_ask(questions->askers[index], more);
     return 1;
 }
 
@@ -120,14 +122,14 @@ int page_questions_change(page_questions *questions, const cJSON *words) {
     if (!ask(questions, QUESTION_PLUGIN_CHANGE, words)) {
         return 0;
     }
-    claude_free_answer(&questions->known[QUESTION_PLUGIN_CHANGE]);
-    questions->known[QUESTION_PLUGIN_CHANGE].state = CLAUDE_ASKING;
+    spisor_program_free_answer(&questions->known[QUESTION_PLUGIN_CHANGE]);
+    questions->known[QUESTION_PLUGIN_CHANGE].state = SPISOR_PROGRAM_ASKING;
     return 1;
 }
 
 int page_questions_wait_for_change(page_questions *questions, unsigned milliseconds) {
-    claude_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
-    if (asker != NULL && !claude_wait(asker, milliseconds)) {
+    spisor_program_asker *asker = questions->askers[QUESTION_PLUGIN_CHANGE];
+    if (asker != NULL && !spisor_program_wait_for_asker(asker, milliseconds)) {
         return 0;
     }
     (void)look_at(questions, QUESTION_PLUGIN_CHANGE);
@@ -165,13 +167,13 @@ void page_questions_ask_again(page_questions *questions, unsigned asks) {
 void page_questions_leave(page_questions *questions, page_question question) {
     questions->is_due[question] = 0;
     if (questions->askers[question] != NULL) {
-        claude_leave(questions->askers[question]);
+        spisor_program_leave_asker(questions->askers[question]);
         (void)look_at(questions, question);
     }
 }
 
 const cJSON *page_answer(const page_questions *questions, page_question question) {
-    const claude_answer *known = &questions->known[question];
+    const spisor_program_answer *known = &questions->known[question];
     return known->value != NULL ? known->value : known->earlier;
 }
 

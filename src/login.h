@@ -1,7 +1,7 @@
 #ifndef LOGIN_H
 #define LOGIN_H
 
-#include "ask.h"
+#include "program/asker.h"
 
 /**
  * Asks for {isThere, method, provider, endsAt, folder, keySource, signIn}: whether Claude Code has a login of its own, how it was
@@ -16,12 +16,12 @@
  * @implNote Claude Code 2.1.358 on Linux calls a helper that gives a key a login, `api_key_helper`, whichever settings name
  * it and without running it, so has_key_helper is not asked besides.
  */
-extern const claude_question CLAUDE_LOGIN_QUESTION;
+extern const spisor_program_question CLAUDE_LOGIN_QUESTION;
 
 /**
- * claude_ask of an asker of CLAUDE_LOGIN_QUESTION, but 0 with nothing asked unless application, what application_state
- * answers, is `usable`: an older version may know no `auth status`, or another one.
+ * spisor_program_ask of an asker of CLAUDE_LOGIN_QUESTION, but 0 with nothing asked unless application, what
+ * application_state answers, is `usable`: an older version may know no `auth status`, or another one.
  */
-int ask_login_of(claude_asker *asker, const cJSON *application);
+int ask_login_of(spisor_program_asker *asker, const cJSON *application);
 
 #endif
