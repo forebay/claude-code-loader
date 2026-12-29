@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPOSITORY, SIBLINGS, TESTED_BUNDLES } from "../scripts/library-build.ts";
 import { builtCatalog, checkedSpisorHost, loader, LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-import { pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
+import { enabledPlugins, pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userEnvironment } from "./user-environment.js";
 
 /** @implNote Only GitHub's own machines let a test become root without a password. */
@@ -56,7 +56,6 @@ interface CommandHook {
 type EntryHooks = Record<"SessionStart", Array<{ matcher?: string; hooks: CommandHook[] }>>;
 
 interface InstallReport {
-  enabled: string[];
   /** @implNote A machine with a C compiler has a `cc` already, which an install leaves out and names here. */
   loaders: Array<{ id: string; commands: string[]; refusedCommands: Array<{ name: string }> }>;
 }
@@ -229,7 +228,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
   it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
     installed = true;
     const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog, "--host", LOADER])) as InstallReport;
-    expect(report.enabled).toEqual(["claude-code-proxy"]);
+    expect(await enabledPlugins(world)).toEqual(["claude-code-proxy"]);
     const { commands, refusedCommands } = report.loaders.find((loader) => loader.id === LOADER)!;
     expect(commands).toEqual(expect.arrayContaining(["ccl", "claude-code-loader"]));
     expect([...commands, ...refusedCommands.map(({ name }) => name)]).toContain("cc");
@@ -323,7 +322,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const { environment } = launched();
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     expect(environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
-    const told = entryHooks().SessionStart.flatMap(({ hooks }) => hooks).find(({ args }) => args.includes("told-at-launch"))!;
+    const told = entryHooks().SessionStart.find(({ matcher }) => matcher === "startup|resume|fork")!.hooks[0]!;
     const run = spawnSync(told.command, told.args, { cwd: world.base, env: environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
     expect(Object.keys(JSON.parse(run.stdout))).toEqual(["systemMessage"]);
     expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
