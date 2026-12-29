@@ -43,6 +43,16 @@ export function setLoaderSetting(world: World, key: string, value: unknown): Pro
   );
 }
 
+/** The plugins the loader's settings switch on. */
+export async function enabledPlugins(world: World): Promise<string[]> {
+  let enabled: string[] = [];
+  await withLoaderHome(world, async (described, home) => {
+    const settings = (await described.get("settings")!.all!({ scope: { home, portable: world.environment.SPISOR_HOME } })) as { plugins?: Record<string, { enabled?: boolean }> };
+    enabled = Object.entries(settings.plugins ?? {}).filter(([, plugin]) => plugin.enabled === true).map(([id]) => id);
+  });
+  return enabled;
+}
+
 interface Manifest {
   access?: unknown;
   settings?: Record<string, { type?: string; remembered?: boolean }>;
