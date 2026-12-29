@@ -18,7 +18,8 @@
  * @file
  * Claude Code starts with the environment it had before this program built it: test/recorded/environments.json holds
  * launches of the loader before it, each with what it was given, what its front door answered and what Claude Code was
- * started with. The front door's address, which is another at each run, stands as `<address>` there. Of a launch inside a
+ * started with. No front door named the provider of a model then, so each is told as RECORDED_PROVIDER's, the only one there
+ * was, and what the program names by it is compared without. The front door's address, which is another at each run, stands as `<address>` there. Of a launch inside a
  * launch it holds the user's variables without what the outer one had set, which are taken out before.
  *
  * The file is a record of what was, so it is never edited: where this program departs on purpose, DEPARTURES says so. It came
@@ -31,6 +32,7 @@
 #define ADDRESS_LENGTH 128
 #define ROUTE_COUNT (CLAUDE_TIER_COUNT + 1)
 #define LAUNCHED "claude-code-loader"
+#define RECORDED_PROVIDER "connector-stub"
 
 /** A front door that answers as the one of a recorded launch did. */
 typedef struct recorded_door {
@@ -47,20 +49,42 @@ static http_route answer(const char *path, const char *body) {
                         HTTP_ROUTE_BODY_LENGTH, NULL, NULL, 0, 0};
 }
 
+static void name_provider(cJSON *model, const char *provider) {
+    if (member(model, "provider") == NULL) {
+        cJSON_AddStringToObject(model, "provider", provider == NULL ? RECORDED_PROVIDER : provider);
+    }
+}
+
+static const char *provider_listed_with(const cJSON *listing, const char *id) {
+    const cJSON *model;
+    cJSON_ArrayForEach(model, listing) {
+        if (id != NULL && strcmp(json_text(model, "id"), id) == 0) {
+            return json_text(model, "provider");
+        }
+    }
+    return NULL;
+}
+
 static char *listing_body(const cJSON *listing) {
     cJSON *body = cJSON_CreateObject();
     char *text = NULL;
     if (cJSON_IsArray(listing)) {
-        cJSON_AddItemToObject(body, "data", cJSON_Duplicate(listing, 1));
+        cJSON *models = cJSON_Duplicate(listing, 1);
+        cJSON *model;
+        cJSON_ArrayForEach(model, models) {
+            name_provider(model, NULL);
+        }
+        cJSON_AddItemToObject(body, "data", models);
         text = cJSON_PrintUnformatted(body);
     }
     cJSON_Delete(body);
     return text;
 }
 
-static char *model_body(const char *id) {
+static char *model_body(const char *id, const char *provider) {
     cJSON *body = cJSON_CreateObject();
     cJSON_AddStringToObject(body, "id", id == NULL ? "" : id);
+    name_provider(body, provider);
     char *text = id == NULL ? NULL : cJSON_PrintUnformatted(body);
     cJSON_Delete(body);
     return text;
@@ -72,7 +96,8 @@ static void open_door(const cJSON *recorded, recorded_door *door) {
     for (size_t index = 0; index < CLAUDE_TIER_COUNT; index++) {
         const char *tier = CLAUDE_TIERS[index].name;
         snprintf(door->paths[index + 1], ADDRESS_LENGTH, "%s/%s", SECRET CLAUDE_MODELS_PATH, tier);
-        door->bodies[index + 1] = model_body(json_text(member(recorded, "tiers"), tier));
+        const char *answering = json_text(member(recorded, "tiers"), tier);
+        door->bodies[index + 1] = model_body(answering, provider_listed_with(member(recorded, "listing"), answering));
     }
     for (size_t index = 0; index < ROUTE_COUNT; index++) {
         door->routes[index] = answer(door->paths[index], door->bodies[index]);
@@ -132,6 +157,32 @@ static claude_session session_of(const cJSON *recorded, const recorded_door *doo
                             .cache = SCRATCH_PATH "/environment-cache"};
 }
 
+/** The recorded sizes, {id: size}, each under the full id of its model, freed by the caller. */
+static cJSON *sizes_in_full(const cJSON *recorded) {
+    cJSON *sizes = cJSON_CreateObject();
+    const cJSON *size;
+    cJSON_ArrayForEach(size, recorded) {
+        char full[128];
+        snprintf(full, sizeof full, RECORDED_PROVIDER ":%s", size->string);
+        cJSON_AddItemToObject(sizes, full, cJSON_Duplicate(size, 1));
+    }
+    return sizes;
+}
+
+/** The lines without the provider they name each model by, freed by the caller. */
+static cJSON *lines_without_provider(const cJSON *lines) {
+    static const char PROVIDER[] = RECORDED_PROVIDER ":";
+    cJSON *bare = cJSON_Duplicate(lines, 1);
+    cJSON *line;
+    cJSON_ArrayForEach(line, bare) {
+        char *named;
+        while ((named = strstr(line->valuestring, PROVIDER)) != NULL) {
+            memmove(named, named + strlen(PROVIDER), strlen(named + strlen(PROVIDER)) + 1);
+        }
+    }
+    return bare;
+}
+
 /** Expects of the launch recorded what it was started with, but for `changes`, {variable: its value, null for none}. */
 static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON *changes, const char *label) {
     const char *home = SCRATCH_PATH "/environment-home";
@@ -157,14 +208,20 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     }
     claude_session session = session_of(recorded, &door, users);
     session.is_on_mac = is_on_mac;
-    keep_sizes(session.cache, LAUNCHED, member(recorded, "knownSizes"));
+    cJSON *known = sizes_in_full(member(recorded, "knownSizes"));
+    cJSON *expected_sizes = sizes_in_full(member(member(recorded, "expected"), "sizes"));
+    keep_sizes(session.cache, LAUNCHED, known);
     cJSON *environment = claude_environment(&session, &models, &refusal);
     CHECK(refusal == NULL);
     expect_json(environment, expected, "the environment", label);
-    expect_json(models.lines, member(member(recorded, "expected"), "lines"), "what the user is told", label);
+    cJSON *lines = lines_without_provider(models.lines);
+    expect_json(lines, member(member(recorded, "expected"), "lines"), "what the user is told", label);
     cJSON *sizes = known_sizes(session.cache, LAUNCHED);
-    expect_json(sizes, member(member(recorded, "expected"), "sizes"), "the sizes kept", label);
+    expect_json(sizes, expected_sizes, "the sizes kept", label);
     cJSON_Delete(sizes);
+    cJSON_Delete(lines);
+    cJSON_Delete(expected_sizes);
+    cJSON_Delete(known);
     cJSON_Delete(refusal);
     claude_models_end(&models);
     cJSON_Delete(environment);
@@ -271,7 +328,7 @@ static void nothing_is_started_without_the_front_doors_address(const cJSON *laun
 }
 
 static cJSON *provider_listing(void) {
-    return cJSON_Parse("{\"listing\": [{\"id\": \"late-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
+    return cJSON_Parse("{\"listing\": [{\"provider\": \"late\", \"id\": \"late-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
                        "\"tiers\": {\"opus\": \"late-model\"}, \"settings\": {}, \"hasProvider\": true, "
                        "\"authorization\": \"Bearer placeholder\", "
                        "\"modelMap\": {\"opus\": [{\"provider\": \"late\", \"model\": \"late-model\"}]}}");
@@ -283,7 +340,7 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
     cJSON *silent = provider_listing();
     cJSON *users = cJSON_CreateObject();
     cJSON *none = cJSON_CreateObject();
-    cJSON *expected = cJSON_Parse("{\"late-model\": {\"window\": 64000, \"output\": 8000}}");
+    cJSON *expected = cJSON_Parse("{\"late:late-model\": {\"window\": 64000, \"output\": 8000}}");
     cJSON *refusal = NULL;
     recorded_door door;
     claude_models models;
@@ -314,7 +371,7 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
 static void expect_limited_by(const char *slot) {
     char text[1024];
     snprintf(text, sizeof text,
-             "{\"listing\": [{\"id\": \"small-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
+             "{\"listing\": [{\"provider\": \"p\", \"id\": \"small-model\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}], "
              "\"tiers\": {\"opus\": \"small-model\", \"sonnet\": \"small-model\", \"haiku\": \"small-model\", \"fable\": \"small-model\"}, "
              "\"settings\": {}, \"hasProvider\": true, \"authorization\": \"Bearer placeholder\", "
              "\"modelMap\": {\"%s\": [{\"provider\": \"p\", \"model\": \"small-model\"}]}}", slot);
@@ -345,6 +402,84 @@ static void expect_limited_by(const char *slot) {
 static void a_slot_only_the_front_door_knows_limits_the_session(void) {
     expect_limited_by("mythos");
     expect_limited_by("Default");
+}
+
+#define ALPHAS "{\"provider\": \"alpha\", \"id\": \"alpha:twin\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}"
+#define BETAS "{\"provider\": \"beta\", \"id\": \"beta:twin\", \"max_input_tokens\": 500000, \"max_tokens\": 32000}"
+#define ALPHA_ALONE(tokens) "{\"provider\": \"alpha\", \"id\": \"twin\", \"max_input_tokens\": " tokens ", \"max_tokens\": 8000}"
+#define BETA_ALONE "{\"provider\": \"beta\", \"id\": \"twin\", \"max_input_tokens\": 500000, \"max_tokens\": 32000}"
+
+/**
+ * Starts with the `twin` of provider mapped, one of two that offer a model of that id, which the front door lists by its full
+ * id while both do. Expects the window, a line that holds `said`, NULL for no line, and the window kept for later starts.
+ */
+static void expect_twin(const char *provider, const char *listing, const char *window, const char *said, const char *kept) {
+    char text[1024];
+    snprintf(text, sizeof text,
+             "{\"listing\": [%s], \"tiers\": {}, \"settings\": {}, \"hasProvider\": true, \"authorization\": \"Bearer placeholder\", "
+             "\"modelMap\": {\"opus\": [{\"provider\": \"%s\", \"model\": \"twin\"}]}}", listing, provider);
+    cJSON *recorded = cJSON_Parse(text);
+    cJSON *users = cJSON_CreateObject();
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    char full[64];
+    char found[32];
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    check_text(spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE), window, listing);
+    char *lines = cJSON_PrintUnformatted(models.lines);
+    if (said == NULL ? cJSON_GetArraySize(models.lines) != 0 : strstr(lines, said) == NULL) {
+        fprintf(stderr, "%s: told %s\n", listing, lines);
+        check_failures++;
+    }
+    cJSON_free(lines);
+    cJSON *sizes = known_sizes(session.cache, LAUNCHED);
+    snprintf(full, sizeof full, "%s:twin", provider);
+    const cJSON *size = member(member(sizes, full), "window");
+    snprintf(found, sizeof found, "%.0f", cJSON_IsNumber(size) ? size->valuedouble : 0);
+    check_text(found, kept, "the size kept");
+    CHECK(cJSON_GetArraySize(sizes) == (strcmp(kept, "0") == 0 ? 0 : 1));
+    cJSON_Delete(sizes);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
+static void forget_every_size(void) {
+    cJSON *none = cJSON_CreateObject();
+    keep_sizes(SCRATCH_PATH "/environment-cache", LAUNCHED, none);
+    cJSON_Delete(none);
+}
+
+static void a_model_two_providers_offer_counts_with_the_size_its_own_states(void) {
+    forget_every_size();
+    expect_twin("beta", ALPHAS ", " BETAS, "500000", NULL, "500000");
+    expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
+}
+
+/** beta was added and alpha is slow, so the only `twin` there is beta's, which is larger. */
+static void a_size_known_of_a_slow_provider_outlasts_anothers_model_of_that_id(void) {
+    forget_every_size();
+    expect_twin("alpha", ALPHA_ALONE("64000"), "64000", NULL, "64000");
+    expect_twin("alpha", BETA_ALONE, "64000", "alpha:twin so far, so its context counts as the 64000 tokens", "64000");
+    expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
+}
+
+/** beta was switched off for good, so alpha's is listed by its bare id, and has grown. */
+static void a_model_that_grew_counts_with_what_its_provider_says_now(void) {
+    forget_every_size();
+    expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
+    expect_twin("alpha", ALPHA_ALONE("500000"), "500000", NULL, "500000");
+}
+
+static void a_provider_mapped_in_another_case_is_said_to_be(void) {
+    forget_every_size();
+    expect_twin("Alpha", ALPHA_ALONE("64000"), "200000", "the provider of Alpha:twin is listed as alpha", "0");
+    expect_twin("Alpha", ALPHAS ", " BETAS, "200000", "the provider of Alpha:twin is listed as alpha", "0");
 }
 
 /** Expects the first recorded launch, with these variables and files of the user's instead, to start with `expected`. */
@@ -418,6 +553,10 @@ int main(void) {
     on_a_mac_an_account_alone_is_a_login_as_it_was(launches);
     on_a_mac_an_account_stays_a_login_whatever_the_file_says(launches);
     nothing_is_started_without_the_front_doors_address(launches);
+    a_model_two_providers_offer_counts_with_the_size_its_own_states();
+    a_size_known_of_a_slow_provider_outlasts_anothers_model_of_that_id();
+    a_model_that_grew_counts_with_what_its_provider_says_now();
+    a_provider_mapped_in_another_case_is_said_to_be();
     what_a_late_provider_offers_is_learned_for_the_next_start();
     a_slot_only_the_front_door_knows_limits_the_session();
     a_login_of_the_users_stays_the_only_one(launches);

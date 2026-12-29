@@ -5,8 +5,8 @@
 #include "environment/window.h"
 
 /**
- * The models that can answer a session: their ids, the mapped model standing in for a smaller one, NULL when the user
- * mapped nothing, and whether Claude Code's own models answer some tier.
+ * The models that can answer a session: their full ids (environment/full_id.h), the mapped model standing in for a
+ * smaller one, NULL when the user mapped nothing, and whether Claude Code's own models answer some tier.
  *
  * `awaited` names the providers that may still join the session, NULL for none. What answers a tier now need not answer
  * it then, so where nothing is mapped each such tier is left `is_open`: handed under its own name, which the front door
@@ -14,7 +14,7 @@
  * is mapped, tiers `are_settled` for the whole run, since only what the user mapped may limit it and a model that joins
  * later may be smaller. `assumes` is whether nothing is known of what the awaited ones offer.
  *
- * `own_login` holds {slot: the ids of the models beside it} for each slot of the map that holds the user's own login,
+ * `own_login` holds {slot: the full ids of the models beside it} for each slot of the map that holds the user's own login,
  * NULL for none. That login answers only the names Claude Code itself asks for, so a tier that may reach it is never handed another.
  *
  * `fallback_slot` is the slot of the user's map the fallback is the first model of, NULL when no slot hands it.
@@ -34,7 +34,7 @@ typedef struct session_models {
 /**
  * Sets in `environment` the variables of each tier that neither the user's map nor the user's own environment gave a
  * model: to the tier's own name, which the front door answers with what the map holds at each request, and to show the
- * model the front door at address answers it with now. While a provider is awaited it is the model itself, since what
+ * model the front door at address answers it with now. While a provider is awaited it is the full id of the model itself, since what
  * answers the name then may be smaller than the session's limits. A tier nothing answers, and one a model of Claude Code's
  * own answers, is left to Claude Code; 0 when memory runs out.
  *

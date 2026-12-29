@@ -81,7 +81,7 @@ static void every_model_that_can_be_sent_counts_once(void) {
     handed_map read = read_map("{\"opus\": " OPUS_ENTRY ", \"sonnet\": [], \"haiku\": [{\"provider\": \"p\", \"model\": \"m-haiku\"}, "
                                "{\"provider\": \"q\", \"model\": \"m-later\"}], \"fable\": [{\"provider\": \"p\", \"model\": \"m \"}], "
                                "\"default\": " OPUS_ENTRY "}");
-    expect_json(read.mapped.ids, "[\"m-opus\", \"m-haiku\", \"m-later\"]", "every mapped model");
+    expect_json(read.mapped.ids, "[\"p:m-opus\", \"p:m-haiku\", \"q:m-later\"]", "every mapped model");
     release_map(&read);
 }
 
@@ -92,8 +92,8 @@ static void a_slot_holding_the_own_login_hands_no_model(void) {
                                "\"haiku\": [{\"provider\": \"p\", \"model\": \"m-haiku\"}], \"default\": [{\"ownLogin\": true}]}");
     expect_json(read.variables, "{\"ANTHROPIC_DEFAULT_HAIKU_MODEL\": \"haiku\", \"ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME\": \"m-haiku\"}",
                 "only the slot without it hands a model");
-    expect_json(read.mapped.ids, "[\"m-opus\", \"m-sonnet\", \"m-haiku\"]", "the models of providers");
-    expect_json(read.mapped.own_login, "{\"opus\": [\"m-opus\"], \"sonnet\": [\"m-sonnet\"], \"default\": []}",
+    expect_json(read.mapped.ids, "[\"p:m-opus\", \"q:m-sonnet\", \"p:m-haiku\"]", "the models of providers");
+    expect_json(read.mapped.own_login, "{\"opus\": [\"p:m-opus\"], \"sonnet\": [\"q:m-sonnet\"], \"default\": []}",
                 "the slots holding it, with the models beside it");
     CHECK(cJSON_GetArraySize(read.lines) == 0);
     release_map(&read);
@@ -110,13 +110,13 @@ static void expect_fallback(const char *map, const char *expected, const char *e
 
 static void what_nobody_mapped_is_meant_for_the_default_else_for_the_first_mapped_tier(void) {
     expect_fallback("{\"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}], \"opus\": " OPUS_ENTRY
-                    ", \"default\": [{\"provider\": \"p\", \"model\": \"d\"}, {\"provider\": \"q\", \"model\": \"e\"}]}", "d", "default");
+                    ", \"default\": [{\"provider\": \"p\", \"model\": \"d\"}, {\"provider\": \"q\", \"model\": \"e\"}]}", "p:d", "default");
     expect_fallback("{\"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}], \"mythos\": " OPUS_ENTRY
-                    ", \"opus\": [], \"sonnet\": [{\"provider\": \"p\", \"model\": \"s\"}]}", "s", "sonnet");
-    expect_fallback("{\"mythos\": " OPUS_ENTRY "}", "m-opus", "none");
-    expect_fallback("{\"DEFAULT\": " OPUS_ENTRY ", \"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}]}", "m-opus", "default");
-    expect_fallback("{\"Haiku\": " OPUS_ENTRY "}", "m-opus", "haiku");
-    expect_fallback("{\"opus\": [{\"ownLogin\": true}, {\"provider\": \"p\", \"model\": \"o\"}]}", "o", "none");
+                    ", \"opus\": [], \"sonnet\": [{\"provider\": \"p\", \"model\": \"s\"}]}", "p:s", "sonnet");
+    expect_fallback("{\"mythos\": " OPUS_ENTRY "}", "p:m-opus", "none");
+    expect_fallback("{\"DEFAULT\": " OPUS_ENTRY ", \"haiku\": [{\"provider\": \"p\", \"model\": \"h\"}]}", "p:m-opus", "default");
+    expect_fallback("{\"Haiku\": " OPUS_ENTRY "}", "p:m-opus", "haiku");
+    expect_fallback("{\"opus\": [{\"ownLogin\": true}, {\"provider\": \"p\", \"model\": \"o\"}]}", "p:o", "none");
     expect_fallback("{}", "none", "none");
 }
 
@@ -125,8 +125,8 @@ static void a_slot_no_tier_is_named_by_counts_and_hands_nothing(void) {
     const char *line[1] = {"tier mythos is none Claude Code has, and the front door still uses it"};
     handed_map read = read_map("{\"mythos\": [{\"provider\": \"p\", \"model\": \"m-big\"}, {\"ownLogin\": true}], \"unused\": []}");
     expect_json(read.variables, "{}", "no variable for a slot that is no tier");
-    expect_json(read.mapped.ids, "[\"m-big\"]", "its model counts");
-    expect_json(read.mapped.own_login, "{\"mythos\": [\"m-big\"]}", "its own login counts");
+    expect_json(read.mapped.ids, "[\"p:m-big\"]", "its model counts");
+    expect_json(read.mapped.own_login, "{\"mythos\": [\"p:m-big\"]}", "its own login counts");
     expect_lines(read.lines, line, 1, "a slot that is no tier");
     release_map(&read);
 }
@@ -142,9 +142,9 @@ static void each_fault_of_the_map_is_skipped_with_a_line(void) {
     const char *no_object[1] = {"holds no object of tiers to lists of models"};
     const char *faults[5] = {"tier op=us is none Claude Code has", "tier mythos is none Claude Code has",
                              "tier sonnet holds no list", "tier fable holds no list",
-                             "tier haiku holds a model or name with a control character"};
+                             "tier haiku holds a provider, model or name with a control character"};
     const char *repeated[1] = {"tier OPUS is there twice in two cases"};
-    const char *unsendable_name[1] = {"tier opus holds a model or name with a control character"};
+    const char *unsendable_name[1] = {"tier opus holds a provider, model or name with a control character"};
     const char *opus_alone = "{\"ANTHROPIC_DEFAULT_OPUS_MODEL\": \"opus\", \"ANTHROPIC_DEFAULT_OPUS_MODEL_NAME\": \"M Opus\"}";
     expect_handed("no object", "[\"m-opus\"]", "{}", no_object, 1);
     expect_handed("each fault",
@@ -162,7 +162,17 @@ static void each_fault_of_the_map_is_skipped_with_a_line(void) {
                   "{\"opus\": [{\"provider\": \"p\", \"model\": \"m-opus\", \"name\": \"M Opus \"}]}", "{}", unsendable_name, 1);
 }
 
+/** One id of two providers is two models, and one of a provider whose name cannot be handed on is none. */
+static void a_model_is_one_of_its_provider(void) {
+    handed_map read = read_map("{\"opus\": [{\"provider\": \"p\", \"model\": \"twin\"}, {\"provider\": \"q\", \"model\": \"twin\"}, "
+                               "{\"provider\": \"p\\u001b[2J\", \"model\": \"twin\"}, {\"provider\": \"p\", \"model\": \"twin\"}]}");
+    expect_json(read.mapped.ids, "[\"p:twin\", \"q:twin\"]", "each by its provider, once");
+    CHECK(cJSON_GetArraySize(read.lines) == 0);
+    release_map(&read);
+}
+
 int main(void) {
+    a_model_is_one_of_its_provider();
     a_launch_hands_the_models_the_map_assigns();
     every_model_that_can_be_sent_counts_once();
     a_slot_holding_the_own_login_hands_no_model();

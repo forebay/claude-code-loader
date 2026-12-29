@@ -10,11 +10,11 @@
  */
 
 static void expect_counted(const char *known_json, const char *fallback, const char *expected_ids, int assumes) {
-    cJSON *listing = cJSON_Parse("{\"data\": [{\"id\": \"here\", \"max_input_tokens\": 200000}]}");
+    cJSON *listing = cJSON_Parse("{\"data\": [{\"provider\": \"near\", \"id\": \"here\", \"max_input_tokens\": 200000}]}");
     cJSON *known = cJSON_Parse(known_json);
     cJSON *expected = cJSON_Parse(expected_ids);
     model_sizes sizes = {listing, known};
-    session_models models = {cJSON_Parse("[\"here\"]"), fallback, 0, "far", 0, 0, 0, NULL, NULL};
+    session_models models = {cJSON_Parse("[\"near:here\"]"), fallback, 0, "far", 0, 0, 0, NULL, NULL};
     CHECK(count_awaited_models(&sizes, &models));
     CHECK(cJSON_Compare(models.ids, expected, 1));
     CHECK(models.assumes == assumes);
@@ -25,10 +25,10 @@ static void expect_counted(const char *known_json, const char *fallback, const c
 }
 
 static void what_an_awaited_provider_offered_before_counts_else_a_size_is_assumed(void) {
-    expect_counted("{\"far-model\": {\"window\": 64000, \"output\": 0}, \"here\": {\"window\": 200000, \"output\": 0}}", NULL,
-                   "[\"here\", \"far-model\"]", 0);
-    expect_counted("{\"here\": {\"window\": 200000, \"output\": 0}}", NULL, "[\"here\"]", 1);
-    expect_counted("{}", "here", "[\"here\"]", 0);
+    expect_counted("{\"far:far-model\": {\"window\": 64000, \"output\": 0}, \"near:here\": {\"window\": 200000, \"output\": 0}}", NULL,
+                   "[\"near:here\", \"far:far-model\"]", 0);
+    expect_counted("{\"near:here\": {\"window\": 200000, \"output\": 0}}", NULL, "[\"near:here\"]", 1);
+    expect_counted("{}", "near:here", "[\"near:here\"]", 0);
 }
 
 static void expect_line(session_models models, const char *window, const char *expected) {
@@ -59,7 +59,7 @@ static void the_user_is_told_what_is_decided_later_and_what_is_settled(void) {
                 "choose another, map it in the setting routing.modelMap of claude-code-proxy");
     expect_line((session_models){NULL, NULL, 1, "far", 0, 0, 1, NULL, NULL}, "64000", NULL);
     expect_line((session_models){NULL, NULL, 0, NULL, 0, 0, 0, NULL, NULL}, "64000", NULL);
-    cJSON *beside = cJSON_Parse("{\"opus\": [\"far-model\"]}");
+    cJSON *beside = cJSON_Parse("{\"opus\": [\"far:far-model\"]}");
     cJSON *alone = cJSON_Parse("{\"opus\": []}");
     expect_line((session_models){NULL, NULL, 1, "far", 0, 0, 0, beside, NULL}, "64000",
                 "far is not there yet, so until it has joined your own login answers the models set to both: wait with your first "

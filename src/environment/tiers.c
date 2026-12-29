@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "claude.h"
+#include "environment/full_id.h"
 #include "environment/listing.h"
 #include "environment/variables.h"
 #include "program/environment.h"
@@ -101,8 +102,17 @@ static int hand_tier(cJSON *environment, const tier_question *question, const cl
     session_models *models = question->models;
     const char *model = model_to_hand(environment, question, answering);
     models->are_settled = models->awaited != NULL;
-    return name_tier(environment, tier, asked_by(models, tier->name, answering, model), model) &&
+    return name_tier(environment, tier, asked_by(models, tier->name, answering, model), shown_id(model)) &&
            (models->fallback != NULL || note_answering(models, model));
+}
+
+/** The full id of what the front door says answers, NULL for nothing or what cannot be handed on; 0 when memory runs out. */
+static int read_answering(const cJSON *answer, char **full) {
+    const char *provider = json_text(answer, "provider");
+    const char *id = json_text(answer, "id");
+    int is_told = provider != NULL && id != NULL && is_sendable_text(provider) && is_sendable_text(id);
+    *full = is_told ? listed_full_id(provider, id) : NULL;
+    return !is_told || *full != NULL;
 }
 
 static int add_answering_model(cJSON *environment, const tier_question *question, const claude_tier *tier) {
@@ -110,14 +120,16 @@ static int add_answering_model(cJSON *environment, const tier_question *question
                         ? NULL
                         : front_door_model(question->address, tier->name, ANSWER_DEADLINE_MILLISECONDS);
     const char *model = json_text(answer, "id");
-    int added = 1;
+    char *full = NULL;
+    int added = read_answering(answer, &full);
     if (model != NULL && is_own(model)) {
         question->models->has_own = 1;
     } else if (is_left_open(question->models)) {
-        added = leave_open(environment, question, tier, model != NULL && is_sendable_text(model) ? model : NULL);
-    } else if (model != NULL && is_sendable_text(model)) {
-        added = hand_tier(environment, question, tier, model);
+        added = added && leave_open(environment, question, tier, full);
+    } else if (full != NULL) {
+        added = hand_tier(environment, question, tier, full);
     }
+    spisor_memory_release(full);
     cJSON_Delete(answer);
     return added;
 }
