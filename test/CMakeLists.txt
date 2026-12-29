@@ -113,6 +113,21 @@ target_compile_definitions(stand-in-claude PRIVATE STAND_IN_CLAUDE_PATH="$<TARGE
 set_target_properties(stand-in-claude PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(stand-in-claude)
 
+# What the test with the real plugins installs and starts: the loader as a catalog lists it, the terminal library it
+# names, and the stand-in under the name of Claude Code.
+set(LOADER_BUNDLES ${CMAKE_CURRENT_BINARY_DIR}/bundles)
+add_custom_target(loader_bundles
+    COMMAND stage_bundle native-host ${LOADER_BUNDLES}/claude-code-loader ${PROJECT_SOURCE_DIR}/host.json
+        $<TARGET_FILE:claude-code-loader> $<TARGET_FILE:weivel_core_shared> $<TARGET_FILE:weivel_standard_shared>
+    COMMAND stage_bundle library ${LOADER_BUNDLES}/terminal-pages
+        ${spisor_library_SOURCE_DIR}/host/test/stand_in_terminal.json $<TARGET_FILE:stand_in_terminal>
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${LOADER_BUNDLES}/application
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:stand-in-claude>
+        ${LOADER_BUNDLES}/application/claude${CMAKE_EXECUTABLE_SUFFIX}
+    VERBATIM)
+add_dependencies(loader_bundles stage_bundle claude-code-loader stand-in-claude stand_in_terminal weivel_core_shared
+    weivel_standard_shared)
+
 # The stand-in for Claude Code: the application of the library that answers what a test wrote down, under its name.
 add_executable(fake_claude ${spisor_library_SOURCE_DIR}/program/test/told_application.c)
 set_target_properties(fake_claude PROPERTIES OUTPUT_NAME claude RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/fake
