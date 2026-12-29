@@ -118,7 +118,7 @@ static cJSON *read_auto_mode(const spisor_program_asked_place *place, const cli_
 
 static const char *const WORDS[] = {"auto-mode", "config", NULL};
 
-const spisor_program_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode, 0};
+const spisor_program_question CLAUDE_AUTO_MODE_QUESTION = {WORDS, AUTO_MODE_MILLISECONDS, read_auto_mode, 0, 0};
 
 static const cJSON *check_slot(const cJSON *choices) {
     const cJSON *slot;

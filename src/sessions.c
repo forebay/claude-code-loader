@@ -83,7 +83,7 @@ static cJSON *read_sessions(const spisor_program_asked_place *place, const cli_q
 
 static const char *const WORDS[] = {"agents", "--json", "--all", NULL};
 
-const spisor_program_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions, 0};
+const spisor_program_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions, 0, 0};
 
 static int is_among(const cJSON *sessions, const char *id) {
     const cJSON *session;
