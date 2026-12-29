@@ -26,7 +26,7 @@
 /**
  * @file
  * The loader as an install leaves it starts a stand-in for Claude Code. What forms the layers is a stand-in too
- * (stand_in_layers.c), and the loader as it is built has none and starts nothing.
+ * (stand_in_layers.c), but for the loader as it is built, which opens them through the installed runtime.
  */
 
 #define WAIT_MILLISECONDS 60000
@@ -81,7 +81,7 @@ static void list_acting_front_door(install_base *base) {
         "{\"id\": \"" FRONT_DOOR "\", \"version\": \"1.0.0\", \"language\": \"fixture-one\", \"actions\": {"
         "\"render\": {\"label\": \"Render\", \"inputs\": {\"name\": {\"label\": \"Name\", \"type\": \"text\"}}}, "
         "\"sign-in\": {\"label\": \"Sign in\", \"inputs\": {\"key\": {\"label\": \"Key\", \"type\": \"secret\"}}}, "
-        "\"exit-5\": {\"label\": \"Fail\"}}}";
+        "\"exit-5\": {\"label\": \"Fail\"}}" CONFIG "}";
     list_language_host(base, "fixture-one", "native", "1.0.0", HOST);
     cJSON *files = cJSON_GetObjectItemCaseSensitive(listed_version(base, "fixture-one-host", "1.0.0"), "files");
     cJSON_AddItemToObject(files, "program" EXECUTABLE_ENDING,
@@ -112,6 +112,14 @@ static void forget_launch(const host_world *world) {
     for (size_t index = 0; index < sizeof LEFT / sizeof *LEFT; index++) {
         forget_signal(world, LEFT[index]);
     }
+}
+
+/** The process that runs the front door by its ready record, NAN for none. */
+static double process_of_front_door(const host_world *world) {
+    cJSON *ready = json_in(world->base.state, "processes/" CLAUDE_LOADER ".ready.json");
+    double process = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(ready, "pid"));
+    cJSON_Delete(ready);
+    return process;
 }
 
 static void await_signal(const host_world *world, const char *name) {
@@ -1196,14 +1204,40 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     finish_world(&world);
 }
 
-/** What is built for the user has no layers yet, so it says so and starts nothing past them. */
-static void the_loader_as_it_is_built_starts_nothing(void) {
+/** A machine with the loader as it is built, whose front door says ready once it runs. */
+static void start_built_world(host_world *world, const char *label, const char *ready) {
+    start_launch_world(world, label, LOADER_PATH);
+    world->fixture_ready = ready;
+    world->front_door_language = "fixture-one";
+}
+
+static void the_loader_as_it_is_built_opens_the_layers(void) {
     static const char *const BARE[] = {"open", NULL};
     host_world world;
     started_loader started;
-    start_launch_world(&world, "unprotected", LOADER_PATH);
+    start_built_world(&world, "built", DOOR(", \"address\": \"" ADDRESS "\""));
+    write_in(world.signals, "claude.running", "");
+    begin(&world, &started, BARE, NULL, NULL);
+    await_signal(&world, "claude.running.reached");
+    double layer = process_of_front_door(&world);
+    CHECK(runtime_process_is_alive(layer));
+    forget_signal(&world, "claude.running");
+    end(&world, &started, 0, "through the installed runtime");
+    check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ADDRESS, "the front door");
+    check_text(variable_of(&started, "ANTHROPIC_AUTH_TOKEN"), "placeholder", "what it signs in with");
+    expect_contains(variable_of(&started, "SPISOR_LAUNCH"), "ANTHROPIC_AUTH_TOKEN", "what a launch inside goes by");
+    CHECK(gone_within((long)layer, STOP_ALLOWANCE));
+    forget(&started);
+    finish_world(&world);
+}
+
+static void a_front_door_that_refuses_is_said_with_its_reason(void) {
+    static const char *const BARE[] = {"open", NULL};
+    host_world world;
+    started_loader started;
+    start_built_world(&world, "refusing", "refuse");
     launch_with(&world, &started, BARE, NULL, NULL, 1);
-    expect_refused(&world, &started, "this version cannot start Claude Code", "install a later version", "without layers");
+    expect_refused(&world, &started, "the fixture session host refused", "the fixture fix", "a front door that refuses");
     finish_world(&world);
 }
 
@@ -1295,14 +1329,18 @@ static void a_start_finishes_what_an_install_left(void) {
     host_world world;
     started_loader started;
     start_claude_world(&world, "finishing");
+    put_claude_on_the_path(&world);
+    list_acting_front_door(&world.base);
     list_loader_program_at(&world.base, LOADER_STOPPED_PATH);
     write_catalog(&world.base);
     world.stops_at = "read";
     expect_install(&world, NULL, 1, NULL, "cut short");
     world.stops_at = NULL;
     CHECK(!exists_in(world.base.state, "entries/" CLAUDE_LOADER "/hooks/hooks.json"));
+    world.fixture_ready = "refuse";
+    world.front_door_language = "fixture-one";
     launch_with(&world, &started, BARE, NULL, NULL, 1);
-    expect_refused(&world, &started, "this version cannot start Claude Code", "install a later version", "after it");
+    expect_refused(&world, &started, "the fixture session host refused", "the fixture fix", "after it");
     CHECK(exists_in(world.base.state, "entries/" CLAUDE_LOADER "/hooks/hooks.json"));
     finish_world(&world);
 }
@@ -1312,7 +1350,8 @@ int main(void) {
     guard_user_path(&guard);
     the_stand_in_layers_open_for_claude_code();
     claude_code_installed_from_the_page_is_registered();
-    the_loader_as_it_is_built_starts_nothing();
+    the_loader_as_it_is_built_opens_the_layers();
+    a_front_door_that_refuses_is_said_with_its_reason();
     a_start_finishes_what_an_install_left();
     expect_user_path_unchanged(&guard);
     return check_summary("launch_test");
