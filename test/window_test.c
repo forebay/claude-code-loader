@@ -95,6 +95,13 @@ static void a_model_its_provider_no_longer_lists_counts_with_the_assumed_window(
                     "CLAUDE_CODE_MAX_CONTEXT_TOKENS");
 }
 
+/** It listed models under that name before, so it is slow and not misspelt. */
+static void a_slow_provider_stays_so_beside_one_named_alike(void) {
+    expect_smallest("{\"data\": [{\"provider\": \"LATE\", \"id\": \"slow\", \"max_input_tokens\": 500000}]}", "[\"late:slow\"]",
+                    (smallest_model){"late:slow", 64000, 5000},
+                    "no provider has listed late:slow so far, so its context counts as the 64000 tokens it had at an earlier start");
+}
+
 /** The front door tells providers apart by case, so a prompt for such a model reaches nobody. */
 static void a_provider_mapped_in_another_case_is_named_as_it_is_listed(void) {
     expect_smallest(LISTING, "[\"P:big\"]", (smallest_model){"P:big", 200000, 0},
@@ -201,6 +208,7 @@ int main(void) {
     a_model_nobody_listed_yet_counts_as_it_did_or_with_the_assumed_window_and_says_which();
     only_the_provider_named_says_how_large_its_model_is();
     a_model_its_provider_no_longer_lists_counts_with_the_assumed_window();
+    a_slow_provider_stays_so_beside_one_named_alike();
     a_provider_mapped_in_another_case_is_named_as_it_is_listed();
     with_no_listing_every_model_counts_so_without_a_line_of_its_own();
     a_listed_size_is_noted_one_no_longer_stated_forgotten_and_one_not_listed_kept();
