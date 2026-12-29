@@ -61,7 +61,7 @@ static void say(char *said, size_t size, const cJSON *overruling) {
 }
 
 static void expect(const told *given, const char *model, const char *mode, const char *label) {
-    char said[512];
+    char said[1024];
     const char *const names[2] = {"model", "mode"};
     const char *const expected[2] = {model, mode};
     const char *environment = given->environment == NULL ? "{}" : given->environment;
