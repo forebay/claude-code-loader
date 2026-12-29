@@ -187,12 +187,7 @@ static cJSON *with_front_door(const claude_session *session, const cJSON *layers
 static cJSON *layers_to_start_with(const claude_session *session, cJSON **refusal) {
     cJSON *layers = claude_settings_layers(session, refusal);
     if (layers == NULL && *refusal != NULL) {
-        const char *message[] = {json_text(*refusal, "message"), UNREAD_CONSEQUENCE};
-        size_t count = sizeof message / sizeof *message;
-        const char *fix = json_text(*refusal, "fix");
-        cJSON *whole = cJSON_IsTrue(member(*refusal, "isManaged")) ? managed_refusal(message, count, fix) : cli_refusal(message, count, fix);
-        cJSON_Delete(*refusal);
-        *refusal = whole;
+        *refusal = refusal_with_consequence(*refusal, UNREAD_CONSEQUENCE, "");
     }
     return layers;
 }
