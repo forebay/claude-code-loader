@@ -12,6 +12,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
 #endif
@@ -24,6 +25,7 @@
 
 #define LONGEST_STAY_SECONDS 60
 #define LONGEST_PATH 4096
+#define LONGEST_CALL 65536
 #define UNREADABLE_EXIT_CODE 97
 
 static void path_of(char *path, const char *name, const char *ending) {
@@ -98,15 +100,38 @@ static int exit_code_of(const char *name) {
     return code;
 }
 
+/** Puts line behind what is there in one step, so that calls at the same time keep each a line of their own. */
+static void append_line(const char *path, const char *line) {
+#if defined(_WIN32)
+    HANDLE file = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD written = 0;
+    if (file != INVALID_HANDLE_VALUE) {
+        WriteFile(file, line, (DWORD)strlen(line), &written, NULL);
+        CloseHandle(file);
+    }
+#else
+    int file = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (file >= 0) {
+        ssize_t written = write(file, line, strlen(line));
+        (void)written;
+        close(file);
+    }
+#endif
+}
+
 static void record_call(int count, char **arguments) {
-    FILE *calls = open_answer("calls", "", "ab");
-    for (int index = 1; calls != NULL && index < count; index++) {
-        fprintf(calls, "%s%s", index == 1 ? "" : " ", arguments[index]);
+    static char line[LONGEST_CALL];
+    char path[LONGEST_PATH];
+    size_t length = 0;
+    for (int index = 1; index < count && length < sizeof line - 1; index++) {
+        length += (size_t)snprintf(line + length, sizeof line - length, "%s%s", index == 1 ? "" : " ", arguments[index]);
     }
-    if (calls != NULL) {
-        fputc('\n', calls);
-        fclose(calls);
-    }
+    length = length < sizeof line - 1 ? length : sizeof line - 2;
+    line[length] = '\n';
+    line[length + 1] = '\0';
+    path_of(path, "calls", "");
+    append_line(path, line);
 }
 
 /** The words before the first option, or the first option alone without its dashes. */
