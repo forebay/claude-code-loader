@@ -43,7 +43,6 @@
     "{\"tierSourceProvider\":\"p\",\"tierOrder\":[\"opus\",\"sonnet\"],\"tierFallback\":[\"opus\"],"                        \
     "\"tierRegex\":\"^claude-([a-z]+)-\\\\d\",\"nativeModelPattern\":\"^claude-\",\"modelMap\":" MAP_WITH("") "}"
 #define DOOR "http://127.0.0.1:40001"
-#define DOOR_MANIFEST ROOT "/door/plugin.json"
 #define MOST_FAILURES 5
 
 static const char *const ARGUMENTS[] = {"--setting-sources", "user,project,local", "--settings=extra.json", "--",
@@ -68,6 +67,8 @@ static cJSON *chosen_text;
 static runtime_settings_definition settings_service;
 static runtime_config_definition door_config;
 static settings_sources sources;
+static spisor_value_tree door_defaults = SPISOR_INIT(spisor_value_tree);
+static spisor_value_tree door_access = SPISOR_INIT(spisor_value_tree);
 
 static void write_text(const char *path, const char *text) {
     char folder[512];
@@ -222,19 +223,21 @@ static spisor_status get_all(void *context, const runtime_settings_scope *scope,
     return spisor_value_of_json(stored_routing, values);
 }
 
-static int read_settings_from(const char *manifest, cJSON **refusal) {
+static int read_settings_from(const layers_front_door *door, cJSON **refusal) {
     launch_settings read;
-    int is_read = launch_settings_read(&sources, manifest, &read, refusal);
+    int is_read = launch_settings_read(&sources, door, &read, refusal);
     launch_settings_end(&read);
     return is_read;
 }
 
 static int read_launch_settings(cJSON **refusal) {
-    return read_settings_from(DOOR_MANIFEST, refusal);
+    const layers_front_door door = {.config = &door_defaults.root, .access = &door_access.root};
+    return read_settings_from(&door, refusal);
 }
 
-static int refuse_a_manifest(cJSON **refusal) {
-    CHECK(!read_settings_from(ROOT "/nowhere.json", refusal));
+static int refuse_an_undescribed_door(cJSON **refusal) {
+    const layers_front_door door = {0};
+    CHECK(!read_settings_from(&door, refusal));
     int is_refused = is_answered(*refusal);
     *refusal = NULL;
     return is_refused;
@@ -273,33 +276,63 @@ static int look_at_providers(cJSON **refusal) {
     return is_known;
 }
 
-/** What the layers answer without a launch around this one. */
-cJSON *layers_users_environment(const cJSON *environment) {
-    return cJSON_Duplicate(environment, 1);
+/** What the layers answer inside a launch that changed the user's address and proxy. */
+int layers_users_environment(spisor_program *program, const cJSON *environment, layers_environment *users, cJSON **refusal) {
+    static const char *const KEPT[] = {"ANTHROPIC_BASE_URL", "HTTPS_PROXY", "ANTHROPIC_API_KEY"};
+    (void)program;
+    *refusal = NULL;
+    *users = (layers_environment){cJSON_Duplicate(environment, 1), cJSON_CreateStringArray(KEPT, 3), 0};
+    return users->variables != NULL && users->kept != NULL;
 }
 
-int layers_add_note(cJSON *environment, const cJSON *before) {
-    char *text = cJSON_PrintUnformatted(before);
+void layers_free_environment(layers_environment *environment) {
+    cJSON_Delete(environment->variables);
+    cJSON_Delete(environment->kept);
+}
+
+int layers_add_note(spisor_program *program, cJSON *environment, const cJSON *users, const cJSON *secrets, cJSON **refusal) {
+    (void)program, (void)users;
+    *refusal = NULL;
+    char *text = cJSON_PrintUnformatted(secrets);
     int is_added = text != NULL && cJSON_AddStringToObject(environment, "NOTE", text) != NULL;
     cJSON_free(text);
     return is_added;
 }
 
 static int find_users_environment(cJSON **refusal) {
-    (void)refusal;
-    cJSON *users = users_environment(handed_environment);
-    if (users != NULL) {
-        check_text(json_text(users, "ANTHROPIC_CUSTOM_HEADERS"), "x-mine: 1", "the user's headers");
+    users_variables users;
+    int is_known = users_environment(NULL, handed_environment, &users, refusal);
+    if (is_known) {
+        check_text(json_text(users.found.variables, "ANTHROPIC_CUSTOM_HEADERS"), "x-mine: 1", "the user's headers");
+        CHECK(users.is_address_lost && json_text(users.found.variables, "ANTHROPIC_BASE_URL") == NULL);
     }
-    return is_answered(users);
+    users_environment_end(&users);
+    return is_known;
+}
+
+static int tell_of_users(cJSON **refusal) {
+    users_variables users;
+    int is_known = users_environment(NULL, handed_environment, &users, refusal);
+    cJSON *lines = is_known ? cJSON_CreateArray() : NULL;
+    int is_told = lines != NULL && tell_users_environment(&users, users.found.variables, 0, lines);
+    users_environment_end(&users);
+    if (is_told) {
+        check_text(cJSON_GetStringValue(cJSON_GetArrayItem(lines, 0)),
+                   "the cc around this one changed what you had and noted only the names, since a secret may be in it: "
+                   "HTTPS_PROXY, ANTHROPIC_API_KEY as it left it; ANTHROPIC_BASE_URL, which this cc does not use",
+                   "what the user is told");
+    }
+    cJSON_Delete(lines);
+    return is_told;
 }
 
 static int add_note(cJSON **refusal) {
-    (void)refusal;
+    const users_variables users = {{variables, NULL, 0}, 1};
     cJSON *environment = cJSON_Duplicate(handed_environment, 1);
-    int is_added = environment != NULL && add_note_without_secrets(environment, variables);
+    int is_added = environment != NULL && add_note_without_secrets(NULL, environment, &users, refusal);
     if (is_added) {
-        CHECK(json_text(environment, "NOTE") != NULL);
+        check_text(json_text(environment, "NOTE"),
+                   "[\"ANTHROPIC_API_KEY\",\"HTTPS_PROXY\",\"ANTHROPIC_CUSTOM_HEADERS\",\"ANTHROPIC_BASE_URL\"]", "what is noted by name");
     }
     cJSON_Delete(environment);
     return is_added;
@@ -400,10 +433,11 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"change said", say_change, NULL},
                                        {"offer", say_offer, NULL},
                                        {"settings", read_launch_settings, NULL},
-                                       {"no manifest", refuse_a_manifest, NULL},
+                                       {"an undescribed front door", refuse_an_undescribed_door, NULL},
                                        {"folder", find_folder, NULL},
                                        {"providers", look_at_providers, NULL},
                                        {"the user's environment", find_users_environment, NULL},
+                                       {"what they are told of it", tell_of_users, NULL},
                                        {"note", add_note, NULL}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
         int failures = check_failures;
@@ -445,7 +479,10 @@ static void open_models(void) {
 static void open_settings(void) {
     static char home[] = USER "/.claude";
     static char portable[] = ROOT "/portable";
-    write_text(DOOR_MANIFEST, "{\"config\":{\"defaults\":{\"upstream\":\"u\"}},\"access\":[{\"kind\":\"network\"}]}");
+    cJSON *said = cJSON_Parse("{\"config\":{\"defaults\":{\"upstream\":\"u\"}},\"access\":[{\"kind\":\"network\"}]}");
+    CHECK(spisor_value_of_json(member(said, "config"), &door_defaults) == SPISOR_OK);
+    CHECK(spisor_value_of_json(member(said, "access"), &door_access) == SPISOR_OK);
+    cJSON_Delete(said);
     settings_service = *(const runtime_settings_definition *)runtime_settings_definition_of();
     settings_service.all = get_all;
     door_config = config;
@@ -515,6 +552,8 @@ int main(void) {
     cJSON_Delete(variables);
     cJSON_Delete(stored_routing);
     cJSON_Delete(chosen_text);
+    spisor_value_release(&door_defaults);
+    spisor_value_release(&door_access);
     close_registry();
     return check_summary("launch_out_of_memory_test");
 }
