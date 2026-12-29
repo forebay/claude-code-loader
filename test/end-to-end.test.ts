@@ -182,11 +182,16 @@ function installedBundles(): string[] {
   return existsSync(bundles) ? readdirSync(bundles) : [];
 }
 
-/** The command that runs another one where no network is but this computer's own, which takes root to make. */
+/**
+ * The command that runs another one where no network is but this computer's own, which takes root to make.
+ *
+ * @implNote It hands on the world's environment itself: the sudo of newer Ubuntus keeps none, whatever it is asked.
+ */
 function withoutNetwork(): string[] {
   const { uid, gid } = userInfo();
-  const inside = `ip link set lo up && exec setpriv --reuid=${uid} --regid=${gid} --clear-groups -- "$@"`;
-  return ["/usr/bin/sudo", "-n", "--preserve-env", "/usr/bin/unshare", "--net", "/bin/sh", "-c", `PATH="$1:/usr/sbin:/sbin"; export PATH; shift; ${inside}`, "sh", world.environment.PATH as string];
+  const inside = `PATH=/usr/sbin:/usr/bin:/sbin:/bin; ip link set lo up && exec setpriv --reuid=${uid} --regid=${gid} --clear-groups -- env -i "$@"`;
+  const variables = Object.entries(world.environment).map(([name, value]) => `${name}=${value}`);
+  return ["/usr/bin/sudo", "-n", "/usr/bin/unshare", "--net", "/bin/sh", "-c", inside, "sh", ...variables];
 }
 
 /** Starts Claude Code as `cc` does, from the world's environment with `variables` set over it, and reads what it wrote down. */
