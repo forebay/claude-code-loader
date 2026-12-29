@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "claude.h"
 #include "cli/refusal.h"
+#include "program/command_answer.h"
 #include "said.h"
 #include "spisor/allocation.h"
 #include "text.h"
@@ -108,8 +110,8 @@ static cJSON *read_all_offered(const cJSON *available, const cJSON *installed) {
     return whole_or_nothing(plugins, is_whole);
 }
 
-static cJSON *read_plugins(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
-    cJSON *told = said_json(said, "plugin list --json --available", refusal);
+static cJSON *read_plugins(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    cJSON *told = spisor_program_said_json(said, CLAUDE_BINARY " plugin list --json --available", refusal);
     (void)place;
     if (told == NULL) {
         return NULL;
@@ -131,7 +133,7 @@ static cJSON *read_plugins(const claude_place *place, const cli_quiet_answer *sa
 
 static const char *const LIST_WORDS[] = {"plugin", "list", "--json", "--available", NULL};
 
-const claude_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
+const spisor_program_question CLAUDE_PLUGINS_QUESTION = {LIST_WORDS, PLUGINS_MILLISECONDS, read_plugins, 0};
 
 static int add_command_text(cJSON *command, const char *text) {
     char *visible = visible_command(text);
@@ -158,8 +160,8 @@ static int is_update_of_nothing(const cJSON *told) {
     return outcome != NULL && strcmp(outcome, "up_to_date") == 0;
 }
 
-static cJSON *read_change(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
-    cJSON *told = said_of_change(said, "plugin", refusal);
+static cJSON *read_change(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    cJSON *told = said_of_change(said, CLAUDE_BINARY " plugin", refusal);
     (void)place;
     if (told == NULL) {
         return NULL;
@@ -170,7 +172,7 @@ static cJSON *read_change(const claude_place *place, const cli_quiet_answer *sai
     cJSON *change = NULL;
     if (outcome == NULL) {
         const char *message = "claude plugin did not say whether it is done";
-        *refusal = cli_refusal(&message, 1, CLAUDE_LOOK_AGAIN);
+        *refusal = cli_refusal(&message, 1, SPISOR_PROGRAM_LOOK_AGAIN);
     } else {
         change = cJSON_CreateObject();
         change = whole_or_nothing(change, change != NULL && cJSON_AddBoolToObject(change, "isDone", is_done) != NULL &&
@@ -184,7 +186,7 @@ static cJSON *read_change(const claude_place *place, const cli_quiet_answer *sai
 
 static const char *const CHANGE_WORDS[] = {"plugin", NULL};
 
-const claude_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change, 1};
+const spisor_program_question CLAUDE_PLUGIN_CHANGE = {CHANGE_WORDS, CHANGE_MILLISECONDS, read_change, 1};
 
 static int add_change(cJSON *words, plugin_change change) {
     static const char *const WORDS[] = {"enable", "disable", "update", "install", "uninstall"};

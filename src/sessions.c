@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "claude.h"
 #include "cli/refusal.h"
+#include "program/command_answer.h"
 #include "said.h"
 #include "text.h"
 
@@ -60,8 +62,8 @@ static cJSON *read_session(const cJSON *told) {
     return whole_or_nothing(session, is_whole);
 }
 
-static cJSON *read_sessions(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
-    cJSON *told = said_json(said, "agents --json --all", refusal);
+static cJSON *read_sessions(const spisor_program_asked_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+    cJSON *told = spisor_program_said_json(said, CLAUDE_BINARY " agents --json --all", refusal);
     (void)place;
     if (told != NULL && !cJSON_IsArray(told)) {
         const char *message = "claude agents --json --all did not answer with a list";
@@ -81,7 +83,7 @@ static cJSON *read_sessions(const claude_place *place, const cli_quiet_answer *s
 
 static const char *const WORDS[] = {"agents", "--json", "--all", NULL};
 
-const claude_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions, 0};
+const spisor_program_question CLAUDE_SESSIONS_QUESTION = {WORDS, SESSIONS_MILLISECONDS, read_sessions, 0};
 
 static int is_among(const cJSON *sessions, const char *id) {
     const cJSON *session;

@@ -16,7 +16,7 @@
     "{\"isThere\":true,\"method\":\"claude.ai\",\"provider\":null,\"endsAt\":\"2027-01-04T10:00:00.000Z\","           \
     "\"folder\":null,\"keySource\":null,\"signIn\":[\"auth\",\"login\"]}"
 
-static claude_answer ask_login(const asking_page *page) {
+static spisor_program_answer ask_login(const asking_page *page) {
     return answer_to(page, &CLAUDE_LOGIN_QUESTION, NULL);
 }
 
@@ -25,10 +25,10 @@ static void nobody_is_signed_in(void) {
     open_page(&page, "nobody");
     answer_as_recorded(&page, "auth-status.out", "auth-status.json");
     write_text(page.folder, "auth-status.code", "1");
-    claude_answer answer = ask_login(&page);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    spisor_program_answer answer = ask_login(&page);
+    CHECK(answer.state == SPISOR_PROGRAM_ANSWERED);
     expect_json(answer.value, NOBODY, "nobody");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
@@ -36,18 +36,18 @@ static void a_login_is_there(void) {
     asking_page page;
     open_page(&page, "login");
     answer_as_recorded(&page, "auth-status.out", "auth-status-invented-token.json");
-    claude_answer answer = ask_login(&page);
+    spisor_program_answer answer = ask_login(&page);
     expect_json(answer.value, INVENTED_TOKEN, "one that does not tell its end");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     answer_as_recorded(&page, "auth-status.out", "auth-status-key-helper.json");
     answer = ask_login(&page);
     expect_json(answer.value, KEY_HELPER, "a helper that gives a key, which the settings name");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auth-status.out",
                "{\"loggedIn\": true, \"authMethod\": \"claude.ai\", \"loginExpiresAt\": \"2027-01-04T10:00:00.000Z\"}");
     answer = ask_login(&page);
     expect_json(answer.value, ENDS, "one that tells its end");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
@@ -56,31 +56,31 @@ static void what_is_no_answer_is_a_failure(void) {
     open_page(&page, "no-login");
     write_text(page.folder, "auth-status.err", "error: unknown command 'auth'\n");
     write_text(page.folder, "auth-status.code", "1");
-    claude_answer answer = ask_login(&page);
+    spisor_program_answer answer = ask_login(&page);
     expect_failure(&answer, "claude auth status failed: error: unknown command 'auth'", "a version without it");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auth-status.code", "3");
     write_text(page.folder, "auth-status.err", " \n");
     answer = ask_login(&page);
     expect_failure(&answer, "claude auth status ended with 3", "no word");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auth-status.code", "0");
     answer = ask_login(&page);
     expect_failure(&answer, "claude auth status did not answer with JSON", "nothing at all");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auth-status.out", "{\"isSignedIn\": true}");
     answer = ask_login(&page);
     expect_failure(&answer, "does not say whether you are signed in", "another form");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
 static int is_asked_of(const asking_page *page, const char *application) {
     cJSON *told = cJSON_Parse(application);
-    claude_asker *asker = claude_open_asker(&page->place, &CLAUDE_LOGIN_QUESTION);
+    spisor_program_asker *asker = spisor_program_open_asker(&page->place, &CLAUDE_LOGIN_QUESTION);
     int is_asked = ask_login_of(asker, told);
-    claude_wait(asker, PATIENCE_MILLISECONDS);
-    claude_close_asker(asker);
+    spisor_program_wait_for_asker(asker, PATIENCE_MILLISECONDS);
+    spisor_program_close_asker(asker);
     cJSON_Delete(told);
     return is_asked;
 }

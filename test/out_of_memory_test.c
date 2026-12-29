@@ -18,18 +18,19 @@
 
 typedef struct reading {
     const char *label;
-    cJSON *(*read)(const claude_place *place, char *said, cJSON **refusal);
+    cJSON *(*read)(const spisor_program_asked_place *place, char *said, cJSON **refusal);
     char *said;
 } reading;
 
-static cJSON *read_with(const claude_question *question, const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_with(const spisor_program_question *question, const spisor_program_asked_place *place, char *said,
+                        cJSON **refusal) {
     char nothing[1] = "";
     cli_quiet_answer answer = {0, said, 0, nothing, 0};
     return question->read(place, &answer, refusal);
 }
 
 #define READER(name, question)                                                                                         \
-    static cJSON *name(const claude_place *place, char *said, cJSON **refusal) {                                       \
+    static cJSON *name(const spisor_program_asked_place *place, char *said, cJSON **refusal) {                                       \
         return read_with(&(question), place, said, refusal);                                                           \
     }
 READER(read_version, CLAUDE_VERSION_QUESTION)
@@ -40,14 +41,14 @@ READER(read_change, CLAUDE_PLUGIN_CHANGE)
 READER(read_check, CLAUDE_SERVER_CHECK)
 READER(read_auto_mode, CLAUDE_AUTO_MODE_QUESTION)
 
-static cJSON *read_servers(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_servers(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)said;
     const claude_session session = {.environment = place->environment, .folder = place->directory};
     return claude_servers(&session, place->binary, NULL, refusal);
 }
 
 /** Reads the lines of a launch that said holds. */
-static cJSON *read_told_lines(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_told_lines(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)place;
     (void)refusal;
     cJSON *environment = cJSON_CreateObject();
@@ -59,18 +60,18 @@ static cJSON *read_told_lines(const claude_place *place, char *said, cJSON **ref
     return read;
 }
 
-static cJSON *read_start(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_start(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)said;
     return start_settings(place->environment, refusal);
 }
 
-static cJSON *read_seen(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_seen(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)said;
     return sessions_seen(place->directory, refusal);
 }
 
 /** Reads the choices of models that said holds. */
-static cJSON *read_auto_mode_check(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_auto_mode_check(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)place;
     (void)refusal;
     spisor_memory_suspend_failures(1);
@@ -81,7 +82,7 @@ static cJSON *read_auto_mode_check(const claude_place *place, char *said, cJSON 
     return check;
 }
 
-static cJSON *read_application(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *read_application(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)said;
     (void)refusal;
     return application_state(NULL, 0, NULL, place->environment);
@@ -90,7 +91,7 @@ static cJSON *read_application(const claude_place *place, char *said, cJSON **re
 #define SETTINGS_BEFORE "{\"model\":\"opus\",\"kept\":[1]}"
 #define SETTINGS_AFTER "{\"model\":\"haiku\",\"kept\":[1]}"
 
-static cJSON *change_model(const claude_place *place, char *said, cJSON **refusal) {
+static cJSON *change_model(const spisor_program_asked_place *place, char *said, cJSON **refusal) {
     (void)said;
     spisor_memory_suspend_failures(1);
     write_text(place->directory, "settings.json", SETTINGS_BEFORE);
@@ -105,7 +106,8 @@ static cJSON *change_model(const claude_place *place, char *said, cJSON **refusa
 }
 
 /** Reads a copy of what was said, since a reader may cut it, with the given allocation failing; 0 once none failed. */
-static int read_failing(const reading *reading, const claude_place *place, allocation_failure_mode mode, uint64_t attempt) {
+static int read_failing(const reading *reading, const spisor_program_asked_place *place, allocation_failure_mode mode,
+                        uint64_t attempt) {
     char *said = spisor_memory_duplicate_text(reading->said);
     int64_t blocks = spisor_memory_live_blocks();
     cJSON *refusal = NULL;
@@ -242,7 +244,8 @@ typedef struct thread_failure {
     int has_failed;
 } thread_failure;
 
-static cJSON *read_failing_on_its_thread(const claude_place *place, const cli_quiet_answer *said, cJSON **refusal) {
+static cJSON *read_failing_on_its_thread(const spisor_program_asked_place *place, const cli_quiet_answer *said,
+                                         cJSON **refusal) {
     thread_failure *failure = place->context;
     fail_allocation(failure->mode, failure->attempt);
     cJSON *value = CLAUDE_VERSION_QUESTION.read(place, said, refusal);
@@ -252,36 +255,37 @@ static cJSON *read_failing_on_its_thread(const claude_place *place, const cli_qu
 }
 
 /** Asks with the given allocation failing on the thread that asks; 0 once none failed. */
-static int ask_failing(const claude_place *place, allocation_failure_mode mode, uint64_t attempt) {
+static int ask_failing(const spisor_program_asked_place *place, allocation_failure_mode mode, uint64_t attempt) {
     int64_t blocks = spisor_memory_live_blocks();
-    claude_answer answer = {.state = CLAUDE_NOT_ASKED};
+    spisor_program_answer answer = {.state = SPISOR_PROGRAM_NOT_ASKED};
     fail_allocation(mode, attempt);
-    claude_asker *asker = claude_open_asker(place, &CLAUDE_VERSION_QUESTION);
-    CHECK(asker == NULL || claude_ask(asker, NULL));
+    spisor_program_asker *asker = spisor_program_open_asker(place, &CLAUDE_VERSION_QUESTION);
+    CHECK(asker == NULL || spisor_program_ask(asker, NULL));
     int has_failed = spisor_memory_failed();
     spisor_memory_fail_at(0);
     if (asker != NULL) {
         answer = settled(asker);
-        CHECK(has_failed ? answer.state == CLAUDE_FAILED && answer.refusal == NULL : answer.state == CLAUDE_ANSWERED);
+        CHECK(has_failed ? answer.state == SPISOR_PROGRAM_ASKING_FAILED && answer.refusal == NULL
+                         : answer.state == SPISOR_PROGRAM_ANSWERED);
     }
     CHECK(has_failed || asker != NULL);
-    claude_free_answer(&answer);
-    claude_close_asker(asker);
+    spisor_program_free_answer(&answer);
+    spisor_program_close_asker(asker);
     CHECK(spisor_memory_live_blocks() == blocks);
     return has_failed;
 }
 
 /** Looks at an answer that is there with the given allocation failing; 0 once none failed. */
-static int look_failing(claude_asker *asker, allocation_failure_mode mode, uint64_t attempt) {
-    claude_answer answer;
+static int look_failing(spisor_program_asker *asker, allocation_failure_mode mode, uint64_t attempt) {
+    spisor_program_answer answer;
     int64_t blocks = spisor_memory_live_blocks();
     fail_allocation(mode, attempt);
-    int is_whole = claude_look(asker, &answer);
+    int is_whole = spisor_program_look_at_answer(asker, &answer);
     int has_failed = spisor_memory_failed();
     spisor_memory_fail_at(0);
     CHECK(is_whole != has_failed);
     if (is_whole) {
-        claude_free_answer(&answer);
+        spisor_program_free_answer(&answer);
     }
     CHECK(spisor_memory_live_blocks() == blocks);
     return has_failed;
@@ -296,20 +300,20 @@ static void a_question_ends_without_memory(allocation_failure_mode mode) {
         attempt++;
     }
     CHECK(attempt > 1);
-    claude_asker *asker = claude_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
-    CHECK(claude_ask(asker, NULL));
-    claude_answer answer = settled(asker);
-    claude_free_answer(&answer);
+    spisor_program_asker *asker = spisor_program_open_asker(&page.place, &CLAUDE_VERSION_QUESTION);
+    CHECK(spisor_program_ask(asker, NULL));
+    spisor_program_answer answer = settled(asker);
+    spisor_program_free_answer(&answer);
     for (attempt = 1; check_failures < 5 && look_failing(asker, mode, attempt); attempt++) {
     }
     CHECK(attempt > 1);
-    claude_close_asker(asker);
+    spisor_program_close_asker(asker);
     close_page(&page);
 }
 
 static void an_answer_read_without_memory_is_a_failure(allocation_failure_mode mode) {
     asking_page page;
-    claude_question question = CLAUDE_VERSION_QUESTION;
+    spisor_program_question question = CLAUDE_VERSION_QUESTION;
     thread_failure failure = {mode, 1, 1};
     question.read = read_failing_on_its_thread;
     open_page(&page, "memory-read");
@@ -317,9 +321,10 @@ static void an_answer_read_without_memory_is_a_failure(allocation_failure_mode m
     page.place.context = &failure;
     for (; failure.has_failed && check_failures < 5; failure.attempt++) {
         int64_t blocks = spisor_memory_live_blocks();
-        claude_answer answer = answer_to(&page, &question, NULL);
-        CHECK(failure.has_failed ? answer.state == CLAUDE_FAILED && answer.refusal == NULL : answer.state == CLAUDE_ANSWERED);
-        claude_free_answer(&answer);
+        spisor_program_answer answer = answer_to(&page, &question, NULL);
+        CHECK(failure.has_failed ? answer.state == SPISOR_PROGRAM_ASKING_FAILED && answer.refusal == NULL
+                                 : answer.state == SPISOR_PROGRAM_ANSWERED);
+        spisor_program_free_answer(&answer);
         CHECK(spisor_memory_live_blocks() == blocks);
     }
     CHECK(failure.attempt > 2);
