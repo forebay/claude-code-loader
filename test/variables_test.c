@@ -33,7 +33,7 @@ static void expect_started(launch_case given, const char *expected_json, int exp
     cJSON *warnings = cJSON_CreateArray();
     cJSON *expected = cJSON_Parse(expected_json);
     session_models models = {mapped, "m", 0, NULL, 0, 0, 0, NULL, NULL};
-    session_facts facts = {&models, {NULL, NULL}, given.has_provider ? FRONT_DOOR : NULL, given.has_provider, settings,
+    session_facts facts = {&models, {NULL, NULL, NULL}, given.has_provider ? FRONT_DOOR : NULL, given.has_provider, settings,
                            !given.has_own_login};
     CHECK(expected != NULL);
     CHECK(add_session_variables(environment, &facts, warnings));
@@ -102,7 +102,7 @@ static void expect_limits(const char *model_json, const char *own, const char *e
     cJSON *mapped = cJSON_Parse(MAPPED);
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {mapped, "m", 0, NULL, 0, 0, 0, NULL, NULL};
-    session_facts facts = {&models, {listing, known}, FRONT_DOOR, 1, NULL, 1};
+    session_facts facts = {&models, {listing, known, NULL}, FRONT_DOOR, 1, NULL, 1};
     char added[128];
     CHECK(add_session_variables(environment, &facts, warnings));
     const char *window = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"));
@@ -127,7 +127,7 @@ static void the_own_login_is_told_of_no_shorter_reply(void) {
     cJSON *environment = cJSON_CreateObject();
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {mapped, "m", 0, NULL, 0, 0, 0, own_login, NULL};
-    session_facts facts = {&models, {listing, NULL}, FRONT_DOOR, 1, NULL, 1};
+    session_facts facts = {&models, {listing, NULL, NULL}, FRONT_DOOR, 1, NULL, 1};
     CHECK(add_session_variables(environment, &facts, warnings));
     check_text(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_CONTEXT_TOKENS")), "50000", "the window");
     CHECK(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_OUTPUT_TOKENS") == NULL);
@@ -187,7 +187,7 @@ static void expect_unmapped(const char *ids, int has_own, const char *expected, 
     cJSON *environment = cJSON_CreateObject();
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {cJSON_Parse(ids), NULL, has_own, NULL, 0, 0, 0, NULL, NULL};
-    session_facts facts = {&models, {listing, NULL}, FRONT_DOOR, 1, NULL, 1};
+    session_facts facts = {&models, {listing, NULL, NULL}, FRONT_DOOR, 1, NULL, 1};
     CHECK(add_session_variables(environment, &facts, warnings));
     const char *reply = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_OUTPUT_TOKENS"));
     snprintf(added, sizeof added, "%s %s", cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_CONTEXT_TOKENS")),
@@ -228,7 +228,7 @@ static void expect_open(const char *ids, int assumes, const char *expected) {
     cJSON *environment = cJSON_CreateObject();
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {cJSON_Parse(ids), NULL, 0, "late", 1, 0, assumes, NULL, NULL};
-    session_facts facts = {&models, {listing, NULL}, FRONT_DOOR, 1, NULL, 1};
+    session_facts facts = {&models, {listing, NULL, NULL}, FRONT_DOOR, 1, NULL, 1};
     CHECK(add_session_variables(environment, &facts, warnings));
     const char *start = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "ANTHROPIC_DEFAULT_MODEL"));
     const char *window = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"));
@@ -265,7 +265,7 @@ static void expect_shortened(const char *own_login_json, const char *environment
                                  "{\"id\": \"huge\", \"max_input_tokens\": 1000000}]}");
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {mapped, "even", 0, NULL, 0, 0, 0, own_login, NULL};
-    session_facts facts = {&models, {listing, NULL}, FRONT_DOOR, 1, NULL, 0};
+    session_facts facts = {&models, {listing, NULL, NULL}, FRONT_DOOR, 1, NULL, 0};
     char added[128];
     CHECK(listing != NULL && add_compaction(environment, &facts, warnings));
     const char *window = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(environment, "CLAUDE_CODE_AUTO_COMPACT_WINDOW"));
