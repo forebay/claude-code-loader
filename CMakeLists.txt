@@ -132,6 +132,8 @@ add_library(claude_objects OBJECT
 target_include_directories(claude_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(claude_objects PUBLIC spisor_program naula download forebay_model_map)
 spisor_strict_warnings(claude_objects)
+# The form Windows takes a long path in, which no public header offers yet.
+set_property(SOURCE src/folder_names.c src/plain_file.c APPEND PROPERTY INCLUDE_DIRECTORIES ${spisor_library_SOURCE_DIR}/src)
 # The threads, the random source, the removal of a file and the JSON editor of runtime, and the reader of this process's
 # environment, which spisor_program holds and no public header offers yet.
 set_property(SOURCE src/hook_limit.c src/session_file.c src/start_settings.c src/stoppable_fetch.c APPEND PROPERTY

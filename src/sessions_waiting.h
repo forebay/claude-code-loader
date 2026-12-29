@@ -14,8 +14,9 @@
 void leave_session(const char *folder, const cJSON *session, int64_t seen_at);
 
 /**
- * Those left in folder, {name of the file: the session}, the oldest first and null for one that is damaged or too large. What
- * is no file or cannot be read right now is left out, as whoever took it in may be removing it. NULL when memory runs out.
+ * Those left in folder, {name of the file: the session}, the oldest first and null for one that is damaged, too large or
+ * without a time. What is no file or cannot be read right now is left out, as whoever took it in may be removing it. NULL when
+ * memory runs out.
  */
 cJSON *waiting_sessions(const char *folder);
 

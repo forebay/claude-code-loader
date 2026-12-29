@@ -55,30 +55,6 @@ static const char *filled_member(const cJSON *object, const char *name) {
     return filled_text(json_text(object, name));
 }
 
-static cJSON *recorded_session(const cJSON *kept) {
-    cJSON *session = cJSON_CreateObject();
-    return whole_or_nothing(session, session != NULL && add_text_or_null(session, "id", kept, "id") &&
-                                         add_text_or_null(session, "folder", kept, "folder") &&
-                                         add_number_or_null(session, "seenAt", kept, "seenAt") &&
-                                         add_text_or_null(session, "model", kept, "model") &&
-                                         add_text_or_null(session, "title", kept, "title"));
-}
-
-/** Adds the sessions of record to sessions, up to the most kept; 0 when memory runs out. */
-static int add_recorded(cJSON *sessions, const cJSON *record) {
-    int count = cJSON_GetArraySize(sessions);
-    const cJSON *kept;
-    cJSON_ArrayForEach(kept, items_of(record)) {
-        if (count < MOST_SESSIONS && filled_member(kept, "id") != NULL) {
-            if (!add_list_item(sessions, recorded_session(kept))) {
-                return 0;
-            }
-            count++;
-        }
-    }
-    return 1;
-}
-
 static cJSON *unreadable_refusal(void) {
     static const char *const UNREADABLE = "the record of your earlier sessions cannot be read";
     return cli_refusal(&UNREADABLE, 1, "look whether another program holds it");
@@ -162,39 +138,32 @@ static int put_session(cJSON *sessions, const cJSON *session) {
     return 1;
 }
 
-/** Has the sessions seen after `now`, by a clock that was wrong, count as seen at `instead`. */
-static void set_back(cJSON *sessions, double now, double instead) {
+/** Has the sessions of a time later than `seen_at`, which a clock that was wrong told, count as seen just before it. */
+static void set_back(cJSON *sessions, double seen_at) {
     cJSON *session;
     cJSON_ArrayForEach(session, sessions) {
-        if (when_seen(session) > now) {
-            cJSON_SetNumberValue(cJSON_GetObjectItemCaseSensitive(session, "seenAt"), instead);
+        if (when_seen(session) > seen_at) {
+            cJSON_SetNumberValue(cJSON_GetObjectItemCaseSensitive(session, "seenAt"), seen_at - 1);
         }
     }
 }
 
-/** When the first of those that wait was seen, `now` for none. */
-static double earliest_of(const cJSON *waiting, double now) {
-    double earliest = now;
-    const cJSON *session;
-    cJSON_ArrayForEach(session, waiting) {
-        earliest = !cJSON_IsNull(session) && when_seen(session) < earliest ? when_seen(session) : earliest;
-    }
-    return earliest;
-}
-
 /**
- * The sessions of record with those that wait; NULL when memory runs out.
+ * The newest sessions of record and of those that wait, the last started first, none of them later than `seen_at`; NULL when
+ * memory runs out.
  *
- * @implNote Those the record has ahead of the clock count as seen no later than any that waits, or enough of them would push
- * it out.
+ * @implNote The record is gone through from its end, so those of one time keep their order.
  */
-static cJSON *with_waiting(const cJSON *record, cJSON *waiting) {
-    double now = (double)now_milliseconds();
+static cJSON *sorted_sessions(cJSON *record, cJSON *waiting, int64_t seen_at) {
     cJSON *sessions = cJSON_CreateArray();
-    int is_whole = sessions != NULL && add_recorded(sessions, record);
+    int is_whole = sessions != NULL;
+    const cJSON *first = items_of(record) == NULL ? NULL : items_of(record)->child;
     const cJSON *session;
-    set_back(waiting, now, now);
-    set_back(sessions, now, earliest_of(waiting, now));
+    set_back(record, (double)seen_at);
+    set_back(waiting, (double)seen_at);
+    for (session = first == NULL ? NULL : first->prev; session != NULL; session = session == first ? NULL : session->prev) {
+        is_whole = is_whole && (filled_member(session, "id") == NULL || put_session(sessions, session));
+    }
     cJSON_ArrayForEach(session, waiting) {
         is_whole = is_whole && (cJSON_IsNull(session) || put_session(sessions, session));
     }
@@ -206,7 +175,7 @@ cJSON *sessions_seen(const char *folder, cJSON **refusal) {
     cJSON *waiting = waiting_sessions(folder);
     cJSON *record = NULL;
     record_state state = read_record(folder, &record);
-    cJSON *sessions = state == RECORD_READ && waiting != NULL ? with_waiting(record, waiting) : NULL;
+    cJSON *sessions = state == RECORD_READ && waiting != NULL ? sorted_sessions(record, waiting, now_milliseconds()) : NULL;
     *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : state == RECORD_DAMAGED ? damaged_refusal() : NULL;
     cJSON_Delete(record);
     cJSON_Delete(waiting);
@@ -223,13 +192,13 @@ static int write_record(const char *folder, const cJSON *sessions) {
     return is_written;
 }
 
-/** Puts those that wait and session, which may not wait for want of room, into the record, under its lock. */
-static void renew_record(const char *folder, const cJSON *session) {
+/** Puts those that wait and session, seen at `seen_at`, into the record, under its lock; it may not wait for want of room. */
+static void renew_record(const char *folder, const cJSON *session, int64_t seen_at) {
     cJSON *waiting = waiting_sessions(folder);
     cJSON *record = NULL;
     record_state state = read_record(folder, &record);
     int is_usable = waiting != NULL && (state == RECORD_READ || state == RECORD_DAMAGED);
-    cJSON *sessions = is_usable ? with_waiting(record, waiting) : NULL;
+    cJSON *sessions = is_usable ? sorted_sessions(record, waiting, seen_at) : NULL;
     if (sessions != NULL && put_session(sessions, session) && write_record(folder, sessions)) {
         remove_waiting(folder, waiting);
     }
@@ -283,7 +252,7 @@ void see_session(const char *folder, const cJSON *told, int64_t seen_at) {
     }
     spisor_lock *lock = session == NULL ? NULL : lock_record(folder);
     if (lock != NULL) {
-        renew_record(folder, session);
+        renew_record(folder, session, seen_at);
         remove_unfinished(folder, seen_at);
         spisor_unlock(lock);
     }
