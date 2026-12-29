@@ -13,7 +13,7 @@ static void expect_counted(const char *known_json, const char *fallback, const c
     cJSON *listing = cJSON_Parse("{\"data\": [{\"id\": \"here\", \"max_input_tokens\": 200000}]}");
     cJSON *known = cJSON_Parse(known_json);
     cJSON *expected = cJSON_Parse(expected_ids);
-    model_sizes sizes = {listing, known};
+    model_sizes sizes = {listing, known, NULL};
     session_models models = {cJSON_Parse("[\"here\"]"), fallback, 0, "far", 0, 0, 0, NULL, NULL};
     CHECK(count_awaited_models(&sizes, &models));
     CHECK(cJSON_Compare(models.ids, expected, 1));

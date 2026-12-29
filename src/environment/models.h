@@ -22,13 +22,7 @@ int mapped_models_init(mapped_models *mapped);
 
 void mapped_models_end(mapped_models *mapped);
 
-/**
- * Fills `ids` with what each chosen model is listed by, each once; 0 when memory runs out. The front door lists a model
- * under its full id where two providers offer it, else under its own. One it does not list goes by its full id when a size
- * is known under that, else by its own.
- *
- * @implNote A listing names no provider, so an own id that another provider alone offers now counts as the chosen one.
- */
+/** Fills `ids` with what each chosen model counts by (counted_id), each once; 0 when memory runs out. */
 int name_chosen_as_listed(mapped_models *mapped, const model_sizes *sizes);
 
 /** Names everything of *mapped so, once after hand_models; 0 when memory runs out. */

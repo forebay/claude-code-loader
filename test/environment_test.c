@@ -388,6 +388,34 @@ static void a_model_two_providers_offer_counts_with_the_size_its_own_states(void
     cJSON_Delete(recorded);
 }
 
+/** alpha is slow and beta alone lists a larger `twin`, so what was known of alpha's counts and is kept. */
+static void what_is_known_of_a_model_survives_another_of_its_name(void) {
+    cJSON *recorded = listing_of_two();
+    cJSON *users = cJSON_CreateObject();
+    cJSON *expected = cJSON_Parse("{\"beta:twin\": {\"window\": 64000, \"output\": 8000}}");
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    cJSON_ReplaceItemInObjectCaseSensitive(recorded, "listing", cJSON_Parse("[{\"id\": \"twin\", \"max_input_tokens\": 500000, \"max_tokens\": 32000}]"));
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    keep_sizes(session.cache, LAUNCHED, expected);
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    const char *window = spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE);
+    check_text(window == NULL ? "none" : window, "64000", "the smaller context");
+    CHECK(cJSON_GetArraySize(models.lines) == 1);
+    CHECK(models.lines->child != NULL && strstr(models.lines->child->valuestring, "so the smaller context counts") != NULL);
+    cJSON *kept = known_sizes(session.cache, LAUNCHED);
+    expect_json(kept, expected, "the sizes kept", "one of two providers");
+    cJSON_Delete(kept);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(expected);
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
+}
+
 /** Expects the first recorded launch, with these variables and files of the user's instead, to start with `expected`. */
 static void expect_started_with(const cJSON *launches, const char *environment, const char *files, const char *expected) {
     cJSON *launch = cJSON_Duplicate(cJSON_GetArrayItem(launches, 0), 1);
@@ -462,6 +490,7 @@ int main(void) {
     what_a_late_provider_offers_is_learned_for_the_next_start();
     a_slot_only_the_front_door_knows_limits_the_session();
     a_model_two_providers_offer_counts_with_the_size_its_own_states();
+    what_is_known_of_a_model_survives_another_of_its_name();
     a_login_of_the_users_stays_the_only_one(launches);
     an_address_the_front_door_passes_on_to_gives_way_to_it(launches);
     nothing_is_started_when_the_users_token_is_for_another_address();
