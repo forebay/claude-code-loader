@@ -43,10 +43,9 @@
 #define ASKED_ADDRESS ADDRESS "/an-entry-nobody-is-told"
 #define FOREIGN "https://gateway.example"
 #define DOOR(rest) "{\"authorization\": \"Bearer placeholder\"" rest "}"
-#define MANIFEST                                                                                                      \
-    "{\"id\": \"" FRONT_DOOR "\", \"version\": \"1.0.0\", \"config\": {\"defaults\": {\"upstream\": "                  \
-    "\"https://api.anthropic.com\", \"routing\": {\"defaultOutput\": 64000}}}, "                                     \
-    "\"access\": [{\"kind\": \"network\", \"target\": \"setting:upstream\", \"mode\": \"connect\"}]}"
+#define CONFIG                                                                                                        \
+    ", \"config\": {\"defaults\": {\"upstream\": \"https://api.anthropic.com\", \"routing\": {\"defaultOutput\": 64000}}}, "    \
+    "\"access\": [{\"kind\": \"network\", \"target\": \"setting:upstream\", \"mode\": \"connect\"}]"
 
 typedef struct started_loader {
     program run;
@@ -72,17 +71,7 @@ static void set_door(const host_world *world, const char *door) {
 }
 
 static void set_whole_door(const host_world *world) {
-    char *manifest = runtime_joined(world->signals, "plugin.json");
-    cJSON *door = json_of(DOOR(""), strlen(DOOR("")));
-    write_file(manifest, MANIFEST);
-    cJSON_AddStringToObject(door, "address", ADDRESS);
-    cJSON_AddStringToObject(door, "askedAddress", ASKED_ADDRESS);
-    cJSON_AddStringToObject(door, "manifest", manifest);
-    char *text = cJSON_PrintUnformatted(door);
-    set_door(world, text);
-    cJSON_free(text);
-    cJSON_Delete(door);
-    spisor_memory_release(manifest);
+    set_door(world, DOOR(", \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\"" CONFIG));
 }
 
 /** Lists the front door as a plugin with actions, which the host of its language runs. */
@@ -257,7 +246,9 @@ static void it_starts_claude_code_with_what_was_typed(host_world *world) {
     check_text(variable_of(&started, "ANTHROPIC_BASE_URL"), ASKED_ADDRESS, "the front door");
     check_text(variable_of(&started, "ANTHROPIC_AUTH_TOKEN"), "placeholder", "what it signs in with");
     expect_contains(started.run.err, "a line of the layers", "what the layers say");
-    expect_contains(variable_of(&started, TOLD_LINES_VARIABLE), "a line of the layers", "what its hook is told");
+    expect_contains(started.run.err, "a line that passes", "what is over once it was read");
+    expect_contains(variable_of(&started, TOLD_LINES_VARIABLE), "a line of the layers; what to do about it", "what its hook is told");
+    CHECK(strstr(variable_of(&started, TOLD_LINES_VARIABLE), "passes") == NULL);
     expect_contains(variable_of(&started, "STAND_IN_NOTE"), "\"" TOLD_LINES_VARIABLE "\"", "what a launch inside goes without");
     forget(&started);
     launch_with(world, &started, LOADER, NULL, NULL, 0);
@@ -380,6 +371,13 @@ static cJSON *environment_inside(const started_loader *started) {
     return inside;
 }
 
+/** The variables started was handed, in one order and without the note, which stays for a launch further in; freed. */
+static char *handed_beside_the_note(const started_loader *started) {
+    cJSON *handed = cJSON_GetObjectItemCaseSensitive(started->claude, "environment");
+    cJSON_DeleteItemFromObjectCaseSensitive(handed, "STAND_IN_NOTE");
+    return sorted_text(handed);
+}
+
 /** A page asks Claude Code who is signed in, which has to answer of the user and not of the session around it. */
 static void inside_a_session_the_users_own_login_is_asked_for(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
@@ -399,9 +397,10 @@ static void inside_a_session_the_users_own_login_is_asked_for(host_world *world)
     cJSON *found = environment_inside(&around);
     begin_in(world, &inside, STATUS, found);
     end(world, &inside, 0, "the login, inside it");
-    char *expected = sorted_text(cJSON_GetObjectItemCaseSensitive(outside.claude, "environment"));
-    char *handed = sorted_text(cJSON_GetObjectItemCaseSensitive(inside.claude, "environment"));
+    char *expected = handed_beside_the_note(&outside);
+    char *handed = handed_beside_the_note(&inside);
     check_text(handed, expected, "the user's own, inside a session");
+    CHECK(strstr(inside.run.err, "around this one") == NULL);
     cJSON_free(handed);
     cJSON_free(expected);
     cJSON_Delete(found);
@@ -440,6 +439,45 @@ static void expect_inside(host_world *world, const started_loader *around, const
     forget(&inside);
 }
 
+/** Expects Claude Code started in the session of around, with note in place of its note unless NULL, to be told said and no value. */
+static void expect_told_inside(host_world *world, const started_loader *around, const char *note, const char *said, const char *label) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader inside;
+    cJSON *found = environment_inside(around);
+    if (note != NULL) {
+        set_variable(found, "STAND_IN_NOTE", note);
+    }
+    begin_in(world, &inside, BARE, found);
+    end(world, &inside, 0, label);
+    expect_contains(inside.run.err, said, label);
+    CHECK(inside.run.err != NULL && strstr(inside.run.err, "hidden") == NULL);
+    cJSON_Delete(found);
+    forget(&inside);
+}
+
+/** An address the user gives inside a session is theirs, whatever the launch around replaced. */
+static void an_address_set_inside_a_session_is_the_users(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const STATUS[] = {"open", "auth", "status", NULL};
+    started_loader around;
+    started_loader inside;
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "the session");
+    cJSON *found = environment_inside(&around);
+    set_variable(found, "ANTHROPIC_BASE_URL", "https://other.example");
+    begin_in(world, &inside, STATUS, found);
+    end(world, &inside, 0, "inside it");
+    check_text(variable_of(&inside, "ANTHROPIC_BASE_URL"), "https://other.example", "the address given inside");
+    CHECK(strstr(inside.run.err, "around this one") == NULL);
+    cJSON_Delete(found);
+    cJSON_Delete(users);
+    forget(&inside);
+    forget(&around);
+}
+
 /** Every hook, server and command of the session can read the note, also where Claude Code keeps the variable itself back. */
 static void no_secret_of_the_user_is_in_the_note(host_world *world) {
 #define GATEWAY "https://gateway.example/hidden-path"
@@ -464,6 +502,8 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
     expect_inside(world, &around, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: hidden-header");
     expect_inside(world, &around, "ANTHROPIC_API_KEY", "hidden-key");
     expect_inside(world, &around, "ANTHROPIC_BASE_URL", "unset");
+    expect_told_inside(world, &around, NULL, "a secret may be in it: ANTHROPIC_BASE_URL, which this cc does not use", "a lost address");
+    expect_told_inside(world, &around, "", "each stays as it is now", "a note nobody can read");
     forget(&around);
     expect_no_secret_noted(world, users,
                            "{\"env\": {\"ANTHROPIC_API_KEY\": \"\", \"CLAUDE_CODE_OAUTH_TOKEN\": \"\", \"ANTHROPIC_AUTH_TOKEN\": \"\"}}",
@@ -476,6 +516,7 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
                            "\"ANTHROPIC_CUSTOM_HEADERS\": \"x-of-settings: hidden-too\"}}",
                            &around, "a proxy and headers of the settings");
     expect_inside(world, &around, "HTTPS_PROXY", "http://user:hidden-other@127.0.0.1:9");
+    expect_told_inside(world, &around, NULL, "HTTPS_PROXY as it left it; ANTHROPIC_BASE_URL, which", "a proxy too");
     forget(&around);
     write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
     cJSON_Delete(users);
@@ -621,8 +662,8 @@ static void without_the_front_doors_address_nothing_starts(host_world *world) {
          "is not running", "start again"},
         {DOOR(""), FRONT_DOOR " runs and declares no port", "a version of " FRONT_DOOR " that declares one"},
         {DOOR(", \"address\": \"" ADDRESS "\""), "asks for the secret of this session, which cannot be read", "start again"},
-        {DOOR(", \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\", \"manifest\": \"nowhere.json\""),
-         "nowhere.json", "install " FRONT_DOOR " again"},
+        {DOOR(", \"address\": \"" ADDRESS "\", \"askedAddress\": \"" ASKED_ADDRESS "\""),
+         "what " FRONT_DOOR " says of its settings cannot be read", "install " FRONT_DOOR " again"},
     };
     for (size_t index = 0; index < sizeof CASES / sizeof *CASES; index++) {
         started_loader started;
@@ -1125,6 +1166,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     what_is_ours_alone_no_settings_replace(&world);
     inside_a_session_the_users_own_login_is_asked_for(&world);
     no_secret_of_the_user_is_in_the_note(&world);
+    an_address_set_inside_a_session_is_the_users(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);
     a_lost_map_is_told(&world);
