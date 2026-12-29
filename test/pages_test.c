@@ -738,8 +738,8 @@ static void sessions_no_key_can_name_are_told_alone(void) {
                      "{\"kind\": \"interactive\", \"status\": \"a new state\"}]", "[]");
     open_sessions_page();
     book_expect(&opened.book, "row One | ~/orchard | idle | ");
-    book_expect(&opened.book, "told Two | ~/orchard | idle | ");
-    book_expect(&opened.book, "told no title | a folder not told | not known | ");
+    book_expect(&opened.book, "told Two | ~/orchard | idle\n");
+    book_expect(&opened.book, "told no title | a folder not told | not known\n");
     end_book();
 }
 
