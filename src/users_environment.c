@@ -31,6 +31,39 @@ static int is_kept(const cJSON *kept, const char *name) {
     return 0;
 }
 
+/** Whether a key or a token is there, and each that is there is the user's own. */
+static int is_login_known(const users_variables *users) {
+    static const char *const LOGINS[] = {CLAUDE_KEY_VARIABLE, CLAUDE_TOKEN_VARIABLE};
+    int is_known = 0;
+    for (size_t index = 0; index < sizeof LOGINS / sizeof *LOGINS; index++) {
+        const char *login = spisor_program_variable(users->found.variables, LOGINS[index]);
+        if (login != NULL && *login != '\0') {
+            if (is_kept(users->found.kept, LOGINS[index])) {
+                return 0;
+            }
+            is_known = 1;
+        }
+    }
+    return is_known;
+}
+
+/** Puts the user's address in place of the front door's, or takes it out with all that was meant for it; 0 when memory runs out. */
+static int put_address_back(users_variables *users) {
+    static const char *const MEANT_FOR_IT[] = {CLAUDE_ADDRESS_VARIABLE, CLAUDE_KEY_VARIABLE, CLAUDE_TOKEN_VARIABLE, CLAUDE_HEADERS_VARIABLE};
+    cJSON *variables = users->found.variables;
+    char *address = NULL;
+    if (is_login_known(users) && !find_told_upstream(variables, &address)) {
+        return 0;
+    }
+    users->is_address_lost = address == NULL;
+    for (size_t index = 0; users->is_address_lost && index < sizeof MEANT_FOR_IT / sizeof *MEANT_FOR_IT; index++) {
+        forget_variable(variables, MEANT_FOR_IT[index]);
+    }
+    int is_put = address == NULL || spisor_program_set_variable(variables, CLAUDE_ADDRESS_VARIABLE, address);
+    spisor_memory_release(address);
+    return is_put;
+}
+
 spisor_program_layers_launch own_launch(const cJSON *environment) {
     return (spisor_program_layers_launch){LOADER_ID, LOADER_COMMAND, environment, 0};
 }
@@ -42,12 +75,9 @@ int users_environment(spisor_program *program, const cJSON *environment, users_v
         return 0;
     }
     cJSON *variables = users->found.variables;
-    users->is_address_lost = is_kept(users->found.kept, CLAUDE_ADDRESS_VARIABLE) &&
-                             is_of_a_launch(spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE));
-    if (users->is_address_lost) {
-        forget_variable(variables, CLAUDE_ADDRESS_VARIABLE);
-    }
-    return forget_upstream(variables);
+    int is_replaced = is_kept(users->found.kept, CLAUDE_ADDRESS_VARIABLE) &&
+                      is_of_a_launch(spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE));
+    return (!is_replaced || put_address_back(users)) && forget_upstream(variables);
 }
 
 void users_environment_end(users_variables *users) {
@@ -91,8 +121,9 @@ int add_note_without_secrets(spisor_program *program, cJSON *environment, const 
 static int is_left_changed(const users_variables *users, const cJSON *given, int is_token_ours, const char *name) {
     const char *before = spisor_program_variable(users->found.variables, name);
     const char *after = spisor_program_variable(given, name);
+    int is_left_out = users->is_address_lost && (is_variable(name, CLAUDE_KEY_VARIABLE) || is_variable(name, CLAUDE_TOKEN_VARIABLE));
     int is_same = before == NULL || after == NULL ? before == after : strcmp(before, after) == 0;
-    return is_same && !is_variable(name, CLAUDE_ADDRESS_VARIABLE) && !is_variable(name, CLAUDE_HEADERS_VARIABLE) &&
+    return is_same && !is_left_out && !is_variable(name, CLAUDE_ADDRESS_VARIABLE) && !is_variable(name, CLAUDE_HEADERS_VARIABLE) &&
            !(is_token_ours && is_variable(name, CLAUDE_TOKEN_VARIABLE));
 }
 
@@ -116,7 +147,8 @@ static int add_changed(const char *names, int is_address_lost, cJSON *lines) {
     int has_names = *names != '\0';
     const char *parts[] = {AROUND " changed what you had and noted only the names, since a secret may be in it; this " LOADER_COMMAND " ",
                            has_names ? "goes by what that one left in " : "", names, has_names && is_address_lost ? " and " : "",
-                           is_address_lost ? "does not use your " CLAUDE_ADDRESS_VARIABLE : ""};
+                           is_address_lost ? "does not use your " CLAUDE_ADDRESS_VARIABLE ", nor a key, a token or headers you had for it: "
+                                             "for these, run it in a window outside this session" : ""};
     return add_line(lines, parts, sizeof parts / sizeof *parts);
 }
 

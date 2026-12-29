@@ -100,6 +100,27 @@ int tell_upstream(cJSON *environment, const char *upstream) {
     return is_told;
 }
 
+int find_told_upstream(const cJSON *environment, char **upstream) {
+    const char *line = spisor_program_variable(environment, CLAUDE_HEADERS_VARIABLE);
+    *upstream = NULL;
+    while (line != NULL && *line != '\0' && !is_ours(line)) {
+        line += strcspn(line, "\n");
+        line += *line == '\n';
+    }
+    if (line == NULL || *line == '\0') {
+        return 1;
+    }
+    const char *value = strchr(line, ':') + 1;
+    value += strspn(value, SPACES);
+    size_t length = strcspn(value, "\n" SPACES);
+    *upstream = length == 0 ? NULL : spisor_memory_allocate(length + 1);
+    if (*upstream != NULL) {
+        memcpy(*upstream, value, length);
+        (*upstream)[length] = '\0';
+    }
+    return length == 0 || *upstream != NULL;
+}
+
 int forget_upstream(cJSON *environment) {
     const char *headers = spisor_program_variable(environment, CLAUDE_HEADERS_VARIABLE);
     char *users = users_headers(headers == NULL ? "" : headers);
