@@ -1,8 +1,8 @@
 #ifndef PAGES_QUESTIONS_H
 #define PAGES_QUESTIONS_H
 
-#include "ask.h"
 #include "environment/session.h"
+#include "program/asker.h"
 
 /** @file What the pages ask Claude Code. A page names what it shows, and that is asked once it can be. */
 
@@ -24,14 +24,14 @@ typedef enum page_question {
 #define ASKS(question) (1u << (question))
 
 typedef struct page_questions {
-    claude_place at;
+    spisor_program_asked_place at;
     /** Claude Code's path, which `at` points at; NULL while there is none. */
     char *binary;
     int is_search_refused;
-    claude_asker *askers[PAGE_QUESTION_COUNT];
+    spisor_program_asker *askers[PAGE_QUESTION_COUNT];
     int is_due[PAGE_QUESTION_COUNT];
     /** What was known when page_questions_look last looked. */
-    claude_answer known[PAGE_QUESTION_COUNT];
+    spisor_program_answer known[PAGE_QUESTION_COUNT];
     /** What application_state says of it. */
     cJSON *application;
 } page_questions;
@@ -62,8 +62,8 @@ int page_questions_change(page_questions *questions, const cJSON *words);
 int is_plugin_changing(const page_questions *questions);
 
 /**
- * Waits as claude_wait for the change, 1 where none runs, and looks at what came of it, which is CLAUDE_NOT_ASKED where
- * memory runs out.
+ * Waits as spisor_program_wait_for_asker for the change, 1 where none runs, and looks at what came of it, which is
+ * SPISOR_PROGRAM_NOT_ASKED where memory runs out.
  */
 int page_questions_wait_for_change(page_questions *questions, unsigned milliseconds);
 

@@ -1,7 +1,7 @@
 #ifndef SESSIONS_H
 #define SESSIONS_H
 
-#include "ask.h"
+#include "program/asker.h"
 
 /**
  * Asks for the sessions Claude Code knows of now, those that run and the finished ones in the background, as an array of
@@ -11,7 +11,7 @@
  * wait. `startedAt` is in milliseconds since 1970. `open` holds the words after `claude` that bring the session into this
  * terminal, null for one open in another terminal, which nothing can bring here. What Claude Code does not say is null.
  */
-extern const claude_question CLAUDE_SESSIONS_QUESTION;
+extern const spisor_program_question CLAUDE_SESSIONS_QUESTION;
 
 /**
  * Those of `seen`, what sessions_seen answers, that are not among `open`, the answer to the question or NULL for none,

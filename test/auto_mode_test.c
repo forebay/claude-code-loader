@@ -27,14 +27,14 @@ static void the_rules_have_a_title_each(void) {
     asking_page page;
     open_page(&page, "auto-mode");
     answer_as_recorded(&page, "auto-mode-config.out", "auto-mode-config-two-of-each.json");
-    claude_answer answer = answer_to(&page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
-    CHECK(answer.state == CLAUDE_ANSWERED);
+    spisor_program_answer answer = answer_to(&page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
+    CHECK(answer.state == SPISOR_PROGRAM_ANSWERED);
     CHECK(cJSON_GetArraySize(member(answer.value, "softDeny")) == 2);
     expect_title(answer.value, "allow", 0, "Security Discussion", "Reading, discussing");
     expect_title(answer.value, "softDeny", 0, "Git Destructive", "A force-push");
     expect_title(answer.value, "hardDeny", 0, "Data Exfiltration", "Sensitive data");
     expect_title(answer.value, "environment", 0, "Organization", "None configured");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auto-mode-config.out",
                "{\"allow\":[\"[any: kind] x\"],\"soft_deny\":[7],\"hard_deny\":[],\"environment\":[\"Our farm\"]}");
     answer = answer_to(&page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
@@ -42,11 +42,11 @@ static void the_rules_have_a_title_each(void) {
                 "{\"allow\":[{\"title\":\"[any: kind] x\",\"text\":null}],\"softDeny\":[],\"hardDeny\":[],"
                 "\"environment\":[{\"title\":\"Our farm\",\"text\":null}]}",
                 "rules of one part");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     write_text(page.folder, "auto-mode-config.out", "{\"rules\":[]}");
     answer = answer_to(&page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
     expect_failure(&answer, "did not answer with the rules", "another form");
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
     close_page(&page);
 }
 
@@ -55,9 +55,9 @@ static void expect_rule(const asking_page *page, const char *rule, const char *t
     char text[512];
     snprintf(text, sizeof text, "{\"allow\":[\"%s\"],\"soft_deny\":[],\"hard_deny\":[],\"environment\":[]}", rule);
     write_text(page->folder, "auto-mode-config.out", text);
-    claude_answer answer = answer_to(page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
+    spisor_program_answer answer = answer_to(page, &CLAUDE_AUTO_MODE_QUESTION, NULL);
     expect_json(cJSON_GetArrayItem(member(answer.value, "allow"), 0), told, rule);
-    claude_free_answer(&answer);
+    spisor_program_free_answer(&answer);
 }
 
 static void a_title_loses_nothing_the_user_wrote(void) {
