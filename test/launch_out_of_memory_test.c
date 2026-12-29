@@ -318,8 +318,8 @@ static int tell_of_users(cJSON **refusal) {
     users_environment_end(&users);
     if (is_told) {
         check_text(cJSON_GetStringValue(cJSON_GetArrayItem(lines, 0)),
-                   "the cc around this one changed what you had and noted only the names, since a secret may be in it: "
-                   "HTTPS_PROXY, ANTHROPIC_API_KEY as it left it; ANTHROPIC_BASE_URL, which this cc does not use",
+                   "the cc around this one changed what you had and noted only the names, since a secret may be in it; "
+                   "this cc goes by what that one left in HTTPS_PROXY, ANTHROPIC_API_KEY and does not use your ANTHROPIC_BASE_URL",
                    "what the user is told");
     }
     cJSON_Delete(lines);

@@ -502,7 +502,7 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
     expect_inside(world, &around, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: hidden-header");
     expect_inside(world, &around, "ANTHROPIC_API_KEY", "hidden-key");
     expect_inside(world, &around, "ANTHROPIC_BASE_URL", "unset");
-    expect_told_inside(world, &around, NULL, "a secret may be in it: ANTHROPIC_BASE_URL, which this cc does not use", "a lost address");
+    expect_told_inside(world, &around, NULL, "a secret may be in it; this cc does not use your ANTHROPIC_BASE_URL", "a lost address");
     expect_told_inside(world, &around, "", "each stays as it is now", "a note nobody can read");
     forget(&around);
     expect_no_secret_noted(world, users,
@@ -516,7 +516,7 @@ static void no_secret_of_the_user_is_in_the_note(host_world *world) {
                            "\"ANTHROPIC_CUSTOM_HEADERS\": \"x-of-settings: hidden-too\"}}",
                            &around, "a proxy and headers of the settings");
     expect_inside(world, &around, "HTTPS_PROXY", "http://user:hidden-other@127.0.0.1:9");
-    expect_told_inside(world, &around, NULL, "HTTPS_PROXY as it left it; ANTHROPIC_BASE_URL, which", "a proxy too");
+    expect_told_inside(world, &around, NULL, "left in HTTPS_PROXY, ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN and does not use your ANTHROPIC_BASE_URL", "a proxy too");
     forget(&around);
     write_in(world->base.portable, "access/" FRONT_DOOR ".json", "{\"upstream\": \"" FOREIGN "\"}");
     cJSON_Delete(users);
