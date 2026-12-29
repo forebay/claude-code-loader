@@ -4,9 +4,9 @@
 
 #include "cli/refusal.h"
 #include "folder_names.h"
-#include "now.h"
 #include "path_in.h"
 #include "said.h"
+#include "sessions_waiting.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
 #include "spisor/json_file.h"
@@ -20,8 +20,6 @@
 #define UNFINISHED_NUMBER_LENGTH 16
 #define LOCK_FILE "sessions.lock"
 #define MOST_SESSIONS 200
-#define LOCK_MILLISECONDS 200
-#define LOCK_PAUSE_MILLISECONDS 10
 
 typedef enum record_state { RECORD_READ, RECORD_DAMAGED, RECORD_UNREADABLE, RECORD_OUT_OF_MEMORY } record_state;
 
@@ -65,13 +63,12 @@ static cJSON *recorded_session(const cJSON *kept) {
                                          add_text_or_null(session, "title", kept, "title"));
 }
 
-/** Adds the sessions of record to sessions, without the one called id, up to the most kept; 0 when memory runs out. */
-static int add_recorded(cJSON *sessions, const cJSON *record, const char *id) {
+/** Adds the sessions of record to sessions, up to the most kept; 0 when memory runs out. */
+static int add_recorded(cJSON *sessions, const cJSON *record) {
     int count = cJSON_GetArraySize(sessions);
     const cJSON *kept;
     cJSON_ArrayForEach(kept, items_of(record)) {
-        const char *other = filled_member(kept, "id");
-        if (count < MOST_SESSIONS && other != NULL && (id == NULL || strcmp(other, id) != 0)) {
+        if (count < MOST_SESSIONS && filled_member(kept, "id") != NULL) {
             if (!add_list_item(sessions, recorded_session(kept))) {
                 return 0;
             }
@@ -91,19 +88,9 @@ static cJSON *damaged_refusal(void) {
     return cli_refusal(&DAMAGED, 1, "the next session that starts begins it anew");
 }
 
-cJSON *sessions_seen(const char *folder, cJSON **refusal) {
-    cJSON *record = NULL;
-    record_state state = read_record(folder, &record);
-    cJSON *sessions = state == RECORD_READ ? cJSON_CreateArray() : NULL;
-    *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : state == RECORD_DAMAGED ? damaged_refusal() : NULL;
-    sessions = whole_or_nothing(sessions, sessions != NULL && add_recorded(sessions, record, NULL));
-    cJSON_Delete(record);
-    return sessions;
-}
-
-static const cJSON *recorded_as(const cJSON *record, const char *id) {
-    const cJSON *kept;
-    cJSON_ArrayForEach(kept, items_of(record)) {
+static cJSON *recorded_as(const cJSON *sessions, const char *id) {
+    cJSON *kept;
+    cJSON_ArrayForEach(kept, sessions) {
         const char *other = json_text(kept, "id");
         if (other != NULL && strcmp(other, id) == 0) {
             return kept;
@@ -112,43 +99,116 @@ static const cJSON *recorded_as(const cJSON *record, const char *id) {
     return NULL;
 }
 
-/** Adds what told says under told_name, and what the record already says under name when it does not. */
-static int add_newest(cJSON *session, const char *name, const cJSON *told, const char *told_name, const cJSON *kept) {
-    return filled_member(told, told_name) != NULL ? add_text_or_null(session, name, told, told_name)
-                                                : add_text_or_null(session, name, kept, name);
+/** Adds what newer says under name, and what the record already says there when it does not. */
+static int add_newest(cJSON *session, const char *name, const cJSON *newer, const cJSON *kept) {
+    return add_text_or_null(session, name, filled_member(newer, name) != NULL ? newer : kept, name);
 }
 
 /** @implNote Claude Code tells the model of a new session only, so one taken up again keeps the model it had. */
-static cJSON *told_session(const cJSON *told, const cJSON *kept, int64_t seen_at) {
+static cJSON *renewed_session(const cJSON *newer, const cJSON *kept) {
+    cJSON *session = cJSON_CreateObject();
+    return whole_or_nothing(session, session != NULL && add_text_or_null(session, "id", newer, "id") &&
+                                         add_newest(session, "folder", newer, kept) &&
+                                         add_number_or_null(session, "seenAt", newer, "seenAt") &&
+                                         add_newest(session, "model", newer, kept) &&
+                                         add_newest(session, "title", newer, kept));
+}
+
+/** The session Claude Code told a hook of, as the record has it. */
+static cJSON *told_session(const cJSON *told, int64_t seen_at) {
     cJSON *session = cJSON_CreateObject();
     return whole_or_nothing(session, session != NULL && add_text_or_null(session, "id", told, "session_id") &&
-                                         add_newest(session, "folder", told, "cwd", kept) &&
+                                         add_text_or_null(session, "folder", told, "cwd") &&
                                          cJSON_AddNumberToObject(session, "seenAt", (double)seen_at) != NULL &&
-                                         add_newest(session, "model", told, "model", kept) &&
-                                         add_newest(session, "title", told, "session_title", kept));
+                                         add_text_or_null(session, "model", told, "model") &&
+                                         add_text_or_null(session, "title", told, "session_title"));
 }
 
-static void write_record(const char *folder, const cJSON *sessions) {
-    char *path = path_in(folder, RECORD_FILE);
-    char *text = cJSON_PrintUnformatted(sessions);
-    if (path != NULL && text != NULL) {
-        (void)spisor_replace_private_file(path, (const uint8_t *)text, strlen(text));
+static double when_seen(const cJSON *session) {
+    const cJSON *seen_at = cJSON_GetObjectItemCaseSensitive(session, "seenAt");
+    return cJSON_IsNumber(seen_at) ? seen_at->valuedouble : 0;
+}
+
+/** Where a session seen at `seen_at` stands in sessions, the last started first. */
+static int place_of(const cJSON *sessions, double seen_at) {
+    int place = 0;
+    const cJSON *other;
+    cJSON_ArrayForEach(other, sessions) {
+        if (when_seen(other) <= seen_at) {
+            break;
+        }
+        place++;
     }
-    cJSON_free(text);
-    spisor_memory_release(path);
+    return place;
 }
 
-static void renew_record(const char *folder, const cJSON *told, int64_t seen_at) {
-    const char *id = json_text(told, "session_id");
+/** Puts session in its place among sessions, as one with that of its id there, up to the most kept; 0 when memory runs out. */
+static int put_session(cJSON *sessions, const cJSON *session) {
+    cJSON *kept = recorded_as(sessions, json_text(session, "id"));
+    int is_older = when_seen(kept) > when_seen(session);
+    cJSON *renewed = is_older ? renewed_session(kept, session) : renewed_session(session, kept);
+    if (renewed == NULL) {
+        return 0;
+    }
+    if (kept != NULL) {
+        cJSON_Delete(cJSON_DetachItemViaPointer(sessions, kept));
+    }
+    if (!cJSON_InsertItemInArray(sessions, place_of(sessions, when_seen(renewed)), renewed)) {
+        cJSON_Delete(renewed);
+        return 0;
+    }
+    cJSON_DeleteItemFromArray(sessions, MOST_SESSIONS);
+    return 1;
+}
+
+/** The sessions of record with those that wait; NULL when memory runs out. */
+static cJSON *with_waiting(const cJSON *record, const cJSON *waiting) {
+    cJSON *sessions = cJSON_CreateArray();
+    int is_whole = sessions != NULL && add_recorded(sessions, record);
+    const cJSON *session;
+    cJSON_ArrayForEach(session, waiting) {
+        is_whole = is_whole && (cJSON_IsNull(session) || put_session(sessions, session));
+    }
+    return whole_or_nothing(sessions, is_whole);
+}
+
+/** @implNote Those that wait are read first: one taken in meanwhile is in the record read after them. */
+cJSON *sessions_seen(const char *folder, cJSON **refusal) {
+    cJSON *waiting = waiting_sessions(folder);
     cJSON *record = NULL;
     record_state state = read_record(folder, &record);
-    cJSON *sessions = state == RECORD_READ || state == RECORD_DAMAGED ? cJSON_CreateArray() : NULL;
-    if (sessions != NULL && add_list_item(sessions, told_session(told, recorded_as(record, id), seen_at)) &&
-        add_recorded(sessions, record, id)) {
-        write_record(folder, sessions);
+    cJSON *sessions = state == RECORD_READ && waiting != NULL ? with_waiting(record, waiting) : NULL;
+    *refusal = state == RECORD_UNREADABLE ? unreadable_refusal() : state == RECORD_DAMAGED ? damaged_refusal() : NULL;
+    cJSON_Delete(record);
+    cJSON_Delete(waiting);
+    return sessions;
+}
+
+static int write_record(const char *folder, const cJSON *sessions) {
+    char *path = path_in(folder, RECORD_FILE);
+    char *text = cJSON_PrintUnformatted(sessions);
+    int is_written = path != NULL && text != NULL &&
+                     spisor_replace_private_file(path, (const uint8_t *)text, strlen(text)) == SPISOR_OK;
+    cJSON_free(text);
+    spisor_memory_release(path);
+    return is_written;
+}
+
+/** Puts those that wait and session into the record, under its lock; 0 when it stays as it was. */
+static int renew_record(const char *folder, const cJSON *session) {
+    cJSON *waiting = waiting_sessions(folder);
+    cJSON *record = NULL;
+    record_state state = read_record(folder, &record);
+    int is_usable = waiting != NULL && (state == RECORD_READ || state == RECORD_DAMAGED);
+    cJSON *sessions = is_usable ? with_waiting(record, waiting) : NULL;
+    int is_renewed = sessions != NULL && put_session(sessions, session) && write_record(folder, sessions);
+    if (is_renewed) {
+        remove_waiting(folder, waiting);
     }
     cJSON_Delete(sessions);
     cJSON_Delete(record);
+    cJSON_Delete(waiting);
+    return is_renewed;
 }
 
 /** Whether name is one spisor_replace_private_file writes a record under before it takes the record's place. */
@@ -159,13 +219,14 @@ static int is_unfinished_record(const char *name) {
            strcmp(name + begin + UNFINISHED_NUMBER_LENGTH, UNFINISHED_END) == 0;
 }
 
-/** Removes what hooks that were ended while they wrote left in folder; under the lock none is at work on one. */
-static void remove_unfinished_records(const char *folder) {
+/** Removes what hooks that were ended while they wrote left in folder; under the lock none is at work on a record. */
+static void remove_unfinished(const char *folder, int64_t now) {
     folder_names_state state;
     cJSON *names = folder_names(folder, &state);
     const cJSON *name;
     cJSON_ArrayForEach(name, names) {
-        char *path = is_unfinished_record(name->valuestring) ? path_in(folder, name->valuestring) : NULL;
+        int is_left = is_unfinished_record(name->valuestring) || is_abandoned_waiting(name->valuestring, now);
+        char *path = is_left ? path_in(folder, name->valuestring) : NULL;
         if (path != NULL) {
             remove_file(path);
         }
@@ -174,16 +235,12 @@ static void remove_unfinished_records(const char *folder) {
     cJSON_Delete(names);
 }
 
-/** The lock of the record in folder, waited for no longer than LOCK_MILLISECONDS; NULL when it is not to be had. */
+/** The lock of the record in folder; NULL when it is not to be had at once. */
 static spisor_lock *lock_record(const char *folder) {
     spisor_lock *lock = NULL;
     char *path = path_in(folder, LOCK_FILE);
-    int64_t due = now_milliseconds() + LOCK_MILLISECONDS;
-    for (int waited = 0; path != NULL && waited <= LOCK_MILLISECONDS; waited += LOCK_PAUSE_MILLISECONDS) {
-        if (spisor_try_lock_file(path, &lock) != SPISOR_NONE || now_milliseconds() >= due) {
-            break;
-        }
-        wait_milliseconds(LOCK_PAUSE_MILLISECONDS);
+    if (path != NULL) {
+        (void)spisor_try_lock_file(path, &lock);
     }
     spisor_memory_release(path);
     return lock;
@@ -193,10 +250,15 @@ void see_session(const char *folder, const cJSON *told, int64_t seen_at) {
     if (filled_member(told, "session_id") == NULL || spisor_make_directories(folder) != SPISOR_OK) {
         return;
     }
-    spisor_lock *lock = lock_record(folder);
+    cJSON *session = told_session(told, seen_at);
+    spisor_lock *lock = session == NULL ? NULL : lock_record(folder);
+    int is_renewed = lock != NULL && renew_record(folder, session);
     if (lock != NULL) {
-        renew_record(folder, told, seen_at);
-        remove_unfinished_records(folder);
+        remove_unfinished(folder, seen_at);
         spisor_unlock(lock);
     }
+    if (session != NULL && !is_renewed) {
+        leave_session(folder, session, seen_at);
+    }
+    cJSON_Delete(session);
 }
