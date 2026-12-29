@@ -31,9 +31,14 @@ static int is_kept(const cJSON *kept, const char *name) {
     return 0;
 }
 
+spisor_program_layers_launch own_launch(const cJSON *environment) {
+    return (spisor_program_layers_launch){LOADER_ID, LOADER_COMMAND, environment, 0};
+}
+
 int users_environment(spisor_program *program, const cJSON *environment, users_variables *users, cJSON **refusal) {
+    spisor_program_layers_launch launch = own_launch(environment);
     *users = (users_variables){{NULL, NULL, 0}, 0};
-    if (!layers_users_environment(program, environment, &users->found, refusal)) {
+    if (!spisor_program_find_users_environment(program, &launch, &users->found, refusal)) {
         return 0;
     }
     cJSON *variables = users->found.variables;
@@ -46,7 +51,7 @@ int users_environment(spisor_program *program, const cJSON *environment, users_v
 }
 
 void users_environment_end(users_variables *users) {
-    layers_free_environment(&users->found);
+    spisor_program_free_users_environment(&users->found);
 }
 
 /** Whether what a launch puts under name, or finds there, may be a secret. */
@@ -71,12 +76,13 @@ static int add_secrets_of(const cJSON *variables, cJSON *secrets) {
 
 int add_note_without_secrets(spisor_program *program, cJSON *environment, const users_variables *users, cJSON **refusal) {
     const cJSON *variables = users->found.variables;
+    spisor_program_layers_launch launch = own_launch(environment);
     int had_address = users->is_address_lost || spisor_program_variable(variables, CLAUDE_ADDRESS_VARIABLE) != NULL;
     cJSON *secrets = cJSON_CreateArray();
     *refusal = NULL;
     int is_added = secrets != NULL && add_secrets_of(environment, secrets) && add_secrets_of(variables, secrets) &&
                    (!had_address || add_text_to(secrets, CLAUDE_ADDRESS_VARIABLE)) &&
-                   layers_add_note(program, environment, variables, secrets, refusal);
+                   spisor_program_add_launch_note(program, &launch, environment, variables, secrets, refusal);
     cJSON_Delete(secrets);
     return is_added;
 }
