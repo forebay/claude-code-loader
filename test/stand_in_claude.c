@@ -7,6 +7,7 @@
 #include "spisor/allocation.h"
 #include "stand_in_signals.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #if defined(_WIN32)
@@ -15,7 +16,6 @@
 
 #include "cli/arguments.h"
 #else
-#include <stdio.h>
 #include <unistd.h>
 #endif
 
@@ -24,10 +24,12 @@
  * Stands in for Claude Code: writes {pid, folder, arguments, environment, settings}, the last what `--settings` names, to `claude.json`, stays while `claude.running` is there,
  * tells in `claude.address` whom it would ask then, notes a Ctrl+C in `claude.interrupted` and goes on, as Claude Code does, and exits with the code in `claude.exit`.
  * Where `claude.asks` holds {path, body}, it posts body to path at the address it goes by and adds {status, reply} to what it writes.
+ * Started as a session that only asks for `--version`, it prints STAND_IN_VERSION and records nothing.
  * Where `claude.installs` names a path it stands in for the vendor's installer, and puts itself there as Claude Code instead.
  */
 
 #define FOLDER_SIZE 1024
+#define STAND_IN_VERSION "stand-in (Claude Code)"
 
 #if defined(_WIN32)
 
@@ -218,7 +220,16 @@ static int is_version_question(int count, char **arguments) {
     return count == 2 && strcmp(arguments[1], "--version") == 0;
 }
 
+/** Whether a loader hands on the version question of its user, behind what it adds itself. */
+static int is_handed_version_question(int count, char **arguments) {
+    return count > 2 && strcmp(arguments[count - 1], "--version") == 0;
+}
+
 static int run(int count, char **arguments) {
+    if (is_handed_version_question(count, arguments)) {
+        puts(STAND_IN_VERSION);
+        return 0;
+    }
     if (is_version_question(count, arguments) || install_itself(count, arguments)) {
         return 0;
     }
