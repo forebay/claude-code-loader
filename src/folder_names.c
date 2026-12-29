@@ -1,10 +1,12 @@
 #include "folder_names.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "spisor/allocation.h"
 #include "text.h"
+#include "wide_path.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -32,28 +34,29 @@ static int add_name(cJSON *names, const char *name) {
 
 #if defined(_WIN32)
 
-/** path with ending behind it for the system, freed; NULL when memory runs out. */
-static wchar_t *wide_path(const char *path, const wchar_t *ending) {
-    int size = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
-    size_t ending_size = wcslen(ending) + 1;
-    wchar_t *wide = size <= 0 ? NULL : spisor_memory_allocate(((size_t)size + ending_size) * sizeof *wide);
-    if (wide != NULL) {
-        (void)MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, size);
-        memcpy(wide + size - 1, ending, ending_size * sizeof *wide);
+/** What finds every name in the folder at path, freed; NULL as spisor_wide_path. */
+static wchar_t *pattern_in(const char *path) {
+    size_t size = strlen(path) + sizeof "\\*";
+    char *pattern = spisor_memory_allocate(size);
+    wchar_t *wide = NULL;
+    if (pattern != NULL) {
+        snprintf(pattern, size, "%s\\*", path);
+        wide = spisor_wide_path(pattern);
     }
+    spisor_memory_release(pattern);
     return wide;
 }
 
 int is_folder(const char *path, int *is_out_of_memory) {
-    wchar_t *wide = wide_path(path, L"");
+    wchar_t *wide = spisor_wide_path(path);
     DWORD attributes = wide == NULL ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(wide);
-    *is_out_of_memory = wide == NULL;
+    *is_out_of_memory = wide == NULL && spisor_is_convertible_path(path);
     spisor_memory_release(wide);
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
 void remove_file(const char *path) {
-    wchar_t *wide = wide_path(path, L"");
+    wchar_t *wide = spisor_wide_path(path);
     if (wide != NULL) {
         (void)DeleteFileW(wide);
     }
@@ -67,12 +70,12 @@ static int add_wide_name(cJSON *names, const wchar_t *wide) {
 
 static folder_names_state read_names(const char *path, cJSON *names) {
     WIN32_FIND_DATAW found;
-    wchar_t *pattern = wide_path(path, L"\\*");
+    wchar_t *pattern = pattern_in(path);
     HANDLE search = pattern == NULL ? INVALID_HANDLE_VALUE : FindFirstFileW(pattern, &found);
     DWORD error = GetLastError();
     int is_added = 1;
     if (pattern == NULL) {
-        return FOLDER_NAMES_OUT_OF_MEMORY;
+        return spisor_is_convertible_path(path) ? FOLDER_NAMES_OUT_OF_MEMORY : FOLDER_NAMES_UNREADABLE;
     }
     spisor_memory_release(pattern);
     if (search == INVALID_HANDLE_VALUE) {
