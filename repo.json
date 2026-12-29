@@ -80,7 +80,7 @@
       "at": [
         "github:1434954468"
       ],
-      "commit": "332315044f4de02c7795ac248cea994cc711c367",
+      "commit": "4d3d6ea3c35dfffa9fee53b7aa7dcfd1609c2f7b",
       "path": "siblings/forebay-library",
       "nested": [
         "library",
@@ -97,7 +97,7 @@
       "at": [
         "github:1298569559"
       ],
-      "commit": "2369707e66bc29e26fac6c9d870ea2a4fccb7746",
+      "commit": "db1b1719e185eb3ac3451265776731c6f824f89d",
       "path": "siblings/claude-code-proxy"
     },
     {
@@ -105,7 +105,7 @@
       "at": [
         "github:1273458748"
       ],
-      "commit": "f3f51f2222ee80d1e2d7d9d0d631cb0169b81791",
+      "commit": "63bb2e0f3d913ccd06fde4a260033a3f76d78ecb",
       "path": "siblings/provider-stub",
       "nested": [
         "forebay-library",
