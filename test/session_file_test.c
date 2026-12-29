@@ -17,6 +17,8 @@
 /** @file The file of one session: whose it is, that it is gone afterwards, and that one left behind goes with the next. */
 
 #define FOLDER SCRATCH_PATH "/session-files"
+/** An id no system gives. */
+#define ENDED_PROCESS 2147483644.0
 #define JOBS SCRATCH_PATH "/session-jobs"
 #define JOB JOBS "/79204fe6"
 
@@ -92,14 +94,15 @@ static int count_left_with_reader(double pid, double started) {
     return count_files();
 }
 
-/** What a killed process started goes on with the file, and one that was given its id later does not. */
+/** What a killed process started goes on with the file, and one that was given its id later does not, where its start is known. */
 static void what_its_reader_still_reads_stays(void) {
     double own = runtime_own_process_id();
     double started = runtime_process_start(own);
     CHECK(started != 0);
     CHECK(count_left_with_reader(own, started) == 2);
     CHECK(count_left_with_reader(own, started + 4096) == 0);
-    CHECK(count_left_with_reader(own, 0) == 0);
+    CHECK(count_left_with_reader(own, 0) == 2);
+    CHECK(count_left_with_reader(ENDED_PROCESS, 0) == 0);
 
     session_file *file = write("read");
     int count = count_files();
