@@ -18,6 +18,10 @@ that address, set `upstream` of `claude-code-proxy` to it, where requests no pro
 the settings file. Otherwise unset it. A settings file `cc` cannot read as JSON stops it too, and the message names the file
 to repair.
 
+Inside a session of `cc`, commands that go past your providers, such as `cc doctor` or `cc --cloud`, use that address with the
+key or token you have for it. Where either is not known there any more, `cc` leaves out both and your own headers, and says so:
+run the command in a window outside the session then.
+
 ## What goes to Anthropic past your provider
 
 Claude Code sends some things straight to Anthropic, whoever answers your prompts. While a provider serves the session, `cc`

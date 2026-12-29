@@ -52,6 +52,8 @@ static cJSON *variables;
 static cJSON *layers;
 /** What Claude Code was started with. */
 static cJSON *handed_environment;
+/** As handed_environment, with a token of the user's own. */
+static cJSON *environment_with_token;
 static cJSON *given_settings;
 static cJSON *providers;
 static cJSON *choices;
@@ -315,8 +317,21 @@ static int find_users_environment(cJSON **refusal) {
     users_variables users;
     int is_known = users_environment(NULL, handed_environment, &users, refusal);
     if (is_known) {
-        check_text(json_text(users.found.variables, "ANTHROPIC_CUSTOM_HEADERS"), "x-mine: 1", "the user's headers");
         CHECK(users.is_address_lost && json_text(users.found.variables, "ANTHROPIC_BASE_URL") == NULL);
+        CHECK(json_text(users.found.variables, "ANTHROPIC_CUSTOM_HEADERS") == NULL);
+    }
+    users_environment_end(&users);
+    return is_known;
+}
+
+static int find_users_gateway(cJSON **refusal) {
+    users_variables users;
+    int is_known = users_environment(NULL, environment_with_token, &users, refusal);
+    if (is_known) {
+        CHECK(!users.is_address_lost);
+        check_text(json_text(users.found.variables, "ANTHROPIC_BASE_URL"), "u", "the user's address");
+        check_text(json_text(users.found.variables, "ANTHROPIC_AUTH_TOKEN"), "t", "the token for it");
+        check_text(json_text(users.found.variables, "ANTHROPIC_CUSTOM_HEADERS"), "x-mine: 1", "the user's headers");
     }
     users_environment_end(&users);
     return is_known;
@@ -331,7 +346,8 @@ static int tell_of_users(cJSON **refusal) {
     if (is_told) {
         check_text(cJSON_GetStringValue(cJSON_GetArrayItem(lines, 0)),
                    "the cc around this one changed what you had and noted only the names, since a secret may be in it; "
-                   "this cc goes by what that one left in HTTPS_PROXY, ANTHROPIC_API_KEY and does not use your ANTHROPIC_BASE_URL",
+                   "this cc goes by what that one left in HTTPS_PROXY and does not use your ANTHROPIC_BASE_URL, nor a key, a token or headers you had for it: "
+                   "for these, run it in a window outside this session",
                    "what the user is told");
     }
     cJSON_Delete(lines);
@@ -449,6 +465,7 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"folder", find_folder, NULL},
                                        {"providers", look_at_providers, NULL},
                                        {"the user's environment", find_users_environment, NULL},
+                                       {"the user's gateway", find_users_gateway, NULL},
                                        {"what they are told of it", tell_of_users, NULL},
                                        {"note", add_note, NULL}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
@@ -472,6 +489,8 @@ static void open_session(void) {
     cJSON_AddStringToObject(variables, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
     handed_environment = cJSON_Parse("{\"ANTHROPIC_API_KEY\":\"\",\"ANTHROPIC_BASE_URL\":\"" DOOR "\",\"HTTPS_PROXY\":\"p\","
                            "\"ANTHROPIC_CUSTOM_HEADERS\":\"x-mine: 1\\nx-claude-code-proxy-upstream: u\"}");
+    environment_with_token = cJSON_Duplicate(handed_environment, 1);
+    cJSON_AddStringToObject(environment_with_token, "ANTHROPIC_AUTH_TOKEN", "t");
     session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 6,
                                .managed = {.folder = MANAGED}, .address = DOOR, .door = {DOOR, "Bearer placeholder"},
                                .loader_id = "claude-code-loader", .cache = ROOT "/cache"};
@@ -560,6 +579,7 @@ int main(void) {
     cJSON_Delete(chosen);
     cJSON_Delete(seen);
     cJSON_Delete(providers);
+    cJSON_Delete(environment_with_token);
     cJSON_Delete(handed_environment);
     cJSON_Delete(variables);
     cJSON_Delete(stored_routing);
