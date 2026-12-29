@@ -169,6 +169,21 @@ static cJSON *sizes_in_full(const cJSON *recorded) {
     return sizes;
 }
 
+/** Adds each size of known whose model the launch still lists: the loader before forgot it once it was not mapped. */
+static void add_listed(cJSON *sizes, const cJSON *known, const cJSON *listing) {
+    const cJSON *size;
+    cJSON_ArrayForEach(size, known) {
+        char full[128];
+        const cJSON *model;
+        snprintf(full, sizeof full, RECORDED_PROVIDER ":%s", size->string);
+        cJSON_ArrayForEach(model, listing) {
+            if (strcmp(json_text(model, "id"), size->string) == 0 && member(sizes, full) == NULL) {
+                cJSON_AddItemToObject(sizes, full, cJSON_Duplicate(size, 1));
+            }
+        }
+    }
+}
+
 /** The lines without the provider they name each model by, freed by the caller. */
 static cJSON *lines_without_provider(const cJSON *lines) {
     static const char PROVIDER[] = RECORDED_PROVIDER ":";
@@ -210,6 +225,7 @@ static void expect_as_recorded(const cJSON *recorded, int is_on_mac, const cJSON
     session.is_on_mac = is_on_mac;
     cJSON *known = sizes_in_full(member(recorded, "knownSizes"));
     cJSON *expected_sizes = sizes_in_full(member(member(recorded, "expected"), "sizes"));
+    add_listed(expected_sizes, member(recorded, "knownSizes"), member(recorded, "listing"));
     keep_sizes(session.cache, LAUNCHED, known);
     cJSON *environment = claude_environment(&session, &models, &refusal);
     CHECK(refusal == NULL);
@@ -348,6 +364,7 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
     open_door(silent, &door);
     claude_session session = session_of(silent, &door, users);
     session.providers.awaited = "late";
+    session.providers.is_any_absent = 1;
     keep_sizes(session.cache, LAUNCHED, none);
     cJSON_Delete(claude_environment(&session, &models, &refusal));
     CHECK(refusal == NULL && !models.is_whole);
@@ -440,7 +457,6 @@ static void expect_twin(const char *provider, const char *listing, const char *w
     const cJSON *size = member(member(sizes, full), "window");
     snprintf(found, sizeof found, "%.0f", cJSON_IsNumber(size) ? size->valuedouble : 0);
     check_text(found, kept, "the size kept");
-    CHECK(cJSON_GetArraySize(sizes) == (strcmp(kept, "0") == 0 ? 0 : 1));
     cJSON_Delete(sizes);
     claude_models_end(&models);
     cJSON_Delete(environment);
@@ -474,6 +490,28 @@ static void a_model_that_grew_counts_with_what_its_provider_says_now(void) {
     forget_every_size();
     expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
     expect_twin("alpha", ALPHA_ALONE("500000"), "500000", NULL, "500000");
+}
+
+/** The start between was with another map, and says nothing against what alpha's was. */
+static void a_size_outlasts_a_start_with_another_map(void) {
+    forget_every_size();
+    expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
+    expect_twin("beta", ALPHAS ", " BETAS, "500000", NULL, "500000");
+    expect_twin("alpha", BETA_ALONE, "64000", "alpha:twin so far, so its context counts as the 64000 tokens", "64000");
+}
+
+static void what_changed_while_another_was_mapped_counts_as_it_is_now(void) {
+    forget_every_size();
+    expect_twin("alpha", ALPHA_ALONE("500000"), "500000", NULL, "500000");
+    expect_twin("beta", ALPHAS ", " BETAS, "500000", NULL, "500000");
+    expect_twin("alpha", BETA_ALONE, "64000", "alpha:twin so far, so its context counts as the 64000 tokens", "64000");
+}
+
+static void a_provider_renamed_in_case_is_named_though_a_size_is_kept(void) {
+    forget_every_size();
+    expect_twin("alpha", ALPHAS ", " BETAS, "64000", NULL, "64000");
+    expect_twin("alpha", "{\"provider\": \"Alpha\", \"id\": \"twin\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}", "64000",
+                "the provider of alpha:twin is listed as Alpha", "64000");
 }
 
 static void a_provider_mapped_in_another_case_is_said_to_be(void) {
@@ -556,6 +594,9 @@ int main(void) {
     a_model_two_providers_offer_counts_with_the_size_its_own_states();
     a_size_known_of_a_slow_provider_outlasts_anothers_model_of_that_id();
     a_model_that_grew_counts_with_what_its_provider_says_now();
+    a_size_outlasts_a_start_with_another_map();
+    what_changed_while_another_was_mapped_counts_as_it_is_now();
+    a_provider_renamed_in_case_is_named_though_a_size_is_kept();
     a_provider_mapped_in_another_case_is_said_to_be();
     what_a_late_provider_offers_is_learned_for_the_next_start();
     a_slot_only_the_front_door_knows_limits_the_session();
