@@ -9,7 +9,7 @@
 
 #define REVISION 1
 
-static int find_portable(spisor_program *program, char **portable, cJSON **refusal) {
+int find_portable_folder(spisor_program *program, char **portable, cJSON **refusal) {
     const runtime_places_definition *places = spisor_program_service(program, "places", REVISION, refusal);
     if (places == NULL) {
         return 0;
@@ -38,7 +38,7 @@ int settings_sources_find(spisor_program *program, settings_sources *sources, cJ
         return 0;
     }
     sources->home = spisor_program_find_home(program, CLAUDE_HOME_PLACES, CLAUDE_HOME_PLACE_COUNT, refusal);
-    return sources->home != NULL && find_portable(program, &sources->portable, refusal);
+    return sources->home != NULL && find_portable_folder(program, &sources->portable, refusal);
 }
 
 void settings_sources_end(settings_sources *sources) {

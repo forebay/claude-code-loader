@@ -44,12 +44,12 @@ typedef struct launch_voice {
     spisor_mutex telling;
 } launch_voice;
 
-/** One launch: `binary` with the count `arguments`, for the user of the environment `users`. */
+/** One launch: `binary` with the count `arguments`, for the user who has `users`. */
 typedef struct claude_start {
     const char *binary;
     const char *const *arguments;
     size_t count;
-    const cJSON *users;
+    const users_variables *users;
     launch_voice voice;
     session_layers *layers;
     launch_settings settings;
@@ -57,13 +57,28 @@ typedef struct claude_start {
     char *folder;
 } claude_start;
 
-/** @implNote A line that is not kept for want of memory was still said here. */
-static void say(void *context, const char *text) {
-    launch_voice *voice = context;
-    spisor_program_say(voice->program, text, NULL);
+/** Keeps text with fix, NULL for none, for the hook; for want of memory it is not kept. */
+static void keep_told(launch_voice *voice, const char *text, const char *fix) {
+    const char *parts[3] = {text, fix == NULL ? "" : "; ", fix == NULL ? "" : fix};
+    char *line = spisor_joined_text(parts, 3);
     spisor_mutex_lock(&voice->telling);
-    (void)add_text_to(voice->told, text);
+    (void)(line != NULL && add_text_to(voice->told, line));
     spisor_mutex_unlock(&voice->telling);
+    spisor_memory_release(line);
+}
+
+static void say_entry(void *context, const char *text, const char *fix, int is_passing) {
+    launch_voice *voice = context;
+    if (is_passing) {
+        spisor_program_say_passing(voice->program, text, fix);
+    } else {
+        spisor_program_say(voice->program, text, fix);
+        keep_told(voice, text, fix);
+    }
+}
+
+static void say(launch_voice *voice, const char *text) {
+    say_entry(voice, text, NULL, 0);
 }
 
 static int is_stop_asked(void *context, layers_moment moment) {
@@ -78,7 +93,7 @@ static void hold_layers(double pid, void *context) {
 
 static claude_session session_of(const claude_start *start) {
     const layers_front_door *door = layers_door(start->layers);
-    return (claude_session){.environment = start->users,
+    return (claude_session){.environment = start->users->found.variables,
                             .folder = start->folder,
                             .arguments = start->arguments,
                             .argument_count = start->count,
@@ -100,7 +115,7 @@ static claude_session session_of(const claude_start *start) {
 static int learn_session(claude_start *start, cJSON **refusal) {
     settings_sources sources;
     int is_read = settings_sources_find(start->voice.program, &sources, refusal) &&
-                  launch_settings_read(&sources, layers_door(start->layers)->manifest, &start->settings, refusal);
+                  launch_settings_read(&sources, layers_door(start->layers), &start->settings, refusal);
     settings_sources_end(&sources);
     if (!is_read) {
         return 0;
@@ -172,13 +187,13 @@ static void learn_sizes(claude_start *start, claude_models *models) {
     }
 }
 
-/** The variables of after that before has not or has otherwise, freed; NULL when memory runs out. */
+/** The variables of after that before has not or has otherwise, and the note of the layers, freed; NULL when memory runs out. */
 static cJSON *added_variables(const cJSON *before, const cJSON *after) {
     cJSON *added = cJSON_CreateObject();
     const cJSON *variable;
     cJSON_ArrayForEach(variable, after) {
         const char *earlier = spisor_program_variable(before, variable->string);
-        int is_added = earlier == NULL || strcmp(earlier, variable->valuestring) != 0;
+        int is_added = layers_is_note(variable->string) || earlier == NULL || strcmp(earlier, variable->valuestring) != 0;
         if (is_added && cJSON_AddStringToObject(added, variable->string, variable->valuestring) == NULL) {
             cJSON_Delete(added);
             return NULL;
@@ -188,13 +203,15 @@ static cJSON *added_variables(const cJSON *before, const cJSON *after) {
 }
 
 /**
- * Adds to environment what this program and the layers alone read; it by itself, freed, NULL when memory runs out.
+ * Adds to environment what this program and the layers alone read; it by itself, freed, NULL with *refusal set, or with it
+ * NULL when memory runs out.
  *
  * @implNote The note comes last and names every variable that differs from the user's, so nothing may be set behind it.
  */
-static cJSON *add_ours(claude_start *start, cJSON *environment) {
+static cJSON *add_ours(claude_start *start, cJSON *environment, cJSON **refusal) {
     cJSON *before = settle_environment(environment) ? cJSON_Duplicate(environment, 1) : NULL;
-    int is_added = before != NULL && add_told_lines(&start->voice, environment) && add_note_without_secrets(environment, start->users);
+    int is_added = before != NULL && add_told_lines(&start->voice, environment) &&
+                   add_note_without_secrets(start->voice.program, environment, start->users, refusal);
     cJSON *ours = is_added ? added_variables(before, environment) : NULL;
     cJSON_Delete(before);
     return ours;
@@ -205,7 +222,7 @@ static session_file *write_settings(const claude_start *start, const cJSON *sett
     char *folder = session_files_folder(spisor_program_state(start->voice.program));
     char *text = settings == NULL ? NULL : cJSON_PrintUnformatted(settings);
     char *jobs = NULL;
-    int is_ready = folder != NULL && text != NULL && find_background_jobs(start->users, &jobs);
+    int is_ready = folder != NULL && text != NULL && find_background_jobs(start->users->found.variables, &jobs);
     session_file *file = is_ready ? session_file_write(folder, jobs, text, refusal) : NULL;
     spisor_memory_release(jobs);
     cJSON_free(text);
@@ -225,7 +242,7 @@ static void end_settings(claude_start *start, session_file *file) {
 static int run_with_settings(claude_start *start, const claude_session *session, const claude_models *models,
                              cJSON *environment, int *code) {
     cJSON *refusal = NULL;
-    cJSON *ours = add_ours(start, environment);
+    cJSON *ours = add_ours(start, environment, &refusal);
     cJSON *settings = ours == NULL ? NULL : session_settings(session, models->given_settings, environment, ours, &refusal);
     session_file *file = settings == NULL ? NULL : write_settings(start, settings, &refusal);
     cJSON *arguments = file == NULL ? NULL : arguments_with_settings(start->arguments, start->count, session_file_path(file));
@@ -245,9 +262,11 @@ static int run_with(claude_start *start, const claude_session *session) {
     claude_models models;
     cJSON *refusal = NULL;
     cJSON *environment = claude_environment(session, &models, &refusal);
+    int is_told = environment == NULL ||
+                  tell_users_environment(start->users, environment, is_handed_placeholder(environment, &session->door), models.lines);
     say_lines(&start->voice, start->settings.doubt, models.lines);
-    int code = environment == NULL ? refuse_unless_stopped(refusal) : 0;
-    if (environment != NULL && run_with_settings(start, session, &models, environment, &code)) {
+    int code = environment == NULL || !is_told ? refuse_unless_stopped(refusal) : 0;
+    if (environment != NULL && is_told && run_with_settings(start, session, &models, environment, &code)) {
         say_again(start);
         learn_sizes(start, &models);
     }
@@ -270,7 +289,7 @@ static int run_in_layers(claude_start *start) {
 }
 
 static int run_stoppable(claude_start *start) {
-    const layers_voice voice = {&start->voice, say, is_stop_asked};
+    const layers_voice voice = {&start->voice, say_entry, is_stop_asked};
     cJSON *refusal = NULL;
     cli_outlive_readers();
     cli_take_stops();
@@ -286,18 +305,20 @@ static int run_stoppable(claude_start *start) {
 }
 
 static int start_claude(spisor_program *program, const char *binary, int count, char **arguments) {
-    cJSON *users = users_environment(spisor_program_environment(program));
+    users_variables users;
+    cJSON *refusal = NULL;
+    int is_known = users_environment(program, spisor_program_environment(program), &users, &refusal);
     claude_start start = {.binary = binary,
                           .arguments = (const char *const *)arguments,
                           .count = (size_t)count,
-                          .users = users,
+                          .users = &users,
                           .voice = {program, cJSON_CreateArray(), SPISOR_MUTEX_INIT}};
-    int code = users == NULL || start.voice.told == NULL ? cli_refuse(NULL) : run_stoppable(&start);
+    int code = !is_known || start.voice.told == NULL ? cli_refuse_printably(refusal) : run_stoppable(&start);
     launch_providers_end(&start.providers);
     launch_settings_end(&start.settings);
     spisor_memory_release(start.folder);
     cJSON_Delete(start.voice.told);
-    cJSON_Delete(users);
+    users_environment_end(&users);
     return code;
 }
 
@@ -312,19 +333,36 @@ static void say_of_left(spisor_program *program, const cJSON *environment, const
     spisor_memory_release(sessions);
 }
 
+/** @implNote The token in users may be a front door's, which is not known here. */
+static void say_of_users(spisor_program *program, const users_variables *users) {
+    cJSON *lines = cJSON_CreateArray();
+    const cJSON *line;
+    if (lines != NULL && tell_users_environment(users, users->found.variables, 1, lines)) {
+        cJSON_ArrayForEach(line, lines) {
+            spisor_program_say(program, line->valuestring, NULL);
+        }
+    }
+    cJSON_Delete(lines);
+}
+
 /** Runs Claude Code as typed, with what the user has. */
 static int leave_to_claude(spisor_program *program, const char *binary, int count, char **arguments) {
-    cJSON *environment = users_environment(spisor_program_environment(program));
-    cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
+    users_variables users;
     cJSON *refusal = NULL;
+    int is_known = users_environment(program, spisor_program_environment(program), &users, &refusal);
+    const cJSON *environment = users.found.variables;
+    cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
     int code = 0;
     cli_outlive_readers();
-    say_of_left(program, environment, (const char *const *)arguments, (size_t)count);
-    if (environment == NULL || typed == NULL || !run_claude(binary, typed, environment, NULL, &code, &refusal)) {
+    if (is_known) {
+        say_of_users(program, &users);
+        say_of_left(program, environment, (const char *const *)arguments, (size_t)count);
+    }
+    if (!is_known || typed == NULL || !run_claude(binary, typed, environment, NULL, &code, &refusal)) {
         code = cli_refuse_printably(refusal);
     }
     cJSON_Delete(typed);
-    cJSON_Delete(environment);
+    users_environment_end(&users);
     return code;
 }
 
