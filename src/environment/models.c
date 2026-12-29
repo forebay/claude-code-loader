@@ -4,9 +4,11 @@
 #include <string.h>
 
 #include "claude.h"
+#include "environment/full_id.h"
 #include "environment/lines.h"
 #include "front_door.h"
 #include "model_map/model_map.h"
+#include "spisor/allocation.h"
 #include "text.h"
 
 #define DEFAULT_SLOT "default"
@@ -49,16 +51,32 @@ static const claude_tier *tier_of(const char *slot) {
     return NULL;
 }
 
-/** Has the front door asked for tier by its own name, and shown what stands first in it; 0 when memory runs out. */
-static int hand_tier(const map_reading *reading, const claude_tier *tier, const char *model, const char *name) {
-    return cJSON_AddStringToObject(reading->models, tier->model_variable, tier->name) != NULL &&
-           cJSON_AddStringToObject(reading->models, tier->name_variable, name) != NULL &&
-           cJSON_AddStringToObject(reading->mapped->primaries, tier->name, model) != NULL;
+/** Whether entry is of a provider and its names can be handed on. */
+static int is_sendable_model(const cJSON *entry) {
+    return !forebay_model_map_is_own_login(entry) && is_sendable_text(json_text(entry, "provider")) &&
+           is_sendable_text(json_text(entry, "model"));
 }
 
-static int hand_default(const map_reading *reading, const char *model) {
-    return cJSON_AddStringToObject(reading->models, CLAUDE_MODEL_VARIABLE, DEFAULT_SLOT) != NULL &&
-           cJSON_AddStringToObject(reading->mapped->primaries, DEFAULT_SLOT, model) != NULL;
+/** The full id of an entry that is_sendable_model, released with spisor_memory_release; NULL when memory runs out. */
+static char *full_id_of(const cJSON *entry) {
+    return mapped_full_id(json_text(entry, "provider"), json_text(entry, "model"));
+}
+
+static int note_primary(const map_reading *reading, const char *slot, const cJSON *primary) {
+    char *full = full_id_of(primary);
+    int is_noted = full != NULL && cJSON_AddStringToObject(reading->mapped->primaries, slot, full) != NULL;
+    spisor_memory_release(full);
+    return is_noted;
+}
+
+/** Has the front door asked for tier by its own name, and shown what stands first in it; 0 when memory runs out. */
+static int hand_tier(const map_reading *reading, const claude_tier *tier, const char *name) {
+    return cJSON_AddStringToObject(reading->models, tier->model_variable, tier->name) != NULL &&
+           cJSON_AddStringToObject(reading->models, tier->name_variable, name) != NULL;
+}
+
+static int hand_default(const map_reading *reading) {
+    return cJSON_AddStringToObject(reading->models, CLAUDE_MODEL_VARIABLE, DEFAULT_SLOT) != NULL;
 }
 
 /** Hands the slot of tier, NULL for the default one, whose first entry is primary, or warns; 0 when memory runs out. */
@@ -66,42 +84,36 @@ static int hand_primary(const map_reading *reading, const claude_tier *tier, con
     const char *model = json_text(primary, "model");
     const char *stored_name = json_text(primary, "name");
     const char *name = stored_name != NULL && stored_name[0] != '\0' ? stored_name : model;
-    if (!is_sendable_text(model) || (tier != NULL && !is_sendable_text(name))) {
+    if (!is_sendable_model(primary) || (tier != NULL && !is_sendable_text(name))) {
         return warn(reading, tier == NULL ? DEFAULT_SLOT : tier->name,
-                    " holds a model or name with a control character or a space at either end, so it was skipped");
+                    " holds a provider, model or name with a control character or a space at either end, so it was skipped");
     }
-    return tier == NULL ? hand_default(reading, model) : hand_tier(reading, tier, model, name);
+    return note_primary(reading, tier == NULL ? DEFAULT_SLOT : tier->name, primary) &&
+           (tier == NULL ? hand_default(reading) : hand_tier(reading, tier, name));
 }
 
-/** Adds the model id of every entry of chain that can be sent to the mapped ones, each once; 0 when memory runs out. */
-static int note_mapped(const map_reading *reading, const cJSON *chain) {
+/** Adds every model of chain that can be sent to models, each once; 0 when memory runs out. */
+static int note_models(cJSON *models, const cJSON *chain) {
     const cJSON *entry;
+    int is_noted = models != NULL;
     cJSON_ArrayForEach(entry, chain) {
-        const char *model = forebay_model_map_is_own_login(entry) ? NULL : json_text(entry, "model");
-        if (model != NULL && is_sendable_text(model) && !holds_text(reading->mapped->ids, model) &&
-            !add_text_to(reading->mapped->ids, model)) {
-            return 0;
+        if (is_noted && is_sendable_model(entry)) {
+            char *full = full_id_of(entry);
+            is_noted = full != NULL && (holds_text(models, full) || add_text_to(models, full));
+            spisor_memory_release(full);
         }
     }
-    return 1;
+    return is_noted;
 }
 
 /** Notes slot, whose chain holds the user's own login, with the models beside it; 0 when memory runs out. */
 static int note_own_login(const map_reading *reading, const char *slot, const cJSON *chain) {
-    cJSON *beside = cJSON_AddArrayToObject(reading->mapped->own_login, slot);
-    const cJSON *entry;
-    cJSON_ArrayForEach(entry, chain) {
-        const char *model = forebay_model_map_is_own_login(entry) ? NULL : json_text(entry, "model");
-        if (model != NULL && is_sendable_text(model) && !add_text_to(beside, model)) {
-            return 0;
-        }
-    }
-    return beside != NULL;
+    return note_models(cJSON_AddArrayToObject(reading->mapped->own_login, slot), chain);
 }
 
 /** Counts what the chain of the slot called name holds; 0 when memory runs out. */
 static int note_chain(const map_reading *reading, const char *name, const cJSON *chain) {
-    return note_mapped(reading, chain) &&
+    return note_models(reading->mapped->ids, chain) &&
            (!forebay_model_map_holds_own_login(chain) || note_own_login(reading, name, chain));
 }
 
