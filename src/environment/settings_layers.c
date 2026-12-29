@@ -543,6 +543,11 @@ const char *variable_in_force(const cJSON *environment, const cJSON *layers, con
     return filled_text(held);
 }
 
+int is_address_settled(const cJSON *layers) {
+    const cJSON *setter;
+    return variable_in_force(NULL, layers, CLAUDE_ADDRESS_VARIABLE, &setter) != NULL && !is_repositorys_layer(setter);
+}
+
 int add_setter(cJSON *said, const char *variable, const cJSON *setter) {
     int is_managed = setter != NULL && is_managed_layer(setter);
     return add_optional_text(said, "variable", variable) &&
