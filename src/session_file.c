@@ -10,6 +10,7 @@
 #include "folder_names.h"
 #include "loader_id.h"
 #include "nothing_started.h"
+#include "process_alive.h"
 #include "random_value.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -23,6 +24,8 @@
 #define FILE_ENDING ".json"
 /** Beside the file, the folder of the background sessions that may name it. */
 #define JOBS_ENDING ".jobs"
+/** Beside the file, the process that reads it, as {pid, started}. */
+#define READER_ENDING ".reader"
 #define NAME_SIZE 33
 
 char *session_files_folder(const char *state) {
@@ -60,7 +63,34 @@ static int is_named(const char *folder, const char *stem) {
     return is_held;
 }
 
-/** Removes the file called name in folder, and its lock, unless the process that wrote it lives or a session names it. */
+/** Whether reader, as session_file_hold_for wrote it, is a process that lives. */
+static int is_reader_alive(const char *reader) {
+    cJSON *noted = cJSON_Parse(reader);
+    const cJSON *pid = cJSON_GetObjectItemCaseSensitive(noted, "pid");
+    const cJSON *started = cJSON_GetObjectItemCaseSensitive(noted, "started");
+    int is_alive = cJSON_IsNumber(pid) && cJSON_IsNumber(started) && started->valuedouble != 0 &&
+                   runtime_may_be_process(pid->valuedouble, started->valuedouble);
+    cJSON_Delete(noted);
+    return is_alive;
+}
+
+/** Whether the file called stem in folder has a reader that lives; 1 as well when that cannot be told. */
+static int has_reader(const char *folder, const char *stem) {
+    size_t length = 0;
+    spisor_read_outcome outcome = SPISOR_READ_FAILED;
+    char *path = path_in(folder, stem, READER_ENDING);
+    char *reader = path == NULL ? NULL : (char *)spisor_read_file_reporting(path, &length, &outcome);
+    int is_missing = path != NULL && reader == NULL && spisor_probe_file(path) == SPISOR_FILE_MISSING;
+    int is_read = reader == NULL ? !is_missing : is_reader_alive(reader);
+    spisor_memory_release(reader);
+    spisor_memory_release(path);
+    return is_read;
+}
+
+/**
+ * Removes the file called name in folder, and its lock, unless the process that wrote it or the one that reads it lives, or a
+ * session names it.
+ */
 static void remove_left_file(const char *folder, const char *name) {
     char stem[NAME_SIZE];
     snprintf(stem, sizeof stem, "%.*s", (int)strcspn(name, "."), name);
@@ -68,7 +98,7 @@ static void remove_left_file(const char *folder, const char *name) {
     char *lock_path = path_in(folder, stem, LOCK_ENDING);
     spisor_lock *lock = NULL;
     int is_left = path != NULL && lock_path != NULL && stem[0] != '\0' && spisor_try_lock_file(lock_path, &lock) == SPISOR_OK;
-    if (is_left && strcmp(path, lock_path) != 0 && !is_named(folder, stem)) {
+    if (is_left && strcmp(path, lock_path) != 0 && !is_named(folder, stem) && !has_reader(folder, stem)) {
         (void)runtime_remove_file_entry(path);
     }
     spisor_unlock(lock);
@@ -167,14 +197,32 @@ const char *session_file_path(const session_file *file) {
     return file->path;
 }
 
-/** Removes the file and what stands beside it but its lock. */
-static void remove_settings_file(const session_file *file) {
-    char *jobs_path = path_in(file->folder, file->name, JOBS_ENDING);
-    (void)runtime_remove_file_entry(file->path);
-    if (jobs_path != NULL) {
-        (void)runtime_remove_file_entry(jobs_path);
+/** The text that says pid reads the file, for cJSON_free; NULL when its start cannot be told or memory runs out. */
+static char *reader_text(double pid) {
+    double started = runtime_process_start(pid);
+    cJSON *reader = started == 0 ? NULL : cJSON_CreateObject();
+    int is_whole = cJSON_AddNumberToObject(reader, "pid", pid) != NULL && cJSON_AddNumberToObject(reader, "started", started) != NULL;
+    char *text = is_whole ? cJSON_PrintUnformatted(reader) : NULL;
+    cJSON_Delete(reader);
+    return text;
+}
+
+void session_file_hold_for(const session_file *file, double pid) {
+    char *text = reader_text(pid);
+    char *path = text == NULL ? NULL : path_in(file->folder, file->name, READER_ENDING);
+    if (path != NULL) {
+        (void)spisor_replace_private_file(path, (const uint8_t *)text, strlen(text));
     }
-    spisor_memory_release(jobs_path);
+    spisor_memory_release(path);
+    cJSON_free(text);
+}
+
+static void remove_beside(const session_file *file, const char *ending) {
+    char *path = path_in(file->folder, file->name, ending);
+    if (path != NULL) {
+        (void)runtime_remove_file_entry(path);
+    }
+    spisor_memory_release(path);
 }
 
 int session_file_end(session_file *file) {
@@ -183,8 +231,10 @@ int session_file_end(session_file *file) {
     }
     int is_kept = file->lock != NULL && is_named(file->folder, file->name);
     if (file->lock != NULL) {
+        remove_beside(file, READER_ENDING);
         if (!is_kept) {
-            remove_settings_file(file);
+            (void)runtime_remove_file_entry(file->path);
+            remove_beside(file, JOBS_ENDING);
         }
         spisor_unlock(file->lock);
         (void)runtime_remove_file_entry(file->lock_path);

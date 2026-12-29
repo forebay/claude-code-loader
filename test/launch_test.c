@@ -595,8 +595,8 @@ static void an_address_is_not_used_without_the_login_for_it(host_world *world) {
     forget(&around);
 }
 
-/** Killed, the loader can remove nothing, so the next one does. */
-static void the_settings_of_a_killed_loader_go_with_the_next(host_world *world) {
+/** Killed, the loader can remove nothing, so the next one does, but for what a Claude Code that lives on still reads. */
+static void the_settings_of_a_killed_loader_go_once_its_claude_code_has_ended(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
     started_loader started;
     write_in(world->signals, "claude.running", "");
@@ -604,10 +604,16 @@ static void the_settings_of_a_killed_loader_go_with_the_next(host_world *world) 
     await_signal(world, "claude.running.reached");
     cJSON *claude = json_in(world->signals, "claude.json");
     char *path = spisor_memory_duplicate_text(cJSON_GetStringValue(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(claude, "arguments"), 1)));
+    double process = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(claude, "pid"));
     kill_child(&started.run.child);
-    forget_signal(world, "claude.running");
-    CHECK(is_there(path));
     forget(&started);
+    begin(world, &started, BARE, NULL, NULL);
+    await_signal(world, "claude.running.reached");
+    CHECK(runtime_process_is_alive(process) && is_there(path));
+    forget_signal(world, "claude.running");
+    end(world, &started, 0, "beside a window whose loader was killed");
+    forget(&started);
+    CHECK(gone_within((long)process, STOP_ALLOWANCE));
     launch_with(world, &started, BARE, NULL, NULL, 0);
     CHECK(!is_there(path));
     forget(&started);
@@ -1254,7 +1260,7 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     the_lines_are_said_again_only_after_claude_code_ran(&world);
     a_stop_while_claude_code_runs_is_claude_codes(&world);
     a_stop_while_the_layers_leave_ends_their_time(&world);
-    the_settings_of_a_killed_loader_go_with_the_next(&world);
+    the_settings_of_a_killed_loader_go_once_its_claude_code_has_ended(&world);
     without_words_it_shows_its_pages(&world);
     an_earlier_session_goes_on_in_its_folder(&world);
     where_no_page_can_be_seen_claude_code_starts(&world);

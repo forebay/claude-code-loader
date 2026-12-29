@@ -11,8 +11,8 @@ char *session_files_folder(const char *state);
 
 /**
  * Writes text to a file of a name that says nothing in folder, which is made if need be, and removes what processes that
- * live no more left there, but for what a background session in the folder its writer gave for jobs still names, NULL for
- * no such folder (background_jobs.h). NULL with *refusal set when it cannot be written, and with it NULL when memory runs out.
+ * live no more left there, but for what the process its writer started still reads (session_file_hold_for) and what a
+ * background session in the folder its writer gave for jobs still names, NULL for no such folder (background_jobs.h). NULL with *refusal set when it cannot be written, and with it NULL when memory runs out.
  *
  * @implNote A lock beside the file says that its process lives, since the system lets go of one however a process ends.
  */
@@ -20,6 +20,13 @@ session_file *session_file_write(const char *folder, const char *jobs, const cha
 
 /** Its path, the file's own. */
 const char *session_file_path(const session_file *file);
+
+/**
+ * Has file stay as long as the process pid lives, also once this one was killed; for want of memory or room it does not.
+ *
+ * @implNote Its start is noted with it, or a process that is given the id later would keep the file for ever.
+ */
+void session_file_hold_for(const session_file *file, double pid);
 
 /**
  * Frees file, nothing for NULL, and removes it from the disk unless a background session still names it, which is answered:
