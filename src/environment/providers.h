@@ -11,6 +11,8 @@ typedef struct session_providers {
     int is_any_enabled;
     /** Whether one serves the session now. */
     int is_any_ready;
+    /** Whether one the user enabled does not serve it now, whatever for. */
+    int is_any_absent;
     const char *awaited;
     const char *not_installed;
     const char *installed_since;

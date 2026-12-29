@@ -83,10 +83,10 @@ static int size_of(const model_sizes *sizes, const char *id, smallest_model *siz
         return 1;
     }
     const char *other_case = listed_in_another_case(sizes->listing, id);
-    return is_known             ? warn_of_known(warnings, id, tokens)
-           : other_case != NULL ? warn_of_other_case(warnings, id, other_case, tokens)
-           : listed == NULL     ? warn_of_unlisted(warnings, id, tokens)
-                                : warn_of_unstated(warnings, id, tokens);
+    return other_case != NULL ? warn_of_other_case(warnings, id, other_case, tokens)
+           : is_known         ? warn_of_known(warnings, id, tokens)
+           : listed == NULL   ? warn_of_unlisted(warnings, id, tokens)
+                              : warn_of_unstated(warnings, id, tokens);
 }
 
 int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_model *smallest, cJSON *warnings) {
@@ -135,11 +135,28 @@ int add_unlisted_known(const model_sizes *sizes, cJSON *ids) {
     return found;
 }
 
-int forget_other_sizes(cJSON *known, const cJSON *ids) {
+/** Whether the model full may still be offered: it is listed, or its provider listed none and is mapped or may be absent. */
+static int may_be_offered(const cJSON *listing, const cJSON *mapped, int is_any_absent, const char *full) {
+    return has_provider_listed(listing, full) ? listed_model(listing, full) != NULL : is_any_absent || holds_text(mapped, full);
+}
+
+cJSON *ids_of_known(const cJSON *known) {
+    cJSON *ids = cJSON_CreateArray();
+    const cJSON *size;
+    cJSON_ArrayForEach(size, known) {
+        if (ids != NULL && !add_text_to(ids, size->string)) {
+            cJSON_Delete(ids);
+            return NULL;
+        }
+    }
+    return ids;
+}
+
+int forget_gone_sizes(cJSON *known, const cJSON *listing, const cJSON *mapped, int is_any_absent) {
     int forgot = 0;
     for (cJSON *size = known->child; size != NULL;) {
         cJSON *next = size->next;
-        if (!holds_text(ids, size->string)) {
+        if (!may_be_offered(listing, mapped, is_any_absent, size->string)) {
             cJSON_Delete(cJSON_DetachItemViaPointer(known, size));
             forgot = 1;
         }

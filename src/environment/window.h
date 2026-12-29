@@ -42,7 +42,16 @@ int note_sizes(const cJSON *listing, const cJSON *mapped, cJSON *known, int *is_
 /** Adds to `ids` each model a size is known of whose provider has listed none; how many, or -1 when memory runs out. */
 int add_unlisted_known(const model_sizes *sizes, cJSON *ids);
 
-/** Forgets the size of every model not among ids; whether there was any. */
-int forget_other_sizes(cJSON *known, const cJSON *ids);
+/** The full ids of the models a size is known of; NULL when memory runs out. */
+cJSON *ids_of_known(const cJSON *known);
+
+/**
+ * Forgets the size of each model its provider listed models without, and of each one whose provider listed none and is taken
+ * for switched off: nothing of it is among `mapped`, and none the user enabled is absent. Whether there was any.
+ *
+ * @implNote The listing names providers and the session their plugins, which nothing here connects, so an enabled one that
+ * serves and lists nothing cannot be told from one that is off.
+ */
+int forget_gone_sizes(cJSON *known, const cJSON *listing, const cJSON *mapped, int is_any_absent);
 
 #endif

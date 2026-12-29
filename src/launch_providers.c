@@ -15,6 +15,7 @@ static int add_id(char **ids, const char *id) {
 
 static int add_offer(launch_providers *providers, const layers_offer *offer) {
     providers->now.is_any_enabled |= offer->standing != LAYERS_NOT_INSTALLED;
+    providers->now.is_any_absent |= offer->standing != LAYERS_SERVES;
     switch (offer->standing) {
     case LAYERS_SERVES:
         providers->now.is_any_ready = 1;
@@ -33,7 +34,7 @@ static int add_offer(launch_providers *providers, const layers_offer *offer) {
 
 int launch_providers_look(session_layers *layers, launch_providers *providers) {
     layers_offers offers;
-    *providers = (launch_providers){{0, 0, NULL, NULL, NULL}, NULL, NULL, NULL};
+    *providers = (launch_providers){{0, 0, 0, NULL, NULL, NULL}, NULL, NULL, NULL};
     int is_known = layers_look(layers, PROVIDER_CAPABILITY, &offers);
     for (size_t index = 0; is_known && index < offers.count; index++) {
         is_known = add_offer(providers, &offers.list[index]);
