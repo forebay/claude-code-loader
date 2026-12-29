@@ -7,6 +7,7 @@
 #include "cli/child.h"
 #include "cli/output.h"
 #include "cli/refusal.h"
+#include "cli/run_command.h"
 #include "cli/stops.h"
 #include "cli/terminal_question.h"
 #include "current_folder.h"
@@ -25,7 +26,6 @@
 #include "nothing_started.h"
 #include "program/environment.h"
 #include "register.h"
-#include "run_claude.h"
 #include "session_file.h"
 #include "settings_sources.h"
 #include "spisor/allocation.h"
@@ -149,7 +149,7 @@ static int run_unstopped(claude_start *start, const cJSON *arguments, const cJSO
     cli_give_stops_back();
     *code = cli_stop_code();
     int is_stopped = *code != 0;
-    int has_run = !is_stopped && run_claude(start->binary, arguments, environment, &watch, code, &refusal);
+    int has_run = !is_stopped && cli_run_command(start->binary, arguments, environment, &watch, code, &refusal);
     cli_take_stops();
     if (!has_run && !is_stopped) {
         *code = cli_refuse_printably(refusal);
@@ -320,7 +320,7 @@ static int leave_to_claude(spisor_program *program, const char *binary, int coun
     int code = 0;
     cli_outlive_readers();
     say_of_left(program, environment, (const char *const *)arguments, (size_t)count);
-    if (environment == NULL || typed == NULL || !run_claude(binary, typed, environment, NULL, &code, &refusal)) {
+    if (environment == NULL || typed == NULL || !cli_run_command(binary, typed, environment, NULL, &code, &refusal)) {
         code = cli_refuse_printably(refusal);
     }
     cJSON_Delete(typed);
