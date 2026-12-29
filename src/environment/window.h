@@ -3,7 +3,7 @@
 
 #include "cJSON.h"
 
-/** The mapped model with the smallest window: its id, borrowed, its window and its output limit, 0 for none. */
+/** The mapped model with the smallest window: its full id (environment/full_id.h), borrowed, its window and its output limit, 0 for none. */
 typedef struct smallest_model {
     const char *id;
     double window;
@@ -11,16 +11,16 @@ typedef struct smallest_model {
 } smallest_model;
 
 /**
- * The sizes of a session's models: the `listing` the front door answered, NULL for none, and `known`, {id: {window,
- * output}} of the models of an earlier start, which counts only for a model the listing does not hold and where both are
- * whole numbers a model can have, since the file it is kept in may be damaged.
+ * The sizes of a session's models: the `listing` the front door answered, NULL for none, and `known`, {full id: {window,
+ * output}} of the models of an earlier start, which counts only for a model whose provider has listed none so far and where
+ * both are whole numbers a model can have, since the file it is kept in may be damaged.
  */
 typedef struct model_sizes {
     const cJSON *listing;
     const cJSON *known;
 } model_sizes;
 
-/** The size model `id` is listed with, else, when it is not listed, the one known of it; 0 for each nobody told. */
+/** The size model `id` of its provider is listed with, else, when that provider has listed none, the one known of it; 0 for each nobody told. */
 smallest_model told_size(const model_sizes *sizes, const char *id);
 
 /**
@@ -39,7 +39,7 @@ int smallest_window(const model_sizes *sizes, const cJSON *mapped, smallest_mode
 int note_sizes(const cJSON *listing, const cJSON *mapped, cJSON *known, int *is_changed,
                        int *is_whole);
 
-/** Adds to `ids` each model a size is known of that the listing does not hold; how many, or -1 when memory runs out. */
+/** Adds to `ids` each model a size is known of whose provider has listed none; how many, or -1 when memory runs out. */
 int add_unlisted_known(const model_sizes *sizes, cJSON *ids);
 
 /** Forgets the size of every model not among ids; whether there was any. */

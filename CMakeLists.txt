@@ -34,6 +34,7 @@ add_library(claude_objects OBJECT
     src/environment/carried_settings.c
     src/environment/compaction.c
     src/environment/environment.c
+    src/environment/full_id.c
     src/environment/gateway_sign_in.c
     src/environment/inner_claude.c
     src/environment/lines.c
