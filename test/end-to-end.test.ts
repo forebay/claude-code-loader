@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPOSITORY, SIBLINGS, TESTED_BUNDLES } from "../scripts/library-build.ts";
@@ -11,6 +11,8 @@ import type { World } from "./catalog-world.js";
 import { pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userEnvironment } from "./user-environment.js";
 
+/** @implNote Only GitHub's own machines let a test become root without a password. */
+const IS_LINUX_RUNNER = process.platform === "linux" && process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
 const SETTING_TARGET = "setting:";
 const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
 const CONNECTOR_STUB_TEXT = "Hello from connector-stub: the provider pipeline works end to end.";
@@ -180,11 +182,18 @@ function installedBundles(): string[] {
   return existsSync(bundles) ? readdirSync(bundles) : [];
 }
 
+/** The command that runs another one where no network is but this computer's own, which takes root to make. */
+function withoutNetwork(): string[] {
+  const { uid, gid } = userInfo();
+  const inside = `ip link set lo up && exec setpriv --reuid=${uid} --regid=${gid} --clear-groups -- "$@"`;
+  return ["/usr/bin/sudo", "-n", "--preserve-env", "/usr/bin/unshare", "--net", "/bin/sh", "-c", `PATH="$1:/usr/sbin:/sbin"; export PATH; shift; ${inside}`, "sh", world.environment.PATH as string];
+}
+
 /** Starts Claude Code as `cc` does, from the world's environment with `variables` set over it, and reads what it wrote down. */
-function launched(variables: Record<string, string> = {}): FakeClaudeReport {
+function launched(variables: Record<string, string> = {}, around: string[] = []): FakeClaudeReport {
   const written = join(world.environment.FAKE_APPLICATION_SIGNALS as string, "claude.json");
   rmSync(written, { force: true });
-  const run = loader(world, START, variables);
+  const run = loader(world, START, variables, around);
   const output = `${run.stdout}\n${run.stderr}`;
   if (run.status !== 0) throw new Error(`the loader answered ${run.status}: ${output}`);
   if (!existsSync(written)) throw new Error(`Claude Code was not started: ${output}`);
@@ -242,6 +251,14 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(CONNECTOR_STUB_TEXT);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it.runIf(IS_LINUX_RUNNER)("starts and answers where there is no network at all", async () => {
+    await sessionHostsEnded();
+    const report = launched({}, withoutNetwork());
+    expect(report.status).toBe(200);
+    expect(report.reply).toContain(CONNECTOR_STUB_TEXT);
+    await sessionHostsEnded();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude each tier's own name, which follows the stored map, and shows the model it holds now", () => {
