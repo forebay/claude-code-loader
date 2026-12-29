@@ -32,19 +32,31 @@ static int is_anything_mapped(const mapped_models *mapped) {
     return cJSON_GetArraySize(mapped->ids) > 0 || cJSON_GetArraySize(mapped->own_login) > 0;
 }
 
+/** Has each size known already be what the listing says now, whether its model is mapped or not; 0 when memory runs out. */
+static int renew_known(const cJSON *listing, cJSON *known, int *is_changed) {
+    int is_whole;
+    cJSON *ids = ids_of_known(known);
+    int is_renewed = ids != NULL && note_sizes(listing, ids, known, is_changed, &is_whole);
+    cJSON_Delete(ids);
+    return is_renewed;
+}
+
 /**
- * Keeps the sizes the listing holds of the mapped models for later starts, and, once no provider is awaited, no other,
- * since a size kept of a model that is gone would count as that of one an awaited provider may offer; 0 when memory runs
- * out.
+ * Keeps the sizes the listing holds of the mapped models for later starts, with those of models mapped before, but for the
+ * gone ones, whose size would count as that of a model an awaited provider may offer; 0 when memory runs out.
  */
 static int keep_listed(const claude_session *session, const cJSON *listing, claude_models *models) {
     int is_changed = 0;
+    int is_renewed = 0;
+    if (!renew_known(listing, models->known, &is_renewed)) {
+        return 0;
+    }
     if (!note_sizes(listing, models->mapped.ids, models->known, &is_changed, &models->is_whole)) {
         return 0;
     }
-    int forgot = listing != NULL && session->providers.awaited == NULL &&
-                 forget_other_sizes(models->known, models->mapped.ids);
-    if (is_changed || forgot) {
+    int forgot = listing != NULL &&
+                 forget_gone_sizes(models->known, listing, models->mapped.ids, session->providers.is_any_absent);
+    if (is_changed || is_renewed || forgot) {
         keep_sizes(session->cache, session->loader_id, models->known);
     }
     return 1;
