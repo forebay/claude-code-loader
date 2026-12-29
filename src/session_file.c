@@ -68,7 +68,7 @@ static int is_reader_alive(const char *reader) {
     cJSON *noted = cJSON_Parse(reader);
     const cJSON *pid = cJSON_GetObjectItemCaseSensitive(noted, "pid");
     const cJSON *started = cJSON_GetObjectItemCaseSensitive(noted, "started");
-    int is_alive = cJSON_IsNumber(pid) && cJSON_IsNumber(started) && started->valuedouble != 0 &&
+    int is_alive = cJSON_IsNumber(pid) && cJSON_IsNumber(started) &&
                    runtime_may_be_process(pid->valuedouble, started->valuedouble);
     cJSON_Delete(noted);
     return is_alive;
@@ -197,11 +197,11 @@ const char *session_file_path(const session_file *file) {
     return file->path;
 }
 
-/** The text that says pid reads the file, for cJSON_free; NULL when its start cannot be told or memory runs out. */
+/** The text that says pid reads the file, for cJSON_free, with 0 for a start that cannot be told; NULL when memory runs out. */
 static char *reader_text(double pid) {
-    double started = runtime_process_start(pid);
-    cJSON *reader = started == 0 ? NULL : cJSON_CreateObject();
-    int is_whole = cJSON_AddNumberToObject(reader, "pid", pid) != NULL && cJSON_AddNumberToObject(reader, "started", started) != NULL;
+    cJSON *reader = cJSON_CreateObject();
+    int is_whole = cJSON_AddNumberToObject(reader, "pid", pid) != NULL &&
+                   cJSON_AddNumberToObject(reader, "started", runtime_process_start(pid)) != NULL;
     char *text = is_whole ? cJSON_PrintUnformatted(reader) : NULL;
     cJSON_Delete(reader);
     return text;

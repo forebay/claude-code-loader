@@ -39,6 +39,19 @@ cJSON *managed_refusal(const char *const *message, size_t count, const char *fix
     return refusal;
 }
 
+cJSON *refusal_with_consequence(cJSON *refusal, const char *consequence, const char *way_out) {
+    const char *message[] = {json_text(refusal, "message"), consequence};
+    const char *fix[] = {json_text(refusal, "fix"), way_out};
+    char *whole_fix = spisor_joined_text(fix, sizeof fix / sizeof *fix);
+    int is_managed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(refusal, "isManaged"));
+    cJSON *whole = whole_fix == NULL ? NULL
+                   : is_managed      ? managed_refusal(message, sizeof message / sizeof *message, whole_fix)
+                                     : cli_refusal(message, sizeof message / sizeof *message, whole_fix);
+    spisor_memory_release(whole_fix);
+    cJSON_Delete(refusal);
+    return whole;
+}
+
 static cJSON *managed_detour_refusal(const detour *found) {
     const char *message[] = {"Your organization sets ", found->name, found->effect, ", so " MANAGED_END};
     return managed_refusal(message, sizeof message / sizeof *message, MANAGED_WAY_OUT);
