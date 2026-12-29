@@ -20,9 +20,9 @@ cJSON *sessions_seen(const char *folder, cJSON **refusal);
 
 /**
  * Puts the session `told`, what Claude Code hands a hook of a session's start, first in the record in folder, as seen
- * at `seen_at`. A damaged record is begun anew. When another process holds the record, or it cannot be renewed, the
- * session is left beside it (sessions_waiting.h) and nothing is waited for, since Claude Code waits for this. Nothing else
- * Claude Code tells is kept.
+ * at `seen_at`. A damaged record is begun anew. The session is left beside the record first (sessions_waiting.h), and stays
+ * there when another process holds the record or it cannot be renewed: Claude Code waits for this, so it may be ended at any
+ * moment. Nothing else Claude Code tells is kept.
  */
 void see_session(const char *folder, const cJSON *told, int64_t seen_at);
 

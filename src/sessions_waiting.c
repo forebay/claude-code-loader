@@ -6,6 +6,7 @@
 
 #include "folder_names.h"
 #include "path_in.h"
+#include "plain_file.h"
 #include "said.h"
 #include "spisor/allocation.h"
 #include "spisor/file.h"
@@ -18,6 +19,7 @@
 #define NUMBER_LENGTH 16
 #define NAME_LENGTH (sizeof BEGIN - 1 + NUMBER_LENGTH + 1 + NUMBER_LENGTH + sizeof END - 1)
 #define ABANDONED_MILLISECONDS 60000
+#define MOST_BYTES ((size_t)1024 * 1024)
 
 /** FNV-1a of text. */
 static uint64_t number_of(const char *text) {
@@ -44,7 +46,7 @@ int is_abandoned_waiting(const char *name, int64_t now) {
     size_t length = strlen(name);
     return begins_as_waiting(name) && length > NAME_LENGTH &&
            strcmp(name + length - (sizeof UNFINISHED_END - 1), UNFINISHED_END) == 0 &&
-           (int64_t)strtoull(name + sizeof BEGIN - 1, NULL, 16) < now - ABANDONED_MILLISECONDS;
+           llabs((int64_t)strtoull(name + sizeof BEGIN - 1, NULL, 16) - now) > ABANDONED_MILLISECONDS;
 }
 
 /** @implNote The time and the session name the file, so two hooks write one only when they were told the same. */
@@ -61,25 +63,28 @@ void leave_session(const char *folder, const cJSON *session, int64_t seen_at) {
     cJSON_free(text);
 }
 
+/** The session text holds, or null when it is damaged; NULL when memory runs out. */
+static cJSON *session_in(const uint8_t *text, size_t length) {
+    spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
+    cJSON *session = text == NULL ? NULL : spisor_parse_json_text(text, length, &state);
+    if (state == SPISOR_JSON_FILE_OUT_OF_MEMORY || filled_text(json_text(session, "id")) != NULL) {
+        return session;
+    }
+    cJSON_Delete(session);
+    return cJSON_CreateNull();
+}
+
 /** Adds the session in the file called name to waiting; 0 when memory runs out. */
 static int add_waiting(cJSON *waiting, const char *folder, const char *name) {
-    char *path = path_in(folder, name);
     size_t length = 0;
-    spisor_read_outcome outcome = SPISOR_READ_OUT_OF_MEMORY;
-    spisor_json_file_state state = SPISOR_JSON_FILE_ABSENT;
-    uint8_t *bytes = path == NULL ? NULL : spisor_read_file_reporting(path, &length, &outcome);
-    cJSON *session = bytes == NULL ? NULL : spisor_parse_json_text(bytes, length, &state);
-    spisor_memory_release(bytes);
+    plain_file_state state = PLAIN_FILE_OUT_OF_MEMORY;
+    char *path = path_in(folder, name);
+    uint8_t *text = path == NULL ? NULL : read_plain_file(path, MOST_BYTES, &length, &state);
+    int is_told = state == PLAIN_FILE_READ || state == PLAIN_FILE_TOO_LARGE;
+    int is_added = is_told ? add_new_item(waiting, name, session_in(text, length)) : state == PLAIN_FILE_PASSED_OVER;
+    spisor_memory_release(text);
     spisor_memory_release(path);
-    if (outcome != SPISOR_READ_DONE || state == SPISOR_JSON_FILE_OUT_OF_MEMORY) {
-        cJSON_Delete(session);
-        return outcome != SPISOR_READ_OUT_OF_MEMORY && state != SPISOR_JSON_FILE_OUT_OF_MEMORY;
-    }
-    if (filled_text(json_text(session, "id")) == NULL) {
-        cJSON_Delete(session);
-        session = cJSON_CreateNull();
-    }
-    return add_new_item(waiting, name, session);
+    return is_added;
 }
 
 cJSON *waiting_sessions(const char *folder) {

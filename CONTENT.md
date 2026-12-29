@@ -73,9 +73,9 @@ and not this one.
   `standard.json`. It registers itself with Claude Code and starts it, handed settings of its own
   (`src/session_file.h`) that hold it to the proxy. Its hook keeps the last 200 sessions you started, each with its
   folder, time, model and the title you gave it, in `hosts/claude-code-loader/sessions.json` of spisor's state folder,
-  and nothing you wrote in them. One that starts while another session is being recorded stands in a file of its own beside it,
-  `sessions.waiting.<time>-<number>.json`, until the next one starts. `src/claude.h` holds every name of Claude Code's, and `src/environment/` makes the
-  environment Claude Code starts with, whose test compares it with
+  and nothing you wrote in them. Each stands in a file of its own beside it first,
+  `sessions.waiting.<time>-<number>.json`, and stays there until the next one starts when another program holds the record.
+  `src/claude.h` holds every name of Claude Code's, and `src/environment/` makes the environment Claude Code starts with, whose test compares it with
   launches recorded from the loader as it is installed.
 - The TypeScript files below `src/` and `test/` are the tests of the loader as it is installed. They install the loader into a temporary home and start `cc` with a fake
   Claude Code.
