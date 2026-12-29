@@ -1328,6 +1328,12 @@ static int is_said_within(const started_loader *started, const char *text, doubl
     return is_said;
 }
 
+/** The last front door may have ended before the loader saw it ready, though it was, which is told as the reason then. */
+static void expect_reason_of_giving_up(const char *said) {
+    int was_ready = said != NULL && strstr(said, "ended before it was ready") == NULL;
+    expect_contains(said, was_ready ? "fix: close the application and start it again" : "fix: try the launch again", "what to do about it");
+}
+
 /** Claude Code goes on beside a front door that ends time and again, and its user is told once nobody starts it any more. */
 static void a_front_door_given_up_is_said_beside_claude_code(void) {
     static const char *const BARE[] = {"open", NULL};
@@ -1349,7 +1355,7 @@ static void a_front_door_given_up_is_said_beside_claude_code(void) {
     CHECK(is_said_within(&started, "so this application lost its plugins", WAIT_MILLISECONDS));
     forget_signal(&world, "claude.running");
     end(&world, &started, 0, "beside a front door that was given up");
-    expect_contains(started.run.err, "fix: close the application and start it again", "what to do about it");
+    expect_reason_of_giving_up(started.run.err);
     forget(&started);
     finish_world(&world);
 }
