@@ -25,7 +25,7 @@ typedef struct reading {
 static cJSON *read_with(const spisor_program_question *question, const spisor_program_asked_place *place, char *said,
                         cJSON **refusal) {
     char nothing[1] = "";
-    cli_quiet_answer answer = {0, said, 0, nothing, 0};
+    cli_quiet_answer answer = {.output = said, .errors = nothing};
     return question->read(place, &answer, refusal);
 }
 
