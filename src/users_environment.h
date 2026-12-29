@@ -37,7 +37,8 @@ int users_environment(spisor_program *program, const cJSON *environment, users_v
  * users_environment for a command that goes past the front door, where Claude Code sends each login by itself: session is what
  * it is started with, its environment that of this program and its folder found here. The user's address is put back beside a
  * login of any kind, also one Claude Code keeps or a settings file holds, and never beside one the launch around this one set.
- * Where nobody knows the address any more it is refused while a settings file holds a login, as it is when one cannot be read.
+ * Where nobody knows the address any more it is refused while a settings file holds a login and none settles an address for it,
+ * as it is when one cannot be read.
  *
  * @implNote A login in a settings file cannot be kept from Claude Code, and without the address it would go to Anthropic.
  */
@@ -46,7 +47,8 @@ int users_environment_past_door(spisor_program *program, const claude_session *s
 void users_environment_end(users_variables *users);
 
 /**
- * Adds to environment the note users_environment of a launch inside this one goes by (spisor_program_add_launch_note). Of
+ * Adds to environment the front door's address once more where the user had one (handed_address.h), and the note
+ * users_environment of a launch inside this one goes by (spisor_program_add_launch_note). Of
  * a login, the headers, a proxy and an address of the user's own it tells the name alone; 0 as users_environment.
  *
  * @implNote Every program in the session can read the note, also where Claude Code keeps the variable itself from it. An
