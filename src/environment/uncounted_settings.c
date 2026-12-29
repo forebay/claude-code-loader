@@ -6,6 +6,7 @@
 #include "environment/settings_layers.h"
 #include "environment/variable_names.h"
 #include "text.h"
+#include "handed_address.h"
 #include "told_lines.h"
 
 #define DOORS_TOKEN "the front door's token"
@@ -67,7 +68,8 @@ static int has_own_proxy(const cJSON *environment, const cJSON *layers) {
 /** What holds in place of variable, which layer sets; NULL when it counts. */
 static const char *holding_instead(const cJSON *variable, const cJSON *layer, int is_placeholder, int is_proxied) {
     int is_untaken = is_placeholder && is_repositorys_layer(layer);
-    if (is_variable(variable->string, TOLD_LINES_VARIABLE) || is_variable(variable->string, CLAUDE_HOST_VARIABLE)) {
+    if (is_variable(variable->string, TOLD_LINES_VARIABLE) || is_variable(variable->string, HANDED_ADDRESS_VARIABLE) ||
+        is_variable(variable->string, CLAUDE_HOST_VARIABLE)) {
         return "what cc sets itself";
     }
     if (is_placeholder && (is_variable(variable->string, CLAUDE_TOKEN_VARIABLE) || is_other_login(variable))) {
