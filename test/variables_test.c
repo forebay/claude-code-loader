@@ -185,7 +185,9 @@ static void a_model_not_listed_yet_counts_as_at_an_earlier_start(void) {
 /** What is said where nobody mapped anything and the models `ids` answer the tiers, Claude Code's own too with has_own. */
 static void expect_unmapped(const char *ids, int has_own, const char *expected, const char *const *warned, size_t count) {
     char added[128];
-    cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("large") ", \"max_input_tokens\": 1000000}, " LISTED("twin") ", \"max_input_tokens\": 1000000}, " LISTED("middle") ", \"max_input_tokens\": 200000}, "
+    cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("large") ", \"max_input_tokens\": 1000000}, "
+                                 LISTED("twin") ", \"max_input_tokens\": 1000000}, "
+                                 LISTED("middle") ", \"max_input_tokens\": 200000}, "
                                  LISTED("little") ", \"max_input_tokens\": 32000, \"max_tokens\": 2048}]}");
     cJSON *environment = cJSON_CreateObject();
     cJSON *warnings = cJSON_CreateArray();
@@ -227,7 +229,8 @@ static void a_model_nobody_mapped_that_shrinks_the_session_is_named_with_where_t
 /** Limits where nothing is mapped and `late` may still join; assumes for nothing known of what it offers. */
 static void expect_open(const char *ids, int assumes, const char *expected) {
     char added[128];
-    cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("large") ", \"max_input_tokens\": 1000000}, " LISTED("little") ", \"max_input_tokens\": 50000}]}");
+    cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("large") ", \"max_input_tokens\": 1000000}, "
+                                 LISTED("little") ", \"max_input_tokens\": 50000}]}");
     cJSON *environment = cJSON_CreateObject();
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {cJSON_Parse(ids), NULL, 0, "late", 1, 0, assumes, NULL, NULL};
@@ -264,7 +267,8 @@ static void expect_shortened(const char *own_login_json, const char *environment
     cJSON *environment = cJSON_Parse(environment_json);
     cJSON *mapped = cJSON_Parse("[\"p:tiny\", \"p:small\", \"p:brief\", \"p:even\", \"p:huge\"]");
     cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("tiny") ", \"max_input_tokens\": 8000}, " LISTED("small") ", \"max_input_tokens\": 65536}, "
-                                 LISTED("brief") ", \"max_input_tokens\": 131072, \"max_tokens\": 8192}, " LISTED("even") ", \"max_input_tokens\": 200000}, "
+                                 LISTED("brief") ", \"max_input_tokens\": 131072, \"max_tokens\": 8192}, "
+                                 LISTED("even") ", \"max_input_tokens\": 200000}, "
                                  LISTED("huge") ", \"max_input_tokens\": 1000000}]}");
     cJSON *warnings = cJSON_CreateArray();
     session_models models = {mapped, "p:even", 0, NULL, 0, 0, 0, own_login, NULL};

@@ -91,8 +91,10 @@ static void expect_handed(const char *limits, const char *awaited, const char *m
     http_fixture *front_door = started_front_door(routes, 1, address, sizeof address);
     cJSON *environment = cJSON_Parse(limits);
     cJSON *listing = cJSON_Parse("{\"data\": [" LISTED("chosen") ", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, "
-                                 LISTED("larger") ", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, " LISTED("narrow") ", \"max_input_tokens\": 199999}, "
-                                 LISTED("terse") ", \"max_input_tokens\": 1000000, \"max_tokens\": 8191}, " LISTED("open") ", \"max_input_tokens\": 1000000}, "
+                                 LISTED("larger") ", \"max_input_tokens\": 200000, \"max_tokens\": 8192}, "
+                                 LISTED("narrow") ", \"max_input_tokens\": 199999}, "
+                                 LISTED("terse") ", \"max_input_tokens\": 1000000, \"max_tokens\": 8191}, "
+                                 LISTED("open") ", \"max_input_tokens\": 1000000}, "
                                  LISTED("silent") "}, " LISTED("spare") ", \"max_input_tokens\": 1000}]}");
     model_sizes sizes = {listing, NULL};
     session_models models = {cJSON_Parse("[\"p:chosen\", \"p:spare\"]"), "p:chosen", 0, awaited, 0, 0, 0, NULL, "opus"};
