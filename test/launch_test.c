@@ -117,10 +117,11 @@ static void forget_launch(const host_world *world) {
     }
 }
 
-/** The process that runs the front door by its ready record, NAN for none. */
+/** The process of the front door that says it is ready, NAN for none and for one that only planned its run. */
 static double process_of_front_door(const host_world *world) {
     cJSON *ready = json_in(world->base.state, "processes/" CLAUDE_LOADER ".ready.json");
-    double process = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(ready, "pid"));
+    int is_planned = cJSON_HasObjectItem(ready, "planned");
+    double process = is_planned ? NAN : cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(ready, "pid"));
     cJSON_Delete(ready);
     return process;
 }
@@ -1234,7 +1235,7 @@ static void the_loader_as_it_is_built_opens_the_layers(void) {
     finish_world(&world);
 }
 
-/** The process of a front door that is another one than ended, once it runs; 0 when none comes. */
+/** The process of a front door that is another one than ended, once it is ready; 0 when none comes. */
 static long next_front_door(const host_world *world, long ended) {
     double since = runtime_now_milliseconds();
     while (runtime_now_milliseconds() - since < WAIT_MILLISECONDS) {
