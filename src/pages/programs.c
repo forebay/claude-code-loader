@@ -1,8 +1,8 @@
 #include "pages/programs.h"
 
 #include "cli/child.h"
+#include "cli/run_command.h"
 #include "nothing_started.h"
-#include "run_claude.h"
 #include "text.h"
 
 int pages_hand_over(claude_pages *pages, const char *page) {
@@ -18,7 +18,7 @@ int pages_run_claude(claude_pages *pages, page_texts *texts, const char *page, c
     if (!pages_hand_over(pages, page)) {
         return 0;
     }
-    int has_run = run_claude(pages->facts.binary, words, pages->place->session->environment, NULL, exit_code, &refusal);
+    int has_run = cli_run_command(pages->facts.binary, words, pages->place->session->environment, NULL, exit_code, &refusal);
     if (!has_run) {
         pages_set_refusal(pages, texts, page, refusal);
     }
