@@ -111,6 +111,7 @@ add_library(claude_objects OBJECT
     src/server_sign_in.c
     src/servers.c
     src/sessions.c
+    src/plain_file.c
     src/sessions_seen.c
     src/sessions_waiting.c
     src/shown_address.c
