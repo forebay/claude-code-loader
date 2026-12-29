@@ -28,8 +28,12 @@
 #define UNREAD_CONSEQUENCE                                                                                            \
     ", and " CLAUDE_LABEL " may still find an address in it and go past " FRONT_DOOR_PLUGIN NOTHING_STARTED
 
+static int is_any_chosen(const mapped_models *mapped) {
+    return cJSON_GetArraySize(mapped->chosen) > 0;
+}
+
 static int is_anything_mapped(const mapped_models *mapped) {
-    return cJSON_GetArraySize(mapped->ids) > 0 || cJSON_GetArraySize(mapped->own_login) > 0;
+    return is_any_chosen(mapped) || cJSON_GetArraySize(mapped->own_login) > 0;
 }
 
 /**
@@ -71,12 +75,17 @@ static int add_limits_first(const session_facts *facts, const char *asked_addres
  */
 static int add_asked(const claude_session *session, claude_models *models, cJSON *environment) {
     const session_providers *providers = &session->providers;
-    session_models answering = {models->mapped.ids, fallback_model(&models->mapped), 0, providers->awaited, 0, 0, 0,
-                                models->mapped.own_login, fallback_slot(&models->mapped)};
-    int is_alone = providers->awaited != NULL && !providers->is_any_ready && answering.fallback == NULL;
+    int is_alone = providers->awaited != NULL && !providers->is_any_ready && !is_any_chosen(&models->mapped);
     const char *asked_address = is_alone ? NULL : session->door.asked_address;
     cJSON *listing = is_alone ? cJSON_CreateObject() : front_door_listing(asked_address, LISTING_DEADLINE_MILLISECONDS);
-    session_facts facts = {&answering, {listing, models->known}, session->address, 1, session->settings,
+    model_sizes sizes = {listing, models->known};
+    if (!name_mapped_as_listed(&models->mapped, &sizes)) {
+        cJSON_Delete(listing);
+        return 0;
+    }
+    session_models answering = {models->mapped.ids, fallback_model(&models->mapped), 0, providers->awaited, 0, 0, 0,
+                                models->mapped.own_login, fallback_slot(&models->mapped)};
+    session_facts facts = {&answering, sizes, session->address, 1, session->settings,
                            is_handed_placeholder(environment, &session->door)};
     int is_added = (answering.fallback == NULL
                         ? add_tiers_first(&facts, asked_address, &answering, environment, models->lines)
@@ -89,8 +98,12 @@ static int add_asked(const claude_session *session, claude_models *models, cJSON
 
 /** Adds what a session needs that asks the front door nothing; 0 when memory runs out. */
 static int add_unasked(const claude_session *session, claude_models *models, cJSON *environment) {
+    model_sizes untold = {NULL, NULL};
+    if (!name_mapped_as_listed(&models->mapped, &untold)) {
+        return 0;
+    }
     session_models answering = {models->mapped.ids, NULL, 0, NULL, 0, 0, 0, models->mapped.own_login, NULL};
-    session_facts facts = {&answering, {NULL, NULL}, NULL, session->providers.is_any_enabled, session->settings,
+    session_facts facts = {&answering, untold, NULL, session->providers.is_any_enabled, session->settings,
                            is_handed_placeholder(environment, &session->door)};
     return add_session_variables(environment, &facts, models->lines);
 }
@@ -179,7 +192,7 @@ static cJSON *layers_to_start_with(const claude_session *session, cJSON **refusa
 
 cJSON *claude_environment(const claude_session *session, claude_models *models, cJSON **refusal) {
     *refusal = NULL;
-    *models = (claude_models){{NULL, NULL, NULL}, known_sizes(session->cache, session->loader_id), cJSON_CreateArray(), 1, 0, 0, NULL};
+    *models = (claude_models){{NULL, NULL, NULL, NULL}, known_sizes(session->cache, session->loader_id), cJSON_CreateArray(), 1, 0, 0, NULL};
     int is_ready = mapped_models_init(&models->mapped) && models->known != NULL && models->lines != NULL;
     if (!is_ready) {
         return NULL;
@@ -220,7 +233,8 @@ void claude_learn_sizes(const claude_session *session, claude_models *models) {
         return;
     }
     cJSON *listing = front_door_listing(session->door.asked_address, LEARNING_DEADLINE_MILLISECONDS);
-    if (listing != NULL && (!models->is_open || ask_tiers_again(session, listing, models))) {
+    model_sizes sizes = {listing, models->known};
+    if (listing != NULL && (models->is_open ? ask_tiers_again(session, listing, models) : name_chosen_as_listed(&models->mapped, &sizes))) {
         (void)keep_listed(session, listing, models);
     }
     cJSON_Delete(listing);

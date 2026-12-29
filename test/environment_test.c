@@ -277,13 +277,21 @@ static cJSON *provider_listing(void) {
                        "\"modelMap\": {\"opus\": [{\"provider\": \"late\", \"model\": \"late-model\"}]}}");
 }
 
+/** A model alpha and beta both offer, each in a size of its own, which the front door lists by its full ids. */
+static cJSON *listing_of_two(void) {
+    return cJSON_Parse("{\"listing\": [{\"id\": \"alpha:twin\", \"max_input_tokens\": 64000, \"max_tokens\": 8000}, "
+                       "{\"id\": \"beta:twin\", \"max_input_tokens\": 500000, \"max_tokens\": 32000}], "
+                       "\"tiers\": {\"opus\": \"beta:twin\", \"sonnet\": \"beta:twin\", \"haiku\": \"beta:twin\", \"fable\": \"beta:twin\"}, "
+                       "\"settings\": {}, \"hasProvider\": true, \"authorization\": \"Bearer placeholder\", "
+                       "\"modelMap\": {\"opus\": [{\"provider\": \"beta\", \"model\": \"twin\"}]}}");
+}
+
 /** A provider that was slow at the start has listed its models by the end, and the next start knows them. */
-static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
-    cJSON *listed = provider_listing();
-    cJSON *silent = provider_listing();
+static void expect_learned(cJSON *listed, const char *expected_sizes) {
+    cJSON *silent = cJSON_Duplicate(listed, 1);
     cJSON *users = cJSON_CreateObject();
     cJSON *none = cJSON_CreateObject();
-    cJSON *expected = cJSON_Parse("{\"late-model\": {\"window\": 64000, \"output\": 8000}}");
+    cJSON *expected = cJSON_Parse(expected_sizes);
     cJSON *refusal = NULL;
     recorded_door door;
     claude_models models;
@@ -308,6 +316,11 @@ static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
     cJSON_Delete(users);
     cJSON_Delete(silent);
     cJSON_Delete(listed);
+}
+
+static void what_a_late_provider_offers_is_learned_for_the_next_start(void) {
+    expect_learned(provider_listing(), "{\"late-model\": {\"window\": 64000, \"output\": 8000}}");
+    expect_learned(listing_of_two(), "{\"beta:twin\": {\"window\": 500000, \"output\": 32000}}");
 }
 
 /** Expects a map the front door answers every tier from, with a model of 64000 tokens, to limit the session to that. */
@@ -345,6 +358,34 @@ static void expect_limited_by(const char *slot) {
 static void a_slot_only_the_front_door_knows_limits_the_session(void) {
     expect_limited_by("mythos");
     expect_limited_by("Default");
+}
+
+static void a_model_two_providers_offer_counts_with_the_size_its_own_states(void) {
+    cJSON *recorded = listing_of_two();
+    cJSON *users = cJSON_CreateObject();
+    cJSON *none = cJSON_CreateObject();
+    cJSON *expected = cJSON_Parse("{\"beta:twin\": {\"window\": 500000, \"output\": 32000}}");
+    cJSON *refusal = NULL;
+    recorded_door door;
+    claude_models models;
+    open_door(recorded, &door);
+    claude_session session = session_of(recorded, &door, users);
+    keep_sizes(session.cache, LAUNCHED, none);
+    cJSON *environment = claude_environment(&session, &models, &refusal);
+    const char *window = spisor_program_variable(environment, CLAUDE_WINDOW_VARIABLE);
+    check_text(window == NULL ? "none" : window, "500000", "the context of beta's");
+    check_text(spisor_program_variable(environment, CLAUDE_TIERS[0].name_variable), "twin", "what is shown");
+    CHECK(cJSON_GetArraySize(models.lines) == 0);
+    cJSON *kept = known_sizes(session.cache, LAUNCHED);
+    expect_json(kept, expected, "the sizes kept", "two providers");
+    cJSON_Delete(kept);
+    claude_models_end(&models);
+    cJSON_Delete(environment);
+    spisor_memory_release(close_door(&door));
+    cJSON_Delete(expected);
+    cJSON_Delete(none);
+    cJSON_Delete(users);
+    cJSON_Delete(recorded);
 }
 
 /** Expects the first recorded launch, with these variables and files of the user's instead, to start with `expected`. */
@@ -420,6 +461,7 @@ int main(void) {
     nothing_is_started_without_the_front_doors_address(launches);
     what_a_late_provider_offers_is_learned_for_the_next_start();
     a_slot_only_the_front_door_knows_limits_the_session();
+    a_model_two_providers_offer_counts_with_the_size_its_own_states();
     a_login_of_the_users_stays_the_only_one(launches);
     an_address_the_front_door_passes_on_to_gives_way_to_it(launches);
     nothing_is_started_when_the_users_token_is_for_another_address();
