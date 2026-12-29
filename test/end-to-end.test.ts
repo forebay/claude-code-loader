@@ -223,7 +223,7 @@ afterAll(async () => {
 describe.sequential("launch claude-code-loader on the TypeScript and the C layer", () => {
   it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
     installed = true;
-    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
+    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog, "--host", LOADER])) as InstallReport;
     expect(report.enabled).toEqual(["claude-code-proxy"]);
     const { commands, refusedCommands } = report.loaders.find((loader) => loader.id === LOADER)!;
     expect(commands).toEqual(expect.arrayContaining(["ccl", "claude-code-loader"]));
