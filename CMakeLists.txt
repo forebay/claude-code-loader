@@ -104,7 +104,6 @@ add_library(claude_objects OBJECT
     src/plugins.c
     src/real_folder.c
     src/register.c
-    src/run_claude.c
     src/said.c
     src/server_address.c
     src/server_check.c
