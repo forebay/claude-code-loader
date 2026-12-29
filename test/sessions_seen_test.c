@@ -1,8 +1,17 @@
 #include "asking.h"
+#include "folder_names.h"
 #include "now.h"
 #include "sessions_seen.h"
 #include "spisor/lock.h"
 #include "thread.h"
+
+#if defined(_WIN32)
+#include <direct.h>
+#define REMOVE_FOLDER _rmdir
+#else
+#include <unistd.h>
+#define REMOVE_FOLDER rmdir
+#endif
 
 /** @file Our record of sessions, written from what Claude Code 2.1.358 told a hook at each way a session starts. */
 
@@ -27,6 +36,24 @@ static void expect_seen(const char *folder, const char *expected, const char *la
     CHECK(refusal == NULL);
     expect_json(sessions, expected, label);
     cJSON_Delete(sessions);
+}
+
+/** How many sessions wait in folder, none of which may hold secret. */
+static int count_waiting(const char *folder, const char *secret) {
+    folder_names_state state;
+    cJSON *names = folder_names(folder, &state);
+    const cJSON *name;
+    int count = 0;
+    cJSON_ArrayForEach(name, names) {
+        if (strncmp(name->valuestring, "sessions.waiting.", 17) == 0) {
+            char *text = read_text(folder, name->valuestring);
+            CHECK(text != NULL && strstr(text, secret) == NULL);
+            spisor_memory_release(text);
+            count++;
+        }
+    }
+    cJSON_Delete(names);
+    return count;
 }
 
 static void what_claude_code_tells_is_recorded_without_the_rest(void) {
@@ -148,19 +175,81 @@ static void two_hooks_at_once_lose_nothing(void) {
     spisor_memory_release(folder);
 }
 
-static void a_record_someone_holds_is_left_soon(void) {
+/** Claude Code waits for a hook, so one that finds the record held neither waits for it nor loses its session. */
+static void what_starts_while_someone_holds_the_record_is_seen_and_taken_in_later(void) {
     char *folder = new_folder("held");
     char *path = below(folder, "sessions.lock");
     spisor_lock *lock = NULL;
-    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\"}", 1);
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/one\",\"model\":\"opus\"}", 1);
     CHECK(spisor_lock_file(path, &lock) == SPISOR_OK);
     int64_t before = now_milliseconds();
-    see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\"}", 2);
-    int64_t took = now_milliseconds() - before;
-    CHECK(took >= 100 && took < 2000);
+    for (int index = 0; index < 10; index++) {
+        see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\",\"prompt\":\"my secret\"}", 2 + index);
+    }
+    see(folder, "{\"session_id\":\"a\",\"cwd\":\"/two\"}", 12);
+    CHECK(now_milliseconds() - before < 2000);
+#define SEEN_WHILE_HELD                                                                                                \
+    "{\"id\":\"a\",\"folder\":\"/two\",\"seenAt\":12,\"model\":\"opus\",\"title\":null},"                                    \
+    "{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":11,\"model\":null,\"title\":null}]"
+    expect_seen(folder, "[" SEEN_WHILE_HELD, "while it is held");
+    CHECK(count_waiting(folder, "secret") == 11);
     spisor_unlock(lock);
-    expect_seen(folder, "[{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]", "as it was");
+    see(folder, "{\"session_id\":\"c\",\"cwd\":\"/one\"}", 13);
+    CHECK(count_waiting(folder, "secret") == 0);
+    expect_seen(folder, "[{\"id\":\"c\",\"folder\":\"/one\",\"seenAt\":13,\"model\":null,\"title\":null}," SEEN_WHILE_HELD, "taken in");
     spisor_memory_release(path);
+    spisor_memory_release(folder);
+}
+
+/** A file no session can be read from is no reason to lose the others, nor to come upon it again at every start. */
+static void a_waiting_file_that_is_damaged_is_passed_over_and_removed(void) {
+    char *folder = new_folder("waiting-damaged");
+    write_text(folder, "sessions.waiting.0000000000000001-00000000000000aa.json", "{\"id\":");
+    write_text(folder, "sessions.waiting.0000000000000002-00000000000000ab.json", "{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":2}");
+#define ONLY_B "[{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":2,\"model\":null,\"title\":null}]"
+    expect_seen(folder, ONLY_B, "beside a damaged one");
+    see(folder, "{\"session_id\":\"b\"}", 2);
+    CHECK(count_waiting(folder, "secret") == 0);
+    expect_seen(folder, ONLY_B, "taken in beside a damaged one");
+    spisor_memory_release(folder);
+}
+
+/** One that waits may have started before those the record already has. */
+static void those_taken_in_stand_by_when_they_started(void) {
+    char *folder = new_folder("waiting-order");
+    write_text(folder, "sessions.json", "[{\"id\":\"c\",\"folder\":\"/new\",\"seenAt\":5},{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1}]");
+    write_text(folder, "sessions.waiting.0000000000000003-00000000000000aa.json", "{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":3}");
+    write_text(folder, "sessions.waiting.0000000000000004-00000000000000ab.json",
+               "{\"id\":\"c\",\"folder\":\"/old\",\"seenAt\":4,\"model\":\"opus\"}");
+    expect_seen(folder,
+                "[{\"id\":\"c\",\"folder\":\"/new\",\"seenAt\":5,\"model\":\"opus\",\"title\":null},"
+                "{\"id\":\"b\",\"folder\":\"/one\",\"seenAt\":3,\"model\":null,\"title\":null},"
+                "{\"id\":\"a\",\"folder\":\"/one\",\"seenAt\":1,\"model\":null,\"title\":null}]",
+                "by when they started");
+    spisor_memory_release(folder);
+}
+
+/** A record that cannot be renewed now may be later, so what was to go into it stays. */
+static void a_session_outlasts_a_record_that_cannot_be_read(void) {
+    char *folder = new_folder("waiting-unreadable");
+    char *record = below(folder, "sessions.json");
+    CHECK(spisor_make_directories(record) == SPISOR_OK);
+    see(folder, "{\"session_id\":\"b\",\"cwd\":\"/one\"}", 2);
+    CHECK(REMOVE_FOLDER(record) == 0);
+    expect_seen(folder, ONLY_B, "once it can");
+    spisor_memory_release(record);
+    spisor_memory_release(folder);
+}
+
+/** Another hook may still be writing one, which no lock tells. */
+static void only_an_old_unfinished_waiting_file_is_taken_away(void) {
+    static const char OLD[] = "sessions.waiting.0000000000000001-00000000000000aa.json.0000abcd00000001.tmp";
+    static const char NEW[] = "sessions.waiting.0000000000010000-00000000000000aa.json.0000abcd00000001.tmp";
+    char *folder = new_folder("waiting-left");
+    write_text(folder, OLD, "{");
+    write_text(folder, NEW, "{");
+    see(folder, "{\"session_id\":\"a\"}", 0x10001);
+    CHECK(!has_file(folder, OLD) && has_file(folder, NEW));
     spisor_memory_release(folder);
 }
 
@@ -190,7 +279,11 @@ int main(void) {
     a_record_that_cannot_be_read_is_not_an_empty_one();
     the_newest_200_are_kept();
     two_hooks_at_once_lose_nothing();
-    a_record_someone_holds_is_left_soon();
+    what_starts_while_someone_holds_the_record_is_seen_and_taken_in_later();
+    a_waiting_file_that_is_damaged_is_passed_over_and_removed();
+    those_taken_in_stand_by_when_they_started();
+    a_session_outlasts_a_record_that_cannot_be_read();
+    only_an_old_unfinished_waiting_file_is_taken_away();
     what_a_hook_that_was_ended_left_is_taken_away();
     return check_summary("sessions_seen_test");
 }
