@@ -95,8 +95,7 @@ claude_front_door_test(environment_test)
 target_compile_definitions(environment_test PRIVATE
     RECORDED_PATH="${CMAKE_CURRENT_SOURCE_DIR}/recorded/environments.json")
 
-add_executable(claude-code-loader-stopped ${PROJECT_SOURCE_DIR}/src/main.c ${PROJECT_SOURCE_DIR}/src/layers.c
-    ${PROJECT_SOURCE_DIR}/src/managed_here.c)
+add_executable(claude-code-loader-stopped ${PROJECT_SOURCE_DIR}/src/main.c ${PROJECT_SOURCE_DIR}/src/managed_here.c)
 target_link_libraries(claude-code-loader-stopped PRIVATE spisor_program_test_hooks claude_start_objects claude_objects spisor_allocator)
 set_target_properties(claude-code-loader-stopped PROPERTIES SPISOR_TEST_ONLY TRUE)
 spisor_strict_warnings(claude-code-loader-stopped)
@@ -185,7 +184,7 @@ target_link_libraries(loader_main PRIVATE claude_objects)
 target_compile_definitions(loader_main PRIVATE main=loader_main wmain=loader_main)
 set_target_properties(loader_main PROPERTIES SPISOR_TEST_ONLY TRUE)
 
-add_executable(main_test main_test.c ${PROJECT_SOURCE_DIR}/src/layers.c ${PROJECT_SOURCE_DIR}/src/managed_here.c
+add_executable(main_test main_test.c ${PROJECT_SOURCE_DIR}/src/managed_here.c
     $<TARGET_OBJECTS:loader_main>)
 target_link_libraries(main_test PRIVATE claude_start_objects claude_objects spisor_allocator_counting)
 target_include_directories(main_test PRIVATE ${spisor_library_SOURCE_DIR}/test ${spisor_library_SOURCE_DIR}/src)

@@ -152,7 +152,7 @@ add_library(claude_start_objects OBJECT
 target_link_libraries(claude_start_objects PUBLIC claude_objects)
 spisor_strict_warnings(claude_start_objects)
 
-add_executable(claude-code-loader src/main.c src/layers.c src/managed_here.c)
+add_executable(claude-code-loader src/main.c src/managed_here.c)
 target_link_libraries(claude-code-loader PRIVATE claude_start_objects claude_objects spisor_allocator)
 spisor_strict_warnings(claude-code-loader)
 
