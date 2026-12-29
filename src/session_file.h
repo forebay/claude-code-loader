@@ -24,7 +24,8 @@ const char *session_file_path(const session_file *file);
 /**
  * Has file stay as long as the process pid lives, also once this one was killed; for want of memory or room it does not.
  *
- * @implNote Its start is noted with it, or a process that is given the id later would keep the file for ever.
+ * @implNote Its start is noted with it, or a process that is given the id later would keep the file for ever. Where that
+ * cannot be told the id alone counts, since a file kept too long is better than a living window without its settings.
  */
 void session_file_hold_for(const session_file *file, double pid);
 

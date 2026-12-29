@@ -358,7 +358,13 @@ static void say_of_users(spisor_program *program, const users_variables *users) 
 static int leave_to_claude(spisor_program *program, const char *binary, int count, char **arguments) {
     users_variables users;
     cJSON *refusal = NULL;
-    int is_known = users_environment(program, spisor_program_environment(program), &users, &refusal);
+    const claude_session session = {.environment = spisor_program_environment(program),
+                                    .arguments = (const char *const *)arguments,
+                                    .argument_count = (size_t)count,
+                                    .managed = managed_place_here(),
+                                    .loader_id = LOADER_ID,
+                                    .is_on_mac = IS_MAC};
+    int is_known = users_environment_past_door(program, &session, &users, &refusal);
     const cJSON *environment = users.found.variables;
     cJSON *typed = cJSON_CreateStringArray((const char *const *)arguments, count);
     int code = 0;

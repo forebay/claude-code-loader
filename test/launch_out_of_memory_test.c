@@ -54,6 +54,9 @@ static cJSON *layers;
 static cJSON *handed_environment;
 /** As handed_environment, with a token of the user's own. */
 static cJSON *environment_with_token;
+/** As handed_environment, with the user's folder, and the same without the header that tells of their address. */
+static cJSON *environment_at_home;
+static cJSON *environment_without_header;
 static cJSON *given_settings;
 static cJSON *providers;
 static cJSON *choices;
@@ -337,6 +340,32 @@ static int find_users_gateway(cJSON **refusal) {
     return is_known;
 }
 
+/** Past the front door, with no login but that of the settings. */
+static int find_users_past_door(cJSON **refusal) {
+    users_variables users;
+    claude_session typed = session;
+    typed.environment = environment_at_home;
+    int is_known = users_environment_past_door(NULL, &typed, &users, refusal);
+    if (is_known) {
+        CHECK(!users.is_address_lost);
+        check_text(json_text(users.found.variables, "ANTHROPIC_BASE_URL"), "u", "the user's address past the front door");
+    }
+    users_environment_end(&users);
+    return is_known;
+}
+
+/** Past the front door with that login and no header that tells of the address; what answers is the refusal. */
+static int refuse_users_past_door(cJSON **refusal) {
+    users_variables users;
+    claude_session typed = session;
+    typed.environment = environment_without_header;
+    CHECK(!users_environment_past_door(NULL, &typed, &users, refusal));
+    users_environment_end(&users);
+    int is_refused = is_answered(*refusal);
+    *refusal = NULL;
+    return is_refused;
+}
+
 static int tell_of_users(cJSON **refusal) {
     users_variables users;
     int is_known = users_environment(NULL, handed_environment, &users, refusal);
@@ -466,6 +495,8 @@ static void everything_answers_whole_or_not(allocation_failure_mode mode) {
                                        {"providers", look_at_providers, NULL},
                                        {"the user's environment", find_users_environment, NULL},
                                        {"the user's gateway", find_users_gateway, NULL},
+                                       {"the user's gateway past the door", find_users_past_door, NULL},
+                                       {"no gateway past the door", refuse_users_past_door, NULL},
                                        {"what they are told of it", tell_of_users, NULL},
                                        {"note", add_note, NULL}};
     for (size_t index = 0; index < sizeof SUBJECTS / sizeof *SUBJECTS; index++) {
@@ -491,6 +522,10 @@ static void open_session(void) {
                            "\"ANTHROPIC_CUSTOM_HEADERS\":\"x-mine: 1\\nx-claude-code-proxy-upstream: u\"}");
     environment_with_token = cJSON_Duplicate(handed_environment, 1);
     cJSON_AddStringToObject(environment_with_token, "ANTHROPIC_AUTH_TOKEN", "t");
+    environment_at_home = cJSON_Duplicate(handed_environment, 1);
+    cJSON_AddStringToObject(environment_at_home, IS_WINDOWS ? "USERPROFILE" : "HOME", USER);
+    environment_without_header = cJSON_Duplicate(environment_at_home, 1);
+    cJSON_DeleteItemFromObject(environment_without_header, "ANTHROPIC_CUSTOM_HEADERS");
     session = (claude_session){.environment = variables, .folder = PROJECT, .arguments = ARGUMENTS, .argument_count = 6,
                                .managed = {.folder = MANAGED}, .address = DOOR, .door = {DOOR, "Bearer placeholder"},
                                .loader_id = "claude-code-loader", .cache = ROOT "/cache"};
@@ -580,6 +615,8 @@ int main(void) {
     cJSON_Delete(seen);
     cJSON_Delete(providers);
     cJSON_Delete(environment_with_token);
+    cJSON_Delete(environment_at_home);
+    cJSON_Delete(environment_without_header);
     cJSON_Delete(handed_environment);
     cJSON_Delete(variables);
     cJSON_Delete(stored_routing);

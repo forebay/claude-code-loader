@@ -595,6 +595,85 @@ static void an_address_is_not_used_without_the_login_for_it(host_world *world) {
     forget(&around);
 }
 
+/** Expects each command past the front door to be refused in environment, as a login of the settings could go astray. */
+static void expect_no_login_sent(host_world *world, const cJSON *environment, const char *said) {
+    static const char *const PAST[][4] = {{"open", "doctor", NULL}, {"open", "--cloud", "x", NULL}};
+    for (size_t index = 0; index < sizeof PAST / sizeof *PAST; index++) {
+        started_loader inside;
+        begin_in(world, &inside, PAST[index], environment);
+        end(world, &inside, 1, said);
+        expect_contains(inside.run.err, "nothing was started", said);
+        expect_refused(world, &inside, said, "in a window outside this session", PAST[index][1]);
+    }
+}
+
+/** This program can take no login out of a settings file, so without the address it is for nothing may start. */
+static void a_login_of_the_settings_goes_to_the_users_address_or_nowhere(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    static const char *const SETTINGS[] = {"{\"apiKeyHelper\": \"none\"}", "{\"env\": {\"ANTHROPIC_API_KEY\": \"hidden\"}}",
+                                           "{\"env\": {\"ANTHROPIC_AUTH_TOKEN\": \"hidden\"}}"};
+    static const char *const OWN = "user/.claude/settings.json";
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    for (size_t index = 0; index < sizeof SETTINGS / sizeof *SETTINGS; index++) {
+        started_loader around;
+        write_in(world->base.root, OWN, SETTINGS[index]);
+        begin_in(world, &around, BARE, users);
+        end(world, &around, 0, SETTINGS[index]);
+        cJSON *found = environment_inside(&around);
+        expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "unset", FOREIGN, NULL);
+        write_in(world->base.root, OWN, "{");
+        expect_no_login_sent(world, found, "settings.json");
+        write_in(world->base.root, OWN, SETTINGS[index]);
+        set_variable(found, "ANTHROPIC_CUSTOM_HEADERS", "x-of-the-user: 1");
+        expect_no_login_sent(world, found, "would go to Anthropic");
+        write_in(world->base.root, OWN, "{");
+        expect_no_login_sent(world, found, "settings.json");
+        write_in(world->base.root, OWN, "{}");
+        cJSON_Delete(found);
+        forget(&around);
+    }
+    cJSON_Delete(users);
+}
+
+#define LOGIN_FILE "user/.claude/.credentials.json"
+
+/**
+ * Signs the user in with invented tokens, so that home tells the same rows before and after the providers were read: with
+ * nobody to answer it adds the first steps once they were, which a thread does whenever it comes to it.
+ */
+static void sign_in(const host_world *world) {
+    write_in(world->base.root, LOGIN_FILE,
+             "{\"claudeAiOauth\": {\"scopes\": [\"user:inference\"], \"accessToken\": \"a\", \"refreshToken\": \"r\"}}");
+}
+
+static void sign_out(const host_world *world) {
+    char *path = runtime_joined(world->base.root, LOGIN_FILE);
+    (void)runtime_remove_file_entry(path);
+    spisor_memory_release(path);
+}
+
+/** What a session was handed for want of a login goes to no address of the user's, also once they have a login. */
+static void the_token_of_the_front_door_goes_to_no_address_of_the_users(host_world *world) {
+    static const char *const BARE[] = {"open", NULL};
+    started_loader around;
+    cJSON *users = world_environment(world);
+    set_variable(users, "ANTHROPIC_BASE_URL", FOREIGN);
+    begin_in(world, &around, BARE, users);
+    end(world, &around, 0, "an address without a login");
+    cJSON *found = environment_inside(&around);
+    set_variable(found, "ANTHROPIC_AUTH_TOKEN", variable_of(&around, "ANTHROPIC_AUTH_TOKEN"));
+    write_in(world->base.root, "user/.claude/settings.json", "{\"apiKeyHelper\": \"none\"}");
+    expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "unset", FOREIGN, NULL);
+    write_in(world->base.root, "user/.claude/settings.json", "{}");
+    sign_in(world);
+    expect_login_at(world, found, "ANTHROPIC_AUTH_TOKEN", "unset", FOREIGN, NULL);
+    sign_out(world);
+    cJSON_Delete(found);
+    cJSON_Delete(users);
+    forget(&around);
+}
+
 /** Killed, the loader can remove nothing, so the next one does, but for what a Claude Code that lives on still reads. */
 static void the_settings_of_a_killed_loader_go_once_its_claude_code_has_ended(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
@@ -1020,23 +1099,6 @@ static void expect_pages(const host_world *world, const char *expected, const ch
 #define HOME_TOLD "home: start continue slot/opus slot/sonnet slot/haiku slot/fable sessions plugins servers auto-mode settings providers spisor-plugins\n"
 #define MODELS_TOLD "models: slot/opus slot/sonnet slot/haiku slot/fable\n"
 
-#define LOGIN_FILE "user/.claude/.credentials.json"
-
-/**
- * Signs the user in with invented tokens, so that home tells the same rows before and after the providers were read: with
- * nobody to answer it adds the first steps once they were, which a thread does whenever it comes to it.
- */
-static void sign_in(const host_world *world) {
-    write_in(world->base.root, LOGIN_FILE,
-             "{\"claudeAiOauth\": {\"scopes\": [\"user:inference\"], \"accessToken\": \"a\", \"refreshToken\": \"r\"}}");
-}
-
-static void sign_out(const host_world *world) {
-    char *path = runtime_joined(world->base.root, LOGIN_FILE);
-    (void)runtime_remove_file_entry(path);
-    spisor_memory_release(path);
-}
-
 static void without_words_it_shows_its_pages(host_world *world) {
     static const char *const BARE[] = {"open", NULL};
     static const char *const LOADER[] = {"open", "loader", NULL};
@@ -1246,6 +1308,8 @@ static void the_stand_in_layers_open_for_claude_code(void) {
     no_secret_of_the_user_is_in_the_note(&world);
     a_login_for_a_gateway_goes_nowhere_else(&world);
     an_address_is_not_used_without_the_login_for_it(&world);
+    a_login_of_the_settings_goes_to_the_users_address_or_nowhere(&world);
+    the_token_of_the_front_door_goes_to_no_address_of_the_users(&world);
     an_address_set_inside_a_session_is_the_users(&world);
     what_sends_no_prompt_through_the_front_door_is_left_alone(&world);
     a_session_for_the_background_is_not_left_unsaid(&world);

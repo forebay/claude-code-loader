@@ -576,6 +576,18 @@ int has_key_helper(const cJSON *layers, int is_bare) {
     return key_helper_layer(layers, is_bare) != NULL;
 }
 
+const cJSON *login_layer(const cJSON *layers) {
+    const cJSON *layer;
+    cJSON_ArrayForEach(layer, layers) {
+        const cJSON *set = member(layer, "env");
+        if (cJSON_IsTrue(member(layer, "hasKeyHelper")) || filled_text(spisor_program_variable(set, CLAUDE_KEY_VARIABLE)) != NULL ||
+            filled_text(spisor_program_variable(set, CLAUDE_TOKEN_VARIABLE)) != NULL) {
+            return layer;
+        }
+    }
+    return NULL;
+}
+
 const cJSON *token_emptying_layer(const cJSON *layers) {
     const cJSON *emptying = NULL;
     const cJSON *layer;
