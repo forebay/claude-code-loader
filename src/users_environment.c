@@ -105,12 +105,12 @@ static char *changed_names(const users_variables *users, const cJSON *given, int
     return names;
 }
 
-/** Adds the line that tells of names and of an address that is lost; 0 when memory runs out. */
+/** Adds the line that tells of names and of an address that is lost, of at least one; 0 when memory runs out. */
 static int add_changed(const char *names, int is_address_lost, cJSON *lines) {
     int has_names = *names != '\0';
-    const char *parts[] = {AROUND " changed what you had and noted only the names, since a secret may be in it: ", names,
-                           has_names ? " as it left it" : "", has_names && is_address_lost ? "; " : "",
-                           is_address_lost ? CLAUDE_ADDRESS_VARIABLE ", which this " LOADER_COMMAND " does not use" : ""};
+    const char *parts[] = {AROUND " changed what you had and noted only the names, since a secret may be in it; this " LOADER_COMMAND " ",
+                           has_names ? "goes by what that one left in " : "", names, has_names && is_address_lost ? " and " : "",
+                           is_address_lost ? "does not use your " CLAUDE_ADDRESS_VARIABLE : ""};
     return add_line(lines, parts, sizeof parts / sizeof *parts);
 }
 
