@@ -1,0 +1,8 @@
+Checking MCP server health…
+
+plugin:pear:seeds: node s.js - - Not checked (folder not trusted; run `claude` here)
+remote: http://user:pw@127.0.0.1:9/mcp?key=secret-query (HTTP) - ✘ Failed to connect — ECONNREFUSED: TypeError dialing http://REDACTED:REDACTED@127.0.0.1:9[redacted]?key=REDACTED (ECONNREFUSED)
+old: http://127.0.0.1:9/sse (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+off: true - - Not checked (folder not trusted; run `claude` here)
+proj: /no/such/program - ⏸ Pending approval (run `claude` here and approve when asked)
+loc: npx -y some-package --api-key=secret-argument - ✘ Failed to connect — MCP server "loc" connection timed out after 30000ms

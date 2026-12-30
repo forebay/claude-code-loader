@@ -1,0 +1,10 @@
+serves claude
+used runtime_settled_change src/settled_changes.h
+used pages.0 src/open_pages.c
+used spisor_joined_text src/address_text.c
+used forebay.pages.0 src/open_pages.c
+used forebay_pages_definition src/pages/claude_pages.c
+used forebay_pages_chooser src/pages/claude_pages.c
+used program/layers.h:spisor_program_layers_open src/launch_providers.h+src/launch.c
+used program/program.h:spisor_program_register src/register.h+src/register.c
+used program/pages.h:spisor_program_show_pages src/open_pages.c

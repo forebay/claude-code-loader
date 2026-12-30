@@ -5,11 +5,11 @@ import { userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { describedLibrary } from "@weivel/typescript/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { LIBRARY_BUNDLES } from "../scripts/library-build.ts";
-import { builtCatalog, checkedSpisorHost } from "./catalog-world.js";
+import { LIBRARY_BUNDLES, TESTED_BUNDLES } from "../scripts/library-build.ts";
+import { builtCatalog, checkedSpisorHost, LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
 import { isDisposableWindowsRunner } from "./disposable-runner.js";
-import { LOADER, setPluginConfig } from "./loader-settings.js";
+import { setPluginConfig } from "./loader-settings.js";
 import { inNewCmd, inNewPowerShell, newEnvironment } from "./new-terminal.js";
 import { pathValue, setUserPath, userEnvironmentBesidePath, userPath } from "./user-environment.js";
 import type { PathValue } from "./user-environment.js";
@@ -32,6 +32,9 @@ interface LoaderReport {
   refusedCommands: Array<{ name: string }>;
 }
 
+/** What the stand-in for Claude Code prints for its version (test/stand_in_claude.c). */
+const STAND_IN_VERSION = "stand-in (Claude Code)";
+
 describe.runIf(IS_DISPOSABLE)("an install on the user's own PATH and credentials", () => {
   let base: string;
   let catalog: string;
@@ -52,7 +55,7 @@ describe.runIf(IS_DISPOSABLE)("an install on the user's own PATH and credentials
 
   async function installed(...options: string[]): Promise<LoaderReport> {
     isInstalled = true;
-    const printed = checkedSpisorHost(await machine(), ["install", "--catalog", catalog, ...options]);
+    const printed = checkedSpisorHost(await machine(), ["install", "--catalog", catalog, "--host", LOADER, ...options]);
     return (JSON.parse(printed) as { loaders: LoaderReport[] }).loaders.find(({ id }) => id === LOADER)!;
   }
 
@@ -83,7 +86,7 @@ describe.runIf(IS_DISPOSABLE)("an install on the user's own PATH and credentials
     base = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP!, "user-path-")));
     application = join(base, "application");
     mkdirSync(application);
-    copyFileSync(process.execPath, join(application, "claude.exe"));
+    copyFileSync(join(TESTED_BUNDLES, "application", "claude.exe"), join(application, "claude.exe"));
     const environment = await newEnvironment();
     state = join(environment.LOCALAPPDATA!, "spisor");
     ours = join(state, "bin");
@@ -163,8 +166,8 @@ describe.runIf(IS_DISPOSABLE)("an install on the user's own PATH and credentials
     const places = { SPISOR_STATE: state, SPISOR_HOME: join((await newEnvironment()).USERPROFILE!, ".spisor") };
     await setPluginConfig({ base, environment: places }, "claude-code-proxy", "upstream", NO_UPSTREAM);
 
-    expect((await inNewCmd("cc --version")).trim()).toBe(process.version);
-    expect((await inNewPowerShell("cc --version")).trim()).toBe(process.version);
+    expect((await inNewCmd("cc --version")).trim()).toBe(STAND_IN_VERSION);
+    expect((await inNewPowerShell("cc --version")).trim()).toBe(STAND_IN_VERSION);
   }, TEST_TIMEOUT_MILLISECONDS);
 
   it("leaves another program's cc alone until --take-command, and gives it back on removal", async () => {

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "proj": {
+      "type": "stdio",
+      "command": "/no/such/program",
+      "args": [],
+      "env": {}
+    }
+  }
+}

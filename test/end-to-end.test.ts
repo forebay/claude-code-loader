@@ -1,17 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPOSITORY, SIBLINGS } from "../scripts/library-build.ts";
-import { builtCatalog, checkedSpisorHost, spisorHost } from "./catalog-world.js";
+import { REPOSITORY, SIBLINGS, TESTED_BUNDLES } from "../scripts/library-build.ts";
+import { builtCatalog, checkedSpisorHost, loader, LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-import { LOADER, pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
+import { enabledPlugins, pathEntriesOf, setLoaderSetting, setPluginConfig } from "./loader-settings.js";
 import { userEnvironment } from "./user-environment.js";
 
-const IS_WINDOWS = process.platform === "win32";
+/** @implNote Only GitHub's own machines let a test become root without a password. */
+const IS_LINUX_RUNNER = process.platform === "linux" && process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted";
 const SETTING_TARGET = "setting:";
 const CHANGED_PLACEHOLDER_TOKEN = "sk-ant-changed-by-the-user";
 const CONNECTOR_STUB_TEXT = "Hello from connector-stub: the provider pipeline works end to end.";
@@ -25,7 +26,9 @@ const STUB_TIERS = ["OPUS", "SONNET", "HAIKU", "FABLE"];
 const SESSION_VARIABLES = ["ANTHROPIC_DEFAULT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_FEEDBACK_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY"];
 /** What the loader takes for a login of the user's own, by which it hands claude no placeholder. */
 const OWN_LOGIN = { ANTHROPIC_API_KEY: "sk-test-own" };
-const FAKE_CLAUDE = join(REPOSITORY, "test", "fake-claude.ts");
+const START = ["open", "--continue"];
+/** What the stand-in for Claude Code asks the front door (test/stand_in_claude.c). */
+const QUESTION = { path: "/v1/messages", body: { model: "claude-sonnet-4-5", max_tokens: 16, messages: [{ role: "user", content: "hi" }] } };
 const LAUNCH_TIMEOUT_MILLISECONDS = 180000;
 const SETUP_TIMEOUT_MILLISECONDS = 600000;
 /**
@@ -37,7 +40,7 @@ const REMOVE_RETRY_MILLISECONDS = 1000;
 const HOST_END_MILLISECONDS = 60000;
 const HOST_END_POLL_MILLISECONDS = 250;
 
-/** What the fake claude printed: its environment and the proxy's answer to one messages request. */
+/** What the stand-in for Claude Code wrote down: its environment and the proxy's answer to one messages request. */
 interface FakeClaudeReport {
   environment: Record<string, string>;
   status: number | null;
@@ -53,7 +56,6 @@ interface CommandHook {
 type EntryHooks = Record<"SessionStart", Array<{ matcher?: string; hooks: CommandHook[] }>>;
 
 interface InstallReport {
-  enabled: string[];
   /** @implNote A machine with a C compiler has a `cc` already, which an install leaves out and names here. */
   loaders: Array<{ id: string; commands: string[]; refusedCommands: Array<{ name: string }> }>;
 }
@@ -69,11 +71,10 @@ function systemPath(): string[] {
   return systemRoot === undefined ? ["/usr/bin", "/bin"] : [join(systemRoot, "System32"), systemRoot];
 }
 
-/** The fake claude: a copy of this node under the application's binary name, in a folder of its own on the PATH. */
-function fakeClaudeFolder(base: string): string {
-  const folder = join(base, "application");
+function signalsUnder(base: string): string {
+  const folder = join(base, "signals");
   mkdirSync(folder, { recursive: true });
-  copyFileSync(process.execPath, join(folder, IS_WINDOWS ? "claude.exe" : "claude"));
+  writeFileSync(join(folder, "claude.asks"), JSON.stringify(QUESTION));
   return folder;
 }
 
@@ -82,7 +83,7 @@ function environmentUnder(base: string): Record<string, string> {
   const systemRoot = process.env.SystemRoot;
   const pathExtensions = process.env.PATHEXT;
   return {
-    PATH: [fakeClaudeFolder(base), dirname(process.execPath), ...systemPath()].join(delimiter),
+    PATH: [join(TESTED_BUNDLES, "application"), dirname(process.execPath), ...systemPath()].join(delimiter),
     ...(systemRoot === undefined ? {} : { SystemRoot: systemRoot }),
     ...(pathExtensions === undefined ? {} : { PATHEXT: pathExtensions }),
     HOME: user,
@@ -98,6 +99,7 @@ function environmentUnder(base: string): Record<string, string> {
     SPISOR_SECRETS: join(base, "secrets"),
     SPISOR_PATH_ENTRIES: join(base, "path-entries"),
     CLAUDE_CONFIG_DIR: join(user, ".claude"),
+    FAKE_APPLICATION_SIGNALS: signalsUnder(base),
   };
 }
 
@@ -180,16 +182,26 @@ function installedBundles(): string[] {
 }
 
 /**
- * Launches the loader as `cc` does, its application the fake claude, from the world's environment with `variables`
- * set over it, and reads the line the fake printed.
+ * The command that runs another one where no network is but this computer's own, which takes root to make.
+ *
+ * @implNote It hands on the world's environment itself: the sudo of newer Ubuntus keeps none, whatever it is asked.
  */
-function launched(variables: Record<string, string> = {}): FakeClaudeReport {
-  const run = spisorHost({ ...world, environment: { ...world.environment, ...variables } }, ["open", LOADER, FAKE_CLAUDE]);
+function withoutNetwork(): string[] {
+  const { uid, gid } = userInfo();
+  const inside = `PATH=/usr/sbin:/usr/bin:/sbin:/bin; ip link set lo up && exec setpriv --reuid=${uid} --regid=${gid} --clear-groups -- env -i "$@"`;
+  const variables = Object.entries(world.environment).map(([name, value]) => `${name}=${value}`);
+  return ["/usr/bin/sudo", "-n", "/usr/bin/unshare", "--net", "/bin/sh", "-c", inside, "sh", ...variables];
+}
+
+/** Starts Claude Code as `cc` does, from the world's environment with `variables` set over it, and reads what it wrote down. */
+function launched(variables: Record<string, string> = {}, around: string[] = []): FakeClaudeReport {
+  const written = join(world.environment.FAKE_APPLICATION_SIGNALS as string, "claude.json");
+  rmSync(written, { force: true });
+  const run = loader(world, START, variables, around);
   const output = `${run.stdout}\n${run.stderr}`;
-  if (run.status !== 0) throw new Error(`spisor-host open answered ${run.status}: ${output}`);
-  const line = run.stdout.split(/\r?\n/).find((candidate) => candidate.startsWith("{\"environment\""));
-  if (line === undefined) throw new Error(`the fake claude printed no report: ${output}`);
-  return JSON.parse(line) as FakeClaudeReport;
+  if (run.status !== 0) throw new Error(`the loader answered ${run.status}: ${output}`);
+  if (!existsSync(written)) throw new Error(`Claude Code was not started: ${output}`);
+  return JSON.parse(readFileSync(written, "utf8")) as FakeClaudeReport;
 }
 
 beforeAll(async () => {
@@ -215,8 +227,8 @@ afterAll(async () => {
 describe.sequential("launch claude-code-loader on the TypeScript and the C layer", () => {
   it("installs from the catalog, enabling claude-code-proxy and no other plugin", async () => {
     installed = true;
-    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog])) as InstallReport;
-    expect(report.enabled).toEqual(["claude-code-proxy"]);
+    const report = JSON.parse(checkedSpisorHost(world, ["install", "--catalog", catalog, "--host", LOADER])) as InstallReport;
+    expect(await enabledPlugins(world)).toEqual(["claude-code-proxy"]);
     const { commands, refusedCommands } = report.loaders.find((loader) => loader.id === LOADER)!;
     expect(commands).toEqual(expect.arrayContaining(["ccl", "claude-code-loader"]));
     expect([...commands, ...refusedCommands.map(({ name }) => name)]).toContain("cc");
@@ -243,6 +255,14 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     expect(report.environment.ANTHROPIC_AUTH_TOKEN).toBe(defaultPlaceholderToken());
     expect(report.status).toBe(200);
     expect(report.reply).toContain(CONNECTOR_STUB_TEXT);
+  }, LAUNCH_TIMEOUT_MILLISECONDS);
+
+  it.runIf(IS_LINUX_RUNNER)("starts and answers where there is no network at all", async () => {
+    await sessionHostsEnded();
+    const report = launched({}, withoutNetwork());
+    expect(report.status).toBe(200);
+    expect(report.reply).toContain(CONNECTOR_STUB_TEXT);
+    await sessionHostsEnded();
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("hands claude each tier's own name, which follows the stored map, and shows the model it holds now", () => {
@@ -302,10 +322,10 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const { environment } = launched();
     await setPluginConfig(world, "claude-code-proxy", "routing.modelMap", STUB_MODEL_MAP);
     expect(environment.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe(ASSUMED_WINDOW);
-    const told = entryHooks().SessionStart.flatMap(({ hooks }) => hooks).find(({ args }) => args.includes("told-at-launch"))!;
+    const told = entryHooks().SessionStart.find(({ matcher }) => matcher === "startup|resume|fork")!.hooks[0]!;
     const run = spawnSync(told.command, told.args, { cwd: world.base, env: environment, encoding: "utf8", timeout: LAUNCH_TIMEOUT_MILLISECONDS });
     expect(Object.keys(JSON.parse(run.stdout))).toEqual(["systemMessage"]);
-    expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed unlisted-model so far");
+    expect(JSON.parse(run.stdout).systemMessage).toContain("no provider has listed connector-stub:unlisted-model so far");
   }, LAUNCH_TIMEOUT_MILLISECONDS);
 
   it("shows claude the model the proxy answers a tier with that the user mapped nothing to", async () => {
@@ -348,12 +368,12 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
     const withKey = launched({ ANTHROPIC_API_KEY: "sk-ant-own-key" });
     expect(withKey.environment.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${proxyPort}/[0-9a-f]{64}$`));
     expect(withKey.environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
-    const stateFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".claude.json");
-    writeFileSync(stateFile, JSON.stringify({ oauthAccount: { accountUuid: "own" } }));
+    const tokenFile = join(world.environment.CLAUDE_CONFIG_DIR as string, ".credentials.json");
+    writeFileSync(tokenFile, JSON.stringify({ claudeAiOauth: { accessToken: "own", refreshToken: "own", scopes: ["user:inference"] } }));
     try {
       expect(launched().environment.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     } finally {
-      rmSync(stateFile);
+      rmSync(tokenFile);
     }
     const ownToken = launched({ ANTHROPIC_AUTH_TOKEN: "sk-ant-own-token" });
     expect(ownToken.environment.ANTHROPIC_AUTH_TOKEN).toBe("sk-ant-own-token");
@@ -380,7 +400,7 @@ describe.sequential("launch claude-code-loader on the TypeScript and the C layer
 
   it("refuses naming the setting once claude-code-proxy is disabled", async () => {
     await setLoaderSetting(world, "plugins.claude-code-proxy.enabled", false);
-    const run = spisorHost(world, ["launch", LOADER, FAKE_CLAUDE]);
+    const run = loader(world, START);
     expect(run.status).not.toBe(0);
     expect(`${run.stdout}${run.stderr}`).toContain("plugins.claude-code-proxy.enabled");
   }, LAUNCH_TIMEOUT_MILLISECONDS);

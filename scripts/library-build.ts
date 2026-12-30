@@ -21,6 +21,9 @@ export const LIBRARY_BUNDLES = join(LIBRARY_BINARIES, "bundles");
 /** The loader's own bundle, which the build stages from standard.json. */
 export const LOADER_BUNDLE = join(REPOSITORY, "dist", "host");
 
+/** What the test with the real plugins installs and starts, as the build of the loader's own tests stages it. */
+export const TESTED_BUNDLES = join(REPOSITORY, "build", "test", "bundles");
+
 export function sharedLibraryName(target: string): string {
   if (IS_WINDOWS) return `${target}.dll`;
   return process.platform === "darwin" ? `lib${target}.dylib` : `lib${target}.so`;

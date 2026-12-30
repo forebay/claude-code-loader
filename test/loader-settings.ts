@@ -3,9 +3,8 @@ import { join } from "node:path";
 import { describedLibrary } from "@weivel/typescript/testing";
 import type { BoundDefinition } from "@weivel/typescript/host";
 import { LIBRARY_BUNDLES, SIBLINGS } from "../scripts/library-build.ts";
+import { LOADER } from "./catalog-world.js";
 import type { World } from "./catalog-world.js";
-
-export const LOADER = "claude-code-loader";
 
 const APPLICATION_LAYER = 1;
 
@@ -42,6 +41,16 @@ export function setLoaderSetting(world: World, key: string, value: unknown): Pro
   return withLoaderHome(world, (described, home) =>
     described.get("settings")!.set!({ scope: { home, portable: world.environment.SPISOR_HOME }, change: { key, value, layer: APPLICATION_LAYER } }),
   );
+}
+
+/** The plugins the loader's settings switch on. */
+export async function enabledPlugins(world: World): Promise<string[]> {
+  let enabled: string[] = [];
+  await withLoaderHome(world, async (described, home) => {
+    const settings = (await described.get("settings")!.all!({ scope: { home, portable: world.environment.SPISOR_HOME } })) as { plugins?: Record<string, { enabled?: boolean }> };
+    enabled = Object.entries(settings.plugins ?? {}).filter(([, plugin]) => plugin.enabled === true).map(([id]) => id);
+  });
+  return enabled;
 }
 
 interface Manifest {
