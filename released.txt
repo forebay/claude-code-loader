@@ -4,5 +4,7 @@ program claude-code-loader 1.15.0 092a40804df1a0915c8f0a1d419abc66c3a336c7 packa
 
 # No program is built from these.
 without * .github
+without * ci.json
+without * ci.resolved.json
 without * CONTENT.md
 without * test
