@@ -156,9 +156,10 @@ claude_word_kind settings_place(const char *const *arguments, size_t count) {
 
 cJSON *arguments_with_settings(const char *const *arguments, size_t count, const char *path) {
     size_t in_front = settings_place(arguments, count) == CLAUDE_WORD_BEFORE_SETTINGS;
+    const char *const *behind = in_front == 0 ? arguments : arguments + in_front;
     cJSON *kept = cJSON_CreateArray();
     if (kept != NULL && (in_front == 0 || add_text_to(kept, arguments[0])) && add_text_to(kept, CLAUDE_SETTINGS_ARGUMENT) &&
-        add_text_to(kept, path) && keep_arguments(kept, arguments + in_front, count - in_front)) {
+        add_text_to(kept, path) && keep_arguments(kept, behind, count - in_front)) {
         return kept;
     }
     cJSON_Delete(kept);
